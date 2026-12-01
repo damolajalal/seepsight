@@ -39,13 +39,14 @@ if not company_id or not company_name:
     st.error("Your company identity could not be confirmed. Please sign in again before connecting data.")
     st.stop()
 
-# Temporary demonstration mode: never read or write procurement datasets,
-# source files, mappings or analyses in Firestore during this session.
-st.session_state["seepsight_demo_mode"] = True
-DEMO_MODE = True
+# Authenticated company persistence is enabled. Upload parsing, mapping and
+# analysis remain session-cached for speed; durable records are written to the
+# signed-in company's isolated Firestore workspace.
+st.session_state["seepsight_demo_mode"] = False
+DEMO_MODE = False
 st.caption(
-    "Clean session-only workspace. No stored procurement files or demo records are loaded. "
-    "Your uploaded files are analysed in this session and are not saved to Firestore."
+    "Your uploads are analysed in this session and saved to your company's private workspace. "
+    "Only authorised members of this company can access its procurement records."
 )
 
 saved_groups = []
