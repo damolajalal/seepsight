@@ -338,7 +338,7 @@ if not DEMO_MODE:
             if files_label:
                 st.caption(files_label)
         if account.get("role") == "owner":
-            safe_groups = [item for item in saved_groups if item.get("deletion_safe")]
+            safe_groups = saved_groups
             used_groups = [item for item in saved_groups if item.get("used")]
             pending_groups = [
                 item for item in saved_groups if item.get("pending_workspace")
@@ -349,7 +349,7 @@ if not DEMO_MODE:
                 and not item.get("used")
                 and not item.get("pending_workspace")
             ]
-            with st.expander("Delete an unused dataset", expanded=False):
+            with st.expander("Delete a saved dataset", expanded=False):
                 if safe_groups:
                     group_options = {
                         item["dataset_group_id"]: (
@@ -359,22 +359,22 @@ if not DEMO_MODE:
                         for item in safe_groups
                     }
                     delete_group_id = st.selectbox(
-                        "Choose an unused dataset to delete",
+                        "Choose a dataset to permanently delete",
                         list(group_options),
                         format_func=lambda value: group_options[value],
                         key="delete_dataset_group_choice",
                     )
                     st.warning(
-                        "This permanently removes only the selected unused upload, including its "
-                        "original files, source rows and normalized rows. Datasets with analysis "
-                        "history are not eligible and will remain in your workspace history."
+                        "This permanently deletes the selected dataset, its uploaded files, "
+                        "source and normalized records, saved analysis and revisions, findings "
+                        "and linked case history. Your company account and other datasets remain."
                     )
                     confirm_delete = st.checkbox(
-                        "I understand this unused dataset will be permanently deleted.",
+                        "I understand this dataset and its complete analysis history will be permanently deleted.",
                         key="confirm_delete_dataset_group",
                     )
                     if st.button(
-                        "Delete selected unused dataset",
+                        "Permanently delete selected dataset",
                         type="secondary",
                         disabled=not confirm_delete,
                         key="delete_selected_dataset_group",
@@ -383,10 +383,30 @@ if not DEMO_MODE:
                             deleted = firestore_db.delete_company_dataset_group(company_id, delete_group_id)
                             if deleted:
                                 mine = st.session_state.get("mine")
-                                if isinstance(mine, dict) and mine.get("dataset_group_id") == delete_group_id:
-                                    st.session_state.pop("mine", None)
-                                st.session_state.pop("cases", None)
-                                st.success("Unused dataset deleted. Existing analysis history was not changed.")
+                                mine_is_deleted = (
+                                    isinstance(mine, dict)
+                                    and mine.get("dataset_group_id") == delete_group_id
+                                )
+                                connect_is_deleted = (
+                                    st.session_state.get("connect_dataset_group_id")
+                                    == delete_group_id
+                                )
+                                if mine_is_deleted:
+                                    for key in ("mine", "cases", "chat", "raw", "check", "_done"):
+                                        st.session_state.pop(key, None)
+                                if connect_is_deleted:
+                                    for key in (
+                                        "connect_raw", "connect_source_file_bytes",
+                                        "connect_upload_fingerprint", "connect_check",
+                                        "connect_check_signature", "connect_dataset_types",
+                                        "connect_dataset_group_signature",
+                                        "connect_dataset_group_id", "_connect_derived_cache",
+                                        "_connect_saved_group_cache",
+                                    ):
+                                        st.session_state.pop(key, None)
+                                workspace._invalidate_workspace_list_cache(company_id)
+                                workspace._invalidate_workspace_restore_cache(company_id)
+                                st.success("The selected dataset and its analysis history were deleted.")
                                 st.rerun()
                             else:
                                 st.info("That dataset no longer exists.")
@@ -395,9 +415,9 @@ if not DEMO_MODE:
                         except Exception as exc:
                             st.error(f"Deletion was not completed: {exc}")
                 else:
-                    st.caption("There are no unused, fully linked datasets eligible for deletion.")
+                    st.caption("There are no saved datasets in this company workspace.")
                 if used_groups:
-                    st.caption("Datasets retained in analysis history:")
+                    st.caption("Datasets with saved analysis history:")
                     for item in used_groups:
                         st.write(
                             f"• {item.get('company_name') or 'Dataset'} — "
@@ -405,11 +425,10 @@ if not DEMO_MODE:
                             f"{int(item.get('analysis_count', 1) or 1)} saved analysis(es)"
                         )
                     st.info(
-                        "These datasets have been analysed. Their saved analysis history, findings "
-                        "and cases are protected from dataset deletion."
+                        "These datasets have been analysed. You can still delete them above; deletion also removes their linked analysis and case history."
                     )
                 if pending_groups:
-                    st.caption("Datasets with an unfinished analysis save (protected):")
+                    st.caption("Datasets with an unfinished analysis save:")
                     for item in pending_groups:
                         st.write(
                             f"• {item.get('company_name') or 'Dataset'} — "
@@ -417,11 +436,10 @@ if not DEMO_MODE:
                             f"{item['dataset_group_id'][:8]}"
                         )
                     st.info(
-                        "An unfinished analysis save contains recovery diagnostics. These datasets "
-                        "cannot be deleted until the incomplete save has been diagnosed."
+                        "An unfinished save may contain partial records. You can still delete the selected dataset group above if you no longer need it."
                     )
                 if protected_groups:
-                    st.caption("Protected legacy datasets (not selectable for deletion):")
+                    st.caption("Older datasets with incomplete links:")
                     for item in protected_groups:
                         st.write(
                             f"• {item.get('company_name') or 'Dataset'} — "
@@ -429,8 +447,7 @@ if not DEMO_MODE:
                             f"{item['dataset_group_id'][:8]}"
                         )
                     st.info(
-                        "These older records are missing complete dataset-to-analysis links. "
-                        "They remain protected until their links can be verified."
+                        "Some older records may have incomplete links. Deletion removes all records that can be matched to this dataset group."
                     )
 
     extendable_groups = [
@@ -440,17 +457,17 @@ if not DEMO_MODE:
 
 upload_modes = ["Create a separate dataset"]
 if extendable_groups:
-    upload_modes.append("Add complementary files to an existing dataset")
+    upload_modes.append("Merge new data into an existing dataset")
 upload_mode = st.radio(
     "How should this upload be handled?",
     upload_modes,
     horizontal=True,
     key="connect_upload_mode",
     disabled=False,
-    help="Create a clean separate dataset, or add complementary files only when an existing dataset's original files can all be restored and verified.",
+    help="Create a separate dataset, or append new procurement files and records to an existing dataset and rerun analysis on the combined data.",
 )
 target_group_id = None
-if not DEMO_MODE and upload_mode == "Add complementary files to an existing dataset" and extendable_groups:
+if not DEMO_MODE and upload_mode == "Merge new data into an existing dataset" and extendable_groups:
     group_labels = {
         item["dataset_group_id"]: (
             f"{item.get('company_name') or 'Dataset'} · "
@@ -464,9 +481,9 @@ if not DEMO_MODE and upload_mode == "Add complementary files to an existing data
         format_func=lambda value: group_labels[value],
         key="connect_extend_dataset_group",
     )
-    st.info("Seepsight will reload the saved original files, add your new complementary file types, and rebuild one combined analysis. Existing files are retained.")
+    st.info("Seepsight will reload the existing dataset, append your new file(s), combine records of matching procurement types, and rerun analysis on the complete dataset. Existing records are retained.")
 elif not DEMO_MODE and not extendable_groups:
-    st.caption("Create a separate dataset for now. Existing datasets can be extended once every original file is linked and verified.")
+    st.caption("Create a separate dataset for now. To merge into an existing dataset, its original files must be restorable and verified.")
 
 st.divider()
 
@@ -542,7 +559,7 @@ for message in st.session_state.get("connect_load_errors", []):
     st.error(message)
 
 if target_group_id and not st.session_state.get("connect_raw"):
-    st.info("Upload at least one new complementary file before extending this saved dataset.")
+    st.info("Upload at least one new file or set of records before merging into this saved dataset.")
     st.stop()
 
 raw = dict(st.session_state.get("connect_raw", {}))
@@ -599,14 +616,19 @@ if target_group_id:
                 "restored": restored,
             }
 
+        # Preserve both versions when daily uploads reuse a filename. The
+        # new file receives a stable, human-readable suffix before it is saved.
         conflicts = sorted(set(restored["raw"]).intersection(raw))
-        if conflicts:
-            st.error(
-                "A new upload conflicts with a file already in the selected dataset: "
-                + ", ".join(repr(name) for name in conflicts)
-                + ". Rename the new file and retry."
-            )
-            st.stop()
+        for original_name in conflicts:
+            stem, suffix = os.path.splitext(original_name)
+            candidate = original_name
+            counter = 2
+            while candidate in restored["raw"] or candidate in raw:
+                candidate = f"{stem} ({counter}){suffix}"
+                counter += 1
+            raw[candidate] = raw.pop(original_name)
+            if original_name in source_file_bytes:
+                source_file_bytes[candidate] = source_file_bytes.pop(original_name)
         raw.update(restored["raw"])
         source_file_bytes.update(restored["source_file_bytes"])
         saved_file_kinds.update(restored["saved_file_kinds"])
@@ -917,7 +939,7 @@ if result and st.session_state.get("connect_check_signature") == check_signature
         st.caption("All uploaded dataset types are ingested and quality-checked where mapped. Findings are currently generated by the four established detector families listed below.")
 
         st.markdown("### Step 6. Open your company workspace")
-        st.caption("Your results stay in this browser session only. Procurement data is not saved to Firestore.")
+        st.caption("Your results are saved to the company workspace. The owner can later delete this dataset or clear all company procurement data.")
         if DEMO_MODE and not (
             st.session_state.get("_done")
             and isinstance(st.session_state.get("mine"), dict)

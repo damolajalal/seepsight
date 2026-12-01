@@ -1761,73 +1761,83 @@ def get_company_dataset_groups(company_id):
 
 
 def delete_company_dataset_group(company_id, dataset_group_id):
-    """Owner-only deletion of an unused dataset; analysed history is immutable here."""
+    """Owner-only deletion of a complete dataset group and all linked workspace history."""
     company = _company_owner_ref(company_id)
     dataset_group_id = _validate_id(dataset_group_id, "dataset_group_id")
     datasets = []
     analyses = []
     cases = []
-    has_unlinked_file = False
-
-    for snapshot in _stream_query_pages(company.collection("datasets").order_by("__name__"), page_size=200):
+    for snapshot in _stream_query_pages(
+        company.collection("datasets").order_by("__name__"), page_size=200
+    ):
         data = snapshot.to_dict() or {}
         if (data.get("dataset_group_id") or snapshot.id) == dataset_group_id:
-            if data.get("dataset_group_id") != dataset_group_id:
-                has_unlinked_file = True
             datasets.append(snapshot.reference)
-    for snapshot in _stream_query_pages(company.collection("analyses").order_by("__name__"), page_size=200):
+
+    for snapshot in _stream_query_pages(
+        company.collection("analyses").order_by("__name__"), page_size=200
+    ):
         data = snapshot.to_dict() or {}
-        if data.get("dataset_group_id") == dataset_group_id:
+        if (data.get("dataset_group_id") or snapshot.id) == dataset_group_id:
             analyses.append(snapshot.reference)
-    for snapshot in _stream_query_pages(company.collection("cases").order_by("__name__"), page_size=200):
+
+    for snapshot in _stream_query_pages(
+        company.collection("cases").order_by("__name__"), page_size=200
+    ):
         data = snapshot.to_dict() or {}
         if data.get("dataset_group_id") == dataset_group_id:
             cases.append(snapshot.reference)
 
-    if has_unlinked_file:
-        raise RuntimeError("This dataset has legacy files without complete dataset links and cannot be safely deleted.")
-    if analyses or cases:
-        raise RuntimeError(
-            "This dataset has been used. Its analysis history, findings and cases are retained; "
-            "only unused datasets can be permanently deleted."
-        )
-    pending_revisions = company.collection("analyses").document(
-        dataset_group_id
-    ).collection("revisions").limit(1).stream()
-    if next(iter(pending_revisions), None) is not None:
-        raise RuntimeError(
-            "This dataset has an unfinished analysis save. Keep it intact until its recovery diagnostics are reviewed."
-        )
-    if not datasets:
+    if not datasets and not analyses and not cases:
         return False
 
+    # An interrupted save can leave a revisions subcollection without its
+    # parent analysis document. Include the deterministic group root so its
+    # nested revisions are still removed with the selected dataset.
+    analysis_ids = {reference.id for reference in analyses}
+    if datasets and dataset_group_id not in analysis_ids:
+        analyses.append(company.collection("analyses").document(dataset_group_id))
+
     client = get_firestore_client()
-    for reference in datasets:
-        reference.set({
-            "deletion_status": "deleting",
-            "updated_at": datetime.now(timezone.utc),
-        }, merge=True)
+    now = datetime.now(timezone.utc)
+    for reference in datasets + analyses + cases:
+        reference.set({"deletion_status": "deleting", "updated_at": now}, merge=True)
+
+    deleted = {"datasets": 0, "analyses": 0, "cases": 0}
     try:
-        # recursive_delete also removes each dataset's nested source/normalised
-        # record chunks and original-file chunks.
-        for reference in datasets:
-            client.recursive_delete(reference)
+        for collection_name, references in (
+            ("datasets", datasets),
+            ("analyses", analyses),
+            ("cases", cases),
+        ):
+            for reference in references:
+                client.recursive_delete(reference)
+                deleted[collection_name] += 1
     except Exception as exc:
-        for reference in datasets:
-            try:
-                reference.set({
-                    "deletion_status": "deletion_failed",
-                    "updated_at": datetime.now(timezone.utc),
-                }, merge=True)
-            except Exception:
-                pass
         raise RuntimeError(
-            "The unused dataset deletion was incomplete. Retry the same deletion before uploading it again."
+            "Dataset deletion was interrupted. Some related records may already "
+            "have been removed. Refresh the workspace and retry this same deletion."
         ) from exc
 
+    latest = None
+    for item in _stream_query_pages(
+        company.collection("analyses").order_by(
+            "updated_at", direction="DESCENDING"
+        ), page_size=200
+    ):
+        if (item.to_dict() or {}).get("workspace_status") == "complete":
+            latest = item.id
+            break
+    company.set({"latest_analysis_id": latest}, merge=True)
     write_company_audit_event(
-        company_id, "dataset_group.deleted_unused", "dataset_group", dataset_group_id,
-        {"files_deleted": len(datasets), "analyses_retained": 0, "cases_retained": 0},
+        company_id, "dataset_group.deleted_by_owner", "dataset_group",
+        dataset_group_id,
+        {
+            "deleted_documents": deleted,
+            "analysis_history_deleted": True,
+            "case_history_deleted": True,
+            "company_account_preserved": True,
+        },
     )
     return True
 
