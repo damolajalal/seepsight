@@ -1,32 +1,156 @@
-"""Company settings and session administration."""
+"""Company settings, session controls and owner-managed data deletion."""
 
 import streamlit as st
 
-from seepsight import ui
+from seepsight import firestore_db, ui, workspace
 
 ui.page_header(
     "Settings",
-    "Manage your current session and application preferences.",
+    "Manage your session, saved procurement analyses and company data.",
 )
 
-st.markdown("### Clear my session")
+account = st.session_state.get("seepsight_auth", {})
+account = account if isinstance(account, dict) else {}
+company_id = account.get("company_id")
+is_owner = account.get("role") == "owner"
+
+st.markdown("### Clear this session")
 st.write(
-    "This clears the active analysis workspace, session data and case notes "
-    "from this visit. It does not delete company account records, Firestore "
-    "dataset metadata or original files already saved to configured cloud storage."
+    "Clear the active analysis and temporary upload data from this browser session. "
+    "This does not delete saved company data."
 )
-if st.button("Clear my session data"):
+if st.button("Clear this session only", key="clear_seepsight_session"):
     for key in (
-        "mine", "cases", "chat", "raw", "check", "_done", "selected",
-        "connect_raw", "connect_source_file_bytes", "connect_upload_fingerprint",
-        "connect_check", "connect_check_signature", "connect_dataset_types",
-        "connect_load_errors",
+        "mine", "seepsight_demo_workspace", "cases", "chat", "raw", "check",
+        "_done", "selected", "connect_raw", "connect_source_file_bytes",
+        "connect_upload_fingerprint", "connect_check", "connect_check_signature",
+        "connect_dataset_types", "connect_dataset_group_signature",
+        "connect_dataset_group_id", "connect_load_errors",
+        "connect_file_normalized_tables", "_connect_derived_cache",
+        "_connect_saved_group_cache", "_show_saved_analysis_picker",
     ):
         st.session_state.pop(key, None)
     st.session_state["ws_key"] = "A"
-    st.success("Your information has been cleared.")
+    workspace._invalidate_workspace_list_cache(company_id)
+    workspace._invalidate_workspace_restore_cache(company_id)
+    st.success("This session has been cleared. Saved company data is unchanged.")
+
+st.divider()
+
+if company_id and is_owner:
+    st.markdown("### Delete a saved analysis")
+    st.write(
+        "Delete one saved analysis and its revision data. Original uploaded datasets "
+        "are retained. Case history is removed only when no other saved analysis "
+        "uses the same dataset group."
+    )
+    try:
+        saved_analyses = firestore_db.get_company_analysis_workspaces(company_id)
+    except Exception:
+        saved_analyses = None
+        st.warning("Saved analyses could not be loaded. Check the database connection and try again.")
+
+    if saved_analyses:
+        options = {
+            item["analysis_id"]: (
+                f"{item.get('company_name') or 'Procurement analysis'} · "
+                f"{item['analysis_id'][:10]}"
+            )
+            for item in saved_analyses
+            if item.get("analysis_id")
+        }
+        if options:
+            selected_analysis = st.selectbox(
+                "Choose an analysis",
+                list(options),
+                format_func=lambda value: options[value],
+                key="settings_delete_analysis_choice",
+            )
+            confirm_analysis_delete = st.checkbox(
+                "I understand this saved analysis will be permanently deleted.",
+                key="settings_confirm_analysis_delete",
+            )
+            if st.button(
+                "Delete selected analysis",
+                disabled=not confirm_analysis_delete,
+                key="settings_delete_analysis",
+            ):
+                try:
+                    deleted = firestore_db.delete_company_analysis_workspace(
+                        company_id, selected_analysis
+                    )
+                    if deleted:
+                        active = st.session_state.get("mine")
+                        if isinstance(active, dict) and active.get("analysis_id") == selected_analysis:
+                            st.session_state.pop("mine", None)
+                            st.session_state.pop("cases", None)
+                        workspace._invalidate_workspace_list_cache(company_id)
+                        workspace._invalidate_workspace_restore_cache(company_id)
+                        st.success("The selected analysis was deleted. Original uploaded datasets were retained.")
+                        st.rerun()
+                    else:
+                        st.info("That analysis no longer exists.")
+                except Exception as exc:
+                    st.error(f"Deletion was not confirmed: {type(exc).__name__}.")
+    elif saved_analyses == []:
+        st.caption("There are no saved analyses to delete.")
+
+    st.divider()
+    st.markdown("### Clear all company procurement data")
+    st.warning(
+        "This permanently deletes saved procurement datasets, uploaded file chunks, "
+        "analysis workspaces, cases and case history, and database connection profiles. "
+        "Your company login, owner/membership records and append-only audit history are preserved."
+    )
+    confirmation_text = st.text_input(
+        "Type CLEAR ALL COMPANY DATA to confirm",
+        key="settings_clear_all_company_data_text",
+    )
+    confirm_all = st.checkbox(
+        "I understand that all stored company procurement data will be permanently deleted.",
+        key="settings_confirm_clear_all_company_data",
+    )
+    if st.button(
+        "Permanently clear all company data",
+        disabled=(
+            confirmation_text != "CLEAR ALL COMPANY DATA"
+            or not confirm_all
+        ),
+        key="settings_clear_all_company_data",
+    ):
+        try:
+            result = firestore_db.clear_company_workspace_data(company_id)
+            if result.get("cleared"):
+                for key in (
+                    "mine", "seepsight_demo_workspace", "cases", "chat", "raw",
+                    "check", "_done", "connect_raw", "connect_source_file_bytes",
+                    "connect_upload_fingerprint", "connect_check",
+                    "connect_check_signature", "connect_dataset_types",
+                    "connect_load_errors", "connect_file_normalized_tables",
+                    "_connect_derived_cache", "_connect_saved_group_cache",
+                    "_show_saved_analysis_picker",
+                ):
+                    st.session_state.pop(key, None)
+                workspace._invalidate_workspace_list_cache(company_id)
+                workspace._invalidate_workspace_restore_cache(company_id)
+                st.success(
+                    "All stored company procurement data was cleared. "
+                    "Your company account and audit history remain active."
+                )
+                st.rerun()
+        except Exception as exc:
+            st.error(
+                "The full clearing operation was not confirmed. "
+                f"Error type: {type(exc).__name__}. "
+                "Some records may already have been removed; retry only after checking the workspace."
+            )
+elif company_id:
+    st.info(
+        "Saved-data deletion is available only to the verified company owner. "
+        "You can still clear your current session."
+    )
 
 st.divider()
 st.markdown("### About")
 st.write("Seepsight · See the gaps. Show the impact. Act with confidence.")
-st.caption("Version 0.1 (early preview). Demonstration companies use simulated data only.")
+st.caption("Version 0.1 (early preview).")

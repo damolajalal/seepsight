@@ -1966,3 +1966,121 @@ def search_dataset_records(
         "coverage_complete": coverage_complete,
         "scan_limited": not coverage_complete,
     }
+
+
+# ============================================================
+# 11. OWNER-MANAGED WORKSPACE DELETION
+# ============================================================
+
+def delete_company_analysis_workspace(company_id, analysis_id):
+    """Delete one completed analysis and its revisions; retain shared datasets."""
+    company = _company_owner_ref(company_id)
+    analysis_id = _validate_id(analysis_id, "analysis_id")
+    analysis_ref = company.collection("analyses").document(analysis_id)
+    snapshot = analysis_ref.get()
+    if not snapshot.exists:
+        return False
+
+    summary = snapshot.to_dict() or {}
+    if summary.get("workspace_status") != "complete":
+        raise RuntimeError(
+            "This analysis is incomplete or still being saved. It is protected from deletion."
+        )
+
+    dataset_group_id = summary.get("dataset_group_id") or analysis_id
+    remaining = []
+    for item in _stream_query_pages(
+        company.collection("analyses").order_by("__name__"), page_size=200
+    ):
+        if item.id == analysis_id:
+            continue
+        data = item.to_dict() or {}
+        if (
+            data.get("workspace_status") == "complete"
+            and (data.get("dataset_group_id") or item.id) == dataset_group_id
+        ):
+            remaining.append(item)
+
+    analysis_ref.set({
+        "deletion_status": "deleting",
+        "updated_at": datetime.now(timezone.utc),
+    }, merge=True)
+    try:
+        get_firestore_client().recursive_delete(analysis_ref)
+        # Case history belongs to the dataset group. Retain it if another
+        # completed analysis still uses that same group.
+        deleted_cases = 0
+        if not remaining:
+            for case_snapshot in _stream_query_pages(
+                company.collection("cases").order_by("__name__"), page_size=200
+            ):
+                case_data = case_snapshot.to_dict() or {}
+                if case_data.get("dataset_group_id") == dataset_group_id:
+                    get_firestore_client().recursive_delete(case_snapshot.reference)
+                    deleted_cases += 1
+    except Exception as exc:
+        raise RuntimeError(
+            "The analysis deletion could not be fully completed. "
+            "Do not retry by uploading duplicate data; contact support first."
+        ) from exc
+
+    latest = None
+    for item in _stream_query_pages(
+        company.collection("analyses").order_by(
+            "updated_at", direction="DESCENDING"
+        ), page_size=200
+    ):
+        if (item.to_dict() or {}).get("workspace_status") == "complete":
+            latest = item.id
+            break
+    company.set({"latest_analysis_id": latest}, merge=True)
+    write_company_audit_event(
+        company_id, "analysis.workspace_deleted", "analysis", analysis_id,
+        {
+            "dataset_group_id": dataset_group_id,
+            "shared_dataset_retained": True,
+            "shared_case_history_deleted": not bool(remaining),
+        },
+    )
+    return True
+
+
+def clear_company_workspace_data(company_id):
+    """Owner-only removal of company procurement data and connection profiles.
+
+    Preserves the company root, owner/membership records and append-only audit
+    history so the account and security trail remain intact.
+    """
+    company = _company_owner_ref(company_id)
+    client = get_firestore_client()
+    collections = ("datasets", "analyses", "cases", "connections")
+    deleted_counts = {}
+
+    for collection_name in collections:
+        references = list(
+            _stream_query_pages(
+                company.collection(collection_name).order_by("__name__"),
+                page_size=200,
+            )
+        )
+        deleted_counts[collection_name] = len(references)
+        for snapshot in references:
+            try:
+                client.recursive_delete(snapshot.reference)
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Company data clearing stopped while deleting {collection_name}. "
+                    "Some records may already have been removed; retry after checking the workspace."
+                ) from exc
+
+    company.set({"latest_analysis_id": None}, merge=True)
+    write_company_audit_event(
+        company_id, "company.workspace_data_cleared", "company", company.id,
+        {
+            "deleted_documents": deleted_counts,
+            "company_account_preserved": True,
+            "memberships_preserved": True,
+            "audit_history_preserved": True,
+        },
+    )
+    return {"cleared": True, "deleted": deleted_counts}

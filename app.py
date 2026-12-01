@@ -111,26 +111,19 @@ else:
     # Display authenticated account information and branding.
     auth.require_auth()
 
-    # Demonstration mode: procurement data exists only in this browser session.
-    # Clear any workspace restored by an earlier persistent-mode release once
-    # when this authenticated session starts; never query saved analyses here.
-    st.session_state["seepsight_demo_mode"] = True
-    if not st.session_state.get("_seepsight_session_workspace_initialized"):
-        for key in (
-            "mine", "seepsight_demo_workspace", "cases", "chat",
-            "connect_raw", "connect_source_file_bytes", "connect_upload_fingerprint",
-            "connect_check", "connect_check_signature", "connect_dataset_types",
-            "connect_dataset_group_signature", "connect_dataset_group_id",
-            "_connect_derived_cache", "_connect_saved_group_cache",
-            "_workspace_list_cache", "_workspace_restore_cache",
-            "_show_saved_analysis_picker",
-        ):
-            st.session_state.pop(key, None)
-        st.session_state["_seepsight_session_workspace_initialized"] = True
+    # Persistent company workspaces are enabled. Discard only a leftover
+    # session-only demo pack from an earlier release; preserve current uploads
+    # and all authenticated navigation/session state.
+    st.session_state["seepsight_demo_mode"] = False
+    previous_workspace = st.session_state.get("mine")
+    if isinstance(previous_workspace, dict) and previous_workspace.get("session_only"):
+        st.session_state.pop("mine", None)
+        st.session_state.pop("seepsight_demo_workspace", None)
+        st.session_state.pop("cases", None)
 
     ui.sidebar_header()
-    st.sidebar.caption("SESSION-ONLY DEMONSTRATION")
-    st.sidebar.caption("Uploaded procurement data is cleared when this session ends.")
+    st.sidebar.caption("PRIVATE COMPANY WORKSPACE")
+    st.sidebar.caption("Procurement data is stored under your authenticated company account.")
 
     # Render the selected workspace page.
     page.run()
