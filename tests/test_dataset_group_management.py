@@ -118,6 +118,7 @@ class DatasetGroupManagementTests(unittest.TestCase):
             "workspace_status": "complete",
         })
         analysis.reference = MagicMock()
+        analysis.reference.id = "group-a"
         client = MagicMock()
 
         with patch.object(firestore_db, "_company_owner_ref", return_value=company):
