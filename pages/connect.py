@@ -784,14 +784,37 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                         for name in raw
                         if isinstance(normalized_tables.get(name), pd.DataFrame)
                     }
-                    status.write("Writing the compact analysis snapshot; source files are not uploaded.")
-                    saved_analysis_id = workspace.persist(pack, dataset_group_id)
-                    if not saved_analysis_id:
-                        raise RuntimeError("Firestore did not confirm the analysis save.")
-                    pack["analysis_id"] = saved_analysis_id
+                    # Make the completed analysis available immediately in this
+                    # session before attempting persistence. A Firestore outage
+                    # must not discard the user's successfully calculated results.
                     st.session_state["mine"] = pack
                     st.session_state["cases"] = {}
-                    status.update(label="Your company analysis is saved", state="complete")
+                    try:
+                        status.write("Saving the compact analysis snapshot; source files are not uploaded.")
+                        saved_analysis_id = workspace.persist(pack, dataset_group_id)
+                        if not saved_analysis_id:
+                            raise RuntimeError("Firestore did not confirm the analysis save.")
+                        pack["analysis_id"] = saved_analysis_id
+                        st.session_state["mine"] = pack
+                        st.session_state["_workspace_persistence_status"] = "saved"
+                        status.update(label="Your company analysis is saved", state="complete")
+                    except Exception as persistence_error:
+                        logging.getLogger(__name__).warning(
+                            "Firestore persistence unavailable; keeping current analysis in session. "
+                            "support_id=%s error_type=%s",
+                            support_id,
+                            type(persistence_error).__name__,
+                        )
+                        st.session_state["_workspace_persistence_status"] = "session_only"
+                        status.update(
+                            label="Analysis ready in this session; cloud saving is unavailable",
+                            state="error",
+                        )
+                        st.warning(
+                            "Your procurement analysis is ready and remains available in this session, "
+                            "but Firestore could not confirm a saved copy. You can continue reviewing it; "
+                            "it will not be available after this session ends unless you save it successfully later."
+                        )
                 st.session_state["_ws_next"] = "mine"
                 st.session_state["_done"] = True
                 st.rerun()
