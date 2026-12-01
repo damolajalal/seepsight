@@ -383,13 +383,19 @@ if not DEMO_MODE:
                             deleted = firestore_db.delete_company_dataset_group(company_id, delete_group_id)
                             if deleted:
                                 mine = st.session_state.get("mine")
-                                active_group_id = (
-                                    mine.get("dataset_group_id")
-                                    if isinstance(mine, dict) else None
-                                ) or st.session_state.get("connect_dataset_group_id")
-                                if active_group_id == delete_group_id:
+                                mine_is_deleted = (
+                                    isinstance(mine, dict)
+                                    and mine.get("dataset_group_id") == delete_group_id
+                                )
+                                connect_is_deleted = (
+                                    st.session_state.get("connect_dataset_group_id")
+                                    == delete_group_id
+                                )
+                                if mine_is_deleted:
+                                    for key in ("mine", "cases", "chat", "raw", "check", "_done"):
+                                        st.session_state.pop(key, None)
+                                if connect_is_deleted:
                                     for key in (
-                                        "mine", "cases", "chat", "raw", "check", "_done",
                                         "connect_raw", "connect_source_file_bytes",
                                         "connect_upload_fingerprint", "connect_check",
                                         "connect_check_signature", "connect_dataset_types",
@@ -398,8 +404,6 @@ if not DEMO_MODE:
                                         "_connect_saved_group_cache",
                                     ):
                                         st.session_state.pop(key, None)
-                                else:
-                                    st.session_state.pop("cases", None)
                                 workspace._invalidate_workspace_list_cache(company_id)
                                 workspace._invalidate_workspace_restore_cache(company_id)
                                 st.success("The selected dataset and its analysis history were deleted.")
