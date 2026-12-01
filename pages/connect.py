@@ -599,14 +599,19 @@ if target_group_id:
                 "restored": restored,
             }
 
+        # Preserve both versions when daily uploads reuse a filename. The
+        # new file receives a stable, human-readable suffix before it is saved.
         conflicts = sorted(set(restored["raw"]).intersection(raw))
-        if conflicts:
-            st.error(
-                "A new upload conflicts with a file already in the selected dataset: "
-                + ", ".join(repr(name) for name in conflicts)
-                + ". Rename the new file and retry."
-            )
-            st.stop()
+        for original_name in conflicts:
+            stem, suffix = os.path.splitext(original_name)
+            candidate = original_name
+            counter = 2
+            while candidate in restored["raw"] or candidate in raw:
+                candidate = f"{stem} ({counter}){suffix}"
+                counter += 1
+            raw[candidate] = raw.pop(original_name)
+            if original_name in source_file_bytes:
+                source_file_bytes[candidate] = source_file_bytes.pop(original_name)
         raw.update(restored["raw"])
         source_file_bytes.update(restored["source_file_bytes"])
         saved_file_kinds.update(restored["saved_file_kinds"])
