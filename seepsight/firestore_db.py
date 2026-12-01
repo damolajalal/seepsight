@@ -1764,8 +1764,6 @@ def delete_company_dataset_group(company_id, dataset_group_id):
     """Owner-only deletion of a complete dataset group and all linked workspace history."""
     company = _company_owner_ref(company_id)
     dataset_group_id = _validate_id(dataset_group_id, "dataset_group_id")
-    client = get_firestore_client()
-
     datasets = []
     analyses = []
     cases = []
@@ -1793,6 +1791,14 @@ def delete_company_dataset_group(company_id, dataset_group_id):
     if not datasets and not analyses and not cases:
         return False
 
+    # An interrupted save can leave a revisions subcollection without its
+    # parent analysis document. Include the deterministic group root so its
+    # nested revisions are still removed with the selected dataset.
+    analysis_ids = {reference.id for reference in analyses}
+    if datasets and dataset_group_id not in analysis_ids:
+        analyses.append(company.collection("analyses").document(dataset_group_id))
+
+    client = get_firestore_client()
     now = datetime.now(timezone.utc)
     for reference in datasets + analyses + cases:
         reference.set({"deletion_status": "deleting", "updated_at": now}, merge=True)
