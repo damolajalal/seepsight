@@ -447,7 +447,7 @@ upload_mode = st.radio(
     horizontal=True,
     key="connect_upload_mode",
     disabled=False,
-    help="Create a clean separate dataset, or add complementary files only when an existing dataset's original files can all be restored and verified.",
+    help="Create a separate dataset, or append new procurement files and records to an existing dataset and rerun analysis on the combined data.",
 )
 target_group_id = None
 if not DEMO_MODE and upload_mode == "Merge new data into an existing dataset" and extendable_groups:
