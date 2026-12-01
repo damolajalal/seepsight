@@ -39,13 +39,13 @@ if not company_id or not company_name:
     st.error("Your company identity could not be confirmed. Please sign in again before connecting data.")
     st.stop()
 
-# Temporary demonstration mode: never read or write procurement datasets,
-# source files, mappings or analyses in Firestore during this session.
-st.session_state["seepsight_demo_mode"] = True
-DEMO_MODE = True
+# Persistent workspace mode. Procurement analysis still runs locally in the
+# current Streamlit session; only its compact result is saved after analysis.
+st.session_state["seepsight_demo_mode"] = False
+DEMO_MODE = False
 st.caption(
-    "Clean session-only workspace. No stored procurement files or demo records are loaded. "
-    "Your uploaded files are analysed in this session and are not saved to Firestore."
+    "Your analysis results are saved to your company's secure workspace. "
+    "Original uploaded spreadsheets are not retained by this fast-save workflow."
 )
 
 saved_groups = []
@@ -287,183 +287,32 @@ if not DEMO_MODE:
                 with st.spinner("Testing Firestore write, read and temporary-document cleanup..."):
                     diagnostic = firestore_db.test_firestore_connection(company_id)
                 latency = diagnostic.get("latency_ms") if isinstance(diagnostic, dict) else None
-                if latency is not None:
-                    st.success(
-                        f"Firestore write, read and cleanup test passed. "
-                        f"End-to-end latency: {latency:,} ms. Temporary test document deleted."
-                    )
-                else:
-                    st.success("Firestore write, read and cleanup test passed. The temporary test document was deleted.")
+                st.success(
+                    "Firestore verification passed. "
+                    + (f"End-to-end latency: {latency:,} ms. " if latency is not None else "")
+                    + "The temporary test document was deleted."
+                )
             except Exception as exc:
                 support_id = uuid.uuid4().hex[:12].upper()
                 logging.getLogger(__name__).exception(
-                    "Firestore company-dataset diagnostic failed; support_id=%s",
-                    support_id,
+                    "Firestore diagnostic failed; support_id=%s", support_id
                 )
                 st.error(
                     "Firestore verification failed. "
-                    f"{str(exc)} "
-                    f"Support reference: {support_id}. "
+                    f"{str(exc)} Support reference: {support_id}. "
                     "No credential values are displayed."
                 )
 
     st.markdown("### Company workspace")
     st.write(f"**{company_name}**")
-    st.caption("Your upload will be associated with the signed-in company account.")
+    st.caption("Saved analyses are available from the workspace selector in the sidebar.")
 
     st.markdown("### Database connections")
     connection_ui.render_company_database_connections(company_id, account)
 
-    st.markdown("### Saved procurement datasets")
-    try:
-        saved_groups = firestore_db.get_company_dataset_groups(company_id)
-    except Exception:
-        saved_groups = []
-        st.warning("Saved datasets could not be loaded right now. Refresh the page and try again.")
-
-    if saved_groups:
-        for group in saved_groups:
-            files_label = ", ".join(group.get("files", [])[:4])
-            if len(group.get("files", [])) > 4:
-                files_label += f" and {len(group['files']) - 4} more"
-            st.write(f"**{group.get('company_name') or 'Procurement dataset'}**")
-            st.caption(
-                f"{group.get('file_count', 0)} file(s) · "
-                f"{group.get('record_count', 0):,} normalized rows · "
-                f"{group.get('source_record_count', 0):,} source rows"
-            )
-            if files_label:
-                st.caption(files_label)
-        if account.get("role") == "owner":
-            safe_groups = [item for item in saved_groups if item.get("deletion_safe")]
-            used_groups = [item for item in saved_groups if item.get("used")]
-            pending_groups = [
-                item for item in saved_groups if item.get("pending_workspace")
-            ]
-            protected_groups = [
-                item for item in saved_groups
-                if not item.get("deletion_safe")
-                and not item.get("used")
-                and not item.get("pending_workspace")
-            ]
-            with st.expander("Delete an unused dataset", expanded=False):
-                if safe_groups:
-                    group_options = {
-                        item["dataset_group_id"]: (
-                            f"{item.get('company_name') or 'Dataset'} · "
-                            f"{item.get('file_count', 0)} file(s) · {item['dataset_group_id'][:8]}"
-                        )
-                        for item in safe_groups
-                    }
-                    delete_group_id = st.selectbox(
-                        "Choose an unused dataset to delete",
-                        list(group_options),
-                        format_func=lambda value: group_options[value],
-                        key="delete_dataset_group_choice",
-                    )
-                    st.warning(
-                        "This permanently removes only the selected unused upload, including its "
-                        "original files, source rows and normalized rows. Datasets with analysis "
-                        "history are not eligible and will remain in your workspace history."
-                    )
-                    confirm_delete = st.checkbox(
-                        "I understand this unused dataset will be permanently deleted.",
-                        key="confirm_delete_dataset_group",
-                    )
-                    if st.button(
-                        "Delete selected unused dataset",
-                        type="secondary",
-                        disabled=not confirm_delete,
-                        key="delete_selected_dataset_group",
-                    ):
-                        try:
-                            deleted = firestore_db.delete_company_dataset_group(company_id, delete_group_id)
-                            if deleted:
-                                mine = st.session_state.get("mine")
-                                if isinstance(mine, dict) and mine.get("dataset_group_id") == delete_group_id:
-                                    st.session_state.pop("mine", None)
-                                st.session_state.pop("cases", None)
-                                st.success("Unused dataset deleted. Existing analysis history was not changed.")
-                                st.rerun()
-                            else:
-                                st.info("That dataset no longer exists.")
-                        except PermissionError:
-                            st.error("Only the company owner can delete a dataset.")
-                        except Exception as exc:
-                            st.error(f"Deletion was not completed: {exc}")
-                else:
-                    st.caption("There are no unused, fully linked datasets eligible for deletion.")
-                if used_groups:
-                    st.caption("Datasets retained in analysis history:")
-                    for item in used_groups:
-                        st.write(
-                            f"• {item.get('company_name') or 'Dataset'} — "
-                            f"{item.get('file_count', 0)} file(s), "
-                            f"{int(item.get('analysis_count', 1) or 1)} saved analysis(es)"
-                        )
-                    st.info(
-                        "These datasets have been analysed. Their saved analysis history, findings "
-                        "and cases are protected from dataset deletion."
-                    )
-                if pending_groups:
-                    st.caption("Datasets with an unfinished analysis save (protected):")
-                    for item in pending_groups:
-                        st.write(
-                            f"• {item.get('company_name') or 'Dataset'} — "
-                            f"{item.get('file_count', 0)} file(s), "
-                            f"{item['dataset_group_id'][:8]}"
-                        )
-                    st.info(
-                        "An unfinished analysis save contains recovery diagnostics. These datasets "
-                        "cannot be deleted until the incomplete save has been diagnosed."
-                    )
-                if protected_groups:
-                    st.caption("Protected legacy datasets (not selectable for deletion):")
-                    for item in protected_groups:
-                        st.write(
-                            f"• {item.get('company_name') or 'Dataset'} — "
-                            f"{item.get('file_count', 0)} file(s), "
-                            f"{item['dataset_group_id'][:8]}"
-                        )
-                    st.info(
-                        "These older records are missing complete dataset-to-analysis links. "
-                        "They remain protected until their links can be verified."
-                    )
-
-    extendable_groups = [
-        item for item in saved_groups
-        if item.get("extendable") and item.get("file_items")
-    ]
-
-upload_modes = ["Create a separate dataset"]
-if extendable_groups:
-    upload_modes.append("Add complementary files to an existing dataset")
-upload_mode = st.radio(
-    "How should this upload be handled?",
-    upload_modes,
-    horizontal=True,
-    key="connect_upload_mode",
-    disabled=False,
-    help="Create a clean separate dataset, or add complementary files only when an existing dataset's original files can all be restored and verified.",
-)
+# Each upload creates a distinct analysis snapshot. Source spreadsheets are
+# intentionally not written to Firestore, keeping persistence lightweight.
 target_group_id = None
-if not DEMO_MODE and upload_mode == "Add complementary files to an existing dataset" and extendable_groups:
-    group_labels = {
-        item["dataset_group_id"]: (
-            f"{item.get('company_name') or 'Dataset'} · "
-            f"{item.get('file_count', 0)} file(s) · {item['dataset_group_id'][:8]}"
-        )
-        for item in extendable_groups
-    }
-    target_group_id = st.selectbox(
-        "Choose the dataset to extend",
-        list(group_labels),
-        format_func=lambda value: group_labels[value],
-        key="connect_extend_dataset_group",
-    )
-    st.info("Seepsight will reload the saved original files, add your new complementary file types, and rebuild one combined analysis. Existing files are retained.")
-elif not DEMO_MODE and not extendable_groups:
-    st.caption("Create a separate dataset for now. Existing datasets can be extended once every original file is linked and verified.")
 
 st.divider()
 
@@ -913,152 +762,48 @@ if result and st.session_state.get("connect_check_signature") == check_signature
         st.markdown("**Detector coverage**")
         st.caption("All uploaded dataset types are ingested and quality-checked where mapped. Findings are currently generated by the four established detector families listed below.")
 
-        st.markdown("### Step 6. Open your company workspace")
-        st.caption("Your results stay in this browser session only. Procurement data is not saved to Firestore.")
-        if DEMO_MODE and not (
-            st.session_state.get("_done")
-            and isinstance(st.session_state.get("mine"), dict)
-            and st.session_state["mine"].get("session_only")
-            and st.session_state["mine"].get("dataset_group_id") == dataset_group_id
-        ):
+        st.markdown("### Step 6. Save your company analysis")
+        st.caption(
+            "Seepsight saves the analysis results and supporting findings. "
+            "The original uploaded spreadsheets remain in this session and are not stored in Firestore."
+        )
+        if not st.session_state.get("_done"):
+            support_id = uuid.uuid4().hex[:12].upper()
             try:
-                with st.spinner("Building your session-only procurement intelligence..."):
-                    normalized_tables = st.session_state.get("connect_file_normalized_tables", {})
-                    for source_filename, source_frame in raw.items():
-                        normalized_frame = normalized_tables.get(source_filename)
-                        if not isinstance(source_frame, pd.DataFrame) or not isinstance(normalized_frame, pd.DataFrame):
-                            raise RuntimeError(f"Validated data for {source_filename} is missing. Run validation again.")
+                with st.status("Saving your analysis to the company workspace...", expanded=True) as status:
                     pack = workspace.from_result(result, company_name, company_id)
                     pack["dataset_group_id"] = dataset_group_id
                     pack["analysis_id"] = dataset_group_id
-                    pack["session_only"] = True
                     pack["source_files"] = list(raw.keys())
-                    pack["source_rows"] = {name: int(len(frame)) for name, frame in raw.items()}
-                    pack["normalized_rows"] = {name: int(len(normalized_tables[name])) for name in raw}
+                    pack["source_rows"] = {
+                        name: int(len(frame)) for name, frame in raw.items()
+                    }
+                    normalized_tables = st.session_state.get("connect_file_normalized_tables", {})
+                    pack["normalized_rows"] = {
+                        name: int(len(normalized_tables[name]))
+                        for name in raw
+                        if isinstance(normalized_tables.get(name), pd.DataFrame)
+                    }
+                    status.write("Writing the compact analysis snapshot; source files are not uploaded.")
+                    saved_analysis_id = workspace.persist(pack, dataset_group_id)
+                    if not saved_analysis_id:
+                        raise RuntimeError("Firestore did not confirm the analysis save.")
+                    pack["analysis_id"] = saved_analysis_id
                     st.session_state["mine"] = pack
-                    st.session_state["seepsight_demo_workspace"] = pack
                     st.session_state["cases"] = {}
-                    st.session_state["_done"] = True
-                st.success("Session-only procurement workspace is ready.")
+                    status.update(label="Your company analysis is saved", state="complete")
+                st.session_state["_ws_next"] = "mine"
+                st.session_state["_done"] = True
                 st.rerun()
             except Exception as exc:
-                logging.exception("Session-only demo workspace build failed")
-                st.error(f"Could not prepare the demo workspace: {type(exc).__name__}: {exc}")
-        elif not DEMO_MODE and not st.session_state.get("_done"):
-                try:
-                    status_message = "Saving original files and preparing your company workspace..."
-                    stage = "Starting company workspace persistence"
-                    stage_started_at = time.perf_counter()
-                    support_id = uuid.uuid4().hex[:12].upper()
-                    saved_upload_ids = []
-                    upload_started_at = time.perf_counter()
-                    stage_started_at = upload_started_at
-                    with st.status(status_message, expanded=True) as status:
-                        for source_filename, source_frame in raw.items():
-                            source_bytes = source_file_bytes[source_filename]
-                            source_sha256 = hashlib.sha256(source_bytes).hexdigest()
-                            upload_id = hashlib.sha256(
-                                (dataset_group_id + ":" + source_filename + ":" + source_sha256).encode("utf-8")
-                            ).hexdigest()[:32]
-                            dataset_kind = kinds[source_filename]
-                            dataset_metadata = {
-                                "dataset_type": dataset_kind,
-                                "filename": source_filename,
-                                "status": "saving",
-                                "record_count": int(len(source_frame)),
-                                "source_sha256": source_sha256,
-                                "dataset_group_id": dataset_group_id,
-                                "company_name": company_name,
-                            }
-                            normalized_tables = st.session_state.get("connect_file_normalized_tables", {})
-                            normalized_frame = normalized_tables.get(source_filename)
-                            source_frame = raw[source_filename]
-                            if not isinstance(normalized_frame, pd.DataFrame) or not isinstance(source_frame, pd.DataFrame):
-                                raise RuntimeError(
-                                    f"Validated source and normalized records for {DATASET_LABELS.get(dataset_kind, dataset_kind)} "
-                                    "were not returned by the ingestion engine."
-                                )
-                            dataset_metadata["source_record_count"] = int(len(source_frame))
-                            dataset_metadata["normalized_record_count"] = int(len(normalized_frame))
-                            dataset_metadata["schema_version"] = "1"
-                            stage = "Saving dataset metadata"
-                            stage_started_at = time.perf_counter()
-                            status.write("Saving dataset metadata")
-                            save_company_dataset(company_id, upload_id, dataset_metadata)
-                            stage = "Saving original file chunks"
-                            stage_started_at = time.perf_counter()
-                            status.write("Saving original file")
-                            save_original_file(company_id, upload_id, source_filename, source_bytes)
-                            stage = "Saving confirmed column mapping"
-                            stage_started_at = time.perf_counter()
-                            save_company_mapping(company_id, upload_id, selected_mappings.get(source_filename, selected_mappings.get(dataset_kind, {})))
-                            source_records = source_frame.astype(object).where(
-                                pd.notna(source_frame), None
-                            ).to_dict("records")
-                            # Preserve Excel numeric source cells as their displayed
-                            # string representation; CSV and JSON retain their source
-                            # text/Decimal representation from engine.read_any().
-                            for source_record in source_records:
-                                for field, value in list(source_record.items()):
-                                    if isinstance(value, float):
-                                        source_record[field] = str(value)
-                            stage = "Saving original source rows in compact chunks"
-                            stage_started_at = time.perf_counter()
-                            status.write(f"Saving {len(source_records):,} original source rows")
-                            save_dataset_records(
-                                company_id, upload_id, source_records,
-                                collection_name="source_records",
-                            )
-                            saved_records = normalized_frame.astype(object).where(
-                                pd.notna(normalized_frame), None
-                            ).to_dict("records")
-                            stage = "Saving normalized procurement rows in compact chunks"
-                            stage_started_at = time.perf_counter()
-                            status.write(f"Saving {len(saved_records):,} normalized rows")
-                            save_dataset_records(company_id, upload_id, saved_records)
-                            saved_upload_ids.append(upload_id)
-                        st.write(f"Saved {len(saved_upload_ids)} original file(s), source rows and normalized records to the company's Firestore workspace.")
-                        stage = "Building findings and supporting evidence"
-                        stage_started_at = time.perf_counter()
-                        status.write("Preparing findings and supporting evidence")
-                        pack = workspace.from_result(result, company_name, company_id)
-                        analysis_id = dataset_group_id
-                        pack["dataset_group_id"] = dataset_group_id
-                        stage = "Saving the analysis workspace"
-                        stage_started_at = time.perf_counter()
-                        status.write("Saving analysis workspace")
-                        saved_analysis_id = workspace.persist(pack, analysis_id)
-                        if not saved_analysis_id:
-                            raise RuntimeError("The analysis workspace was not confirmed as saved.")
-                        pack["analysis_id"] = analysis_id
-                        st.session_state["mine"] = pack
-                        status.update(label="Your procurement review is ready", state="complete")
-                    st.session_state["_ws_next"] = "mine"
-                    st.session_state["_done"] = True
-                    st.rerun()
-                except Exception as exc:
-                    logging.exception(
-                        "Company workspace persistence failed at stage=%s support_id=%s "
-                        "stage_duration_seconds=%.2f total_duration_seconds=%.2f",
-                        stage,
-                        support_id,
-                        time.perf_counter() - stage_started_at,
-                        time.perf_counter() - upload_started_at,
-                    )
-                    st.error(
-                        "Company workspace setup did not finish. "
-                        f"Failed stage: {stage}. "
-                        f"Error type: {type(exc).__name__}. "
-                        f"Support reference: {support_id}."
-                    )
-                    if saved_upload_ids:
-                        st.warning(
-                            f"{len(saved_upload_ids)} file(s) reached the saved-record stage before this failure. "
-                            "The incomplete workspace has not been activated. Do not delete the saved dataset; "
-                            "share the support reference so the failure can be diagnosed safely."
-                        )
-                    else:
-                        st.caption("No complete file upload was confirmed before the failure. Your original upload remains available in this session.")
+                logging.getLogger(__name__).exception(
+                    "Compact company analysis persistence failed; support_id=%s", support_id
+                )
+                st.error(
+                    "Your procurement analysis completed, but its saved workspace could not be confirmed. "
+                    f"Your current session results are still available. Support reference: {support_id}."
+                )
+                st.caption(f"Technical detail: {type(exc).__name__}")
 
 if st.session_state.get("_done"):
     st.success("Your review is ready. Open Overview in the navigation menu to view your procurement intelligence.")
