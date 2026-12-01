@@ -296,7 +296,12 @@ def has_company_data():
         st.session_state.pop("seepsight_demo_workspace", None)
 
     if company_id and not isinstance(mine, dict):
-        mine = restore_latest(company_id)
+        try:
+            mine = restore_latest(company_id)
+        except Exception:
+            # A Firestore outage must not crash the workspace shell.
+            mine = None
+            st.session_state["_workspace_restore_unavailable"] = True
         if mine is not None:
             st.session_state["mine"] = mine
 
@@ -461,7 +466,11 @@ def current(allow_empty=False):
 
     if mine is None:
         # Restore only the latest workspace belonging to this authenticated company.
-        mine = restore_latest(company_id)
+        try:
+            mine = restore_latest(company_id)
+        except Exception:
+            mine = None
+            st.session_state["_workspace_restore_unavailable"] = True
         if mine is not None:
             st.session_state["mine"] = mine
 
@@ -469,12 +478,19 @@ def current(allow_empty=False):
         if allow_empty:
             return None
 
-        st.info(
-            "Your procurement workspace is ready. "
-            "Connect your company's data to start analysing "
-            "purchasing activity, identifying risks and "
-            "monitoring supplier performance."
-        )
+        if st.session_state.get("_workspace_restore_unavailable"):
+            st.warning(
+                "Saved history is temporarily unavailable. You can still upload and analyse "
+                "procurement data in this session; saving and restoring history will resume "
+                "when the database connection is available."
+            )
+        else:
+            st.info(
+                "Your procurement workspace is ready. "
+                "Connect your company's data to start analysing "
+                "purchasing activity, identifying risks and "
+                "monitoring supplier performance."
+            )
 
         st.page_link(
             "pages/connect.py",
@@ -511,7 +527,16 @@ def cases():
         if st.session_state.get("seepsight_demo_mode"):
             all_cases[cache_key] = {}
         else:
-            all_cases[cache_key] = case_store.get_company_cases(company_id, dataset_group_id=dataset_group_id)
+            try:
+                all_cases[cache_key] = case_store.get_company_cases(
+                    company_id, dataset_group_id=dataset_group_id
+                )
+            except Exception:
+                all_cases[cache_key] = {}
+                st.warning(
+                    "Saved case history is temporarily unavailable. "
+                    "You can still review the procurement findings."
+                )
 
     return all_cases[cache_key]
 
@@ -529,7 +554,17 @@ def save_case(finding_id, case):
     if st.session_state.get("seepsight_demo_mode"):
         st.session_state.setdefault("cases", {}).setdefault(cache_key, {})[finding_id] = case
         return True
-    case_store.save_company_case(company_id, finding_id, case, dataset_group_id=dataset_group_id)
+    try:
+        case_store.save_company_case(
+            company_id, finding_id, case, dataset_group_id=dataset_group_id
+        )
+    except Exception:
+        # Keep the current session responsive if the separate persistence
+        # service is unavailable. The user is told this change is not durable.
+        st.warning(
+            "This case update is available in the current session but could not "
+            "be saved to the company history."
+        )
     st.session_state.setdefault("cases", {}).setdefault(
         cache_key, {}
     )[finding_id] = case
