@@ -397,7 +397,7 @@ if not DEMO_MODE:
                 else:
                     st.caption("There are no saved datasets in this company workspace.")
                 if used_groups:
-                    st.caption("Datasets retained in analysis history:")
+                    st.caption("Datasets with saved analysis history:")
                     for item in used_groups:
                         st.write(
                             f"• {item.get('company_name') or 'Dataset'} — "
@@ -405,11 +405,10 @@ if not DEMO_MODE:
                             f"{int(item.get('analysis_count', 1) or 1)} saved analysis(es)"
                         )
                     st.info(
-                        "These datasets have been analysed. Their saved analysis history, findings "
-                        "and cases are protected from dataset deletion."
+                        "These datasets have been analysed. You can still delete them above; deletion also removes their linked analysis and case history."
                     )
                 if pending_groups:
-                    st.caption("Datasets with an unfinished analysis save (protected):")
+                    st.caption("Datasets with an unfinished analysis save:")
                     for item in pending_groups:
                         st.write(
                             f"• {item.get('company_name') or 'Dataset'} — "
@@ -417,11 +416,10 @@ if not DEMO_MODE:
                             f"{item['dataset_group_id'][:8]}"
                         )
                     st.info(
-                        "An unfinished analysis save contains recovery diagnostics. These datasets "
-                        "cannot be deleted until the incomplete save has been diagnosed."
+                        "An unfinished save may contain partial records. You can still delete the selected dataset group above if you no longer need it."
                     )
                 if protected_groups:
-                    st.caption("Protected legacy datasets (not selectable for deletion):")
+                    st.caption("Older datasets with incomplete links:")
                     for item in protected_groups:
                         st.write(
                             f"• {item.get('company_name') or 'Dataset'} — "
@@ -429,8 +427,7 @@ if not DEMO_MODE:
                             f"{item['dataset_group_id'][:8]}"
                         )
                     st.info(
-                        "These older records are missing complete dataset-to-analysis links. "
-                        "They remain protected until their links can be verified."
+                        "Some older records may have incomplete links. Deletion removes all records that can be matched to this dataset group."
                     )
 
     extendable_groups = [
@@ -542,7 +539,7 @@ for message in st.session_state.get("connect_load_errors", []):
     st.error(message)
 
 if target_group_id and not st.session_state.get("connect_raw"):
-    st.info("Upload at least one new complementary file before extending this saved dataset.")
+    st.info("Upload at least one new file or set of records before merging into this saved dataset.")
     st.stop()
 
 raw = dict(st.session_state.get("connect_raw", {}))
