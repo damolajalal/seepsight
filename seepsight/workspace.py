@@ -165,7 +165,17 @@ def persist(pack, analysis_id):
             tables[name] = frame.astype(object).where(pd.notna(frame), None).to_dict("records")
         else:
             raise TypeError(f"Workspace table '{name}' is not a DataFrame.")
-    summary = {"company_name": pack.get("name", ""), "currency": pack.get("cur", "NGN"), "run_log": pack.get("log", {}), "kind": pack.get("kind", "company")}
+    summary = {
+        "company_name": pack.get("name", ""),
+        "currency": pack.get("cur", "NGN"),
+        "run_log": pack.get("log", {}),
+        "kind": pack.get("kind", "company"),
+        # Metadata only: original spreadsheet bytes and raw rows are not
+        # uploaded to Firestore by the fast persistence path.
+        "source_files": list(pack.get("source_files", [])),
+        "source_rows": pack.get("source_rows", {}),
+        "normalized_rows": pack.get("normalized_rows", {}),
+    }
     dataset_group_id = pack.get("dataset_group_id")
     saved = firestore_db.save_analysis_workspace(
         company_id, analysis_id, summary, tables,
@@ -231,7 +241,7 @@ def restore_latest(company_id, analysis_id=None):
         "name": summary.get("company_name", "Your company"),
         "kind": summary.get("kind", "company"),
         "cur": summary.get("currency", "NGN"),
-        "log": summary.get("run_log", {}),
+        "log": summary.get("run_log", {}),\n        "source_files": summary.get("source_files", []),\n        "source_rows": summary.get("source_rows", {}),\n        "normalized_rows": summary.get("normalized_rows", {}),
         "company_id": company_id,
         "analysis_id": saved["analysis_id"],
         "dataset_group_id": summary.get("dataset_group_id"),
