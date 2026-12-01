@@ -11,6 +11,7 @@ def snapshot(snapshot_id, payload):
     item.id = snapshot_id
     item.to_dict.return_value = payload
     item.reference = MagicMock()
+    item.reference.id = snapshot_id
     return item
 
 
