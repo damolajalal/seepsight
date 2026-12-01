@@ -105,32 +105,15 @@ if not account:
     page.run()
 
 else:
-    # Authenticated users receive the complete company workspace.
+    # Authenticated users receive their persistent, company-isolated workspace.
     page = st.navigation(authenticated_pages())
 
-    # Display authenticated account information and branding.
+    # Authentication remains required; Firestore persistence is a separate
+    # layer and does not participate in procurement calculations.
     auth.require_auth()
-
-    # Demonstration mode: procurement data exists only in this browser session.
-    # Clear any workspace restored by an earlier persistent-mode release once
-    # when this authenticated session starts; never query saved analyses here.
-    st.session_state["seepsight_demo_mode"] = True
-    if not st.session_state.get("_seepsight_session_workspace_initialized"):
-        for key in (
-            "mine", "seepsight_demo_workspace", "cases", "chat",
-            "connect_raw", "connect_source_file_bytes", "connect_upload_fingerprint",
-            "connect_check", "connect_check_signature", "connect_dataset_types",
-            "connect_dataset_group_signature", "connect_dataset_group_id",
-            "_connect_derived_cache", "_connect_saved_group_cache",
-            "_workspace_list_cache", "_workspace_restore_cache",
-            "_show_saved_analysis_picker",
-        ):
-            st.session_state.pop(key, None)
-        st.session_state["_seepsight_session_workspace_initialized"] = True
+    st.session_state["seepsight_demo_mode"] = False
 
     ui.sidebar_header()
-    st.sidebar.caption("SESSION-ONLY DEMONSTRATION")
-    st.sidebar.caption("Uploaded procurement data is cleared when this session ends.")
+    workspace.workspace_picker()
 
-    # Render the selected workspace page.
     page.run()

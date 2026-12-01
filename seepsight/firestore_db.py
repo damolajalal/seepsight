@@ -1966,3 +1966,119 @@ def search_dataset_records(
         "coverage_complete": coverage_complete,
         "scan_limited": not coverage_complete,
     }
+
+# ============================================================
+# 12. OWNER-CONTROLLED WORKSPACE DELETION
+# ============================================================
+
+def delete_company_analysis_workspace(company_id, analysis_id):
+    """Delete one saved analysis and its exclusively associated data.
+
+    Company identity, membership and account authentication are never deleted.
+    Dataset files and cases are removed only when no other analysis references
+    the same dataset group.
+    """
+    company = _company_owner_ref(company_id)
+    analysis_id = _validate_id(analysis_id, "analysis_id")
+    analysis_ref = company.collection("analyses").document(analysis_id)
+    analysis_snapshot = analysis_ref.get()
+    if not analysis_snapshot.exists:
+        return False
+
+    analysis_data = analysis_snapshot.to_dict() or {}
+    dataset_group_id = _validate_id(
+        analysis_data.get("dataset_group_id") or analysis_id,
+        "dataset_group_id",
+    )
+
+    # Check whether another saved analysis still uses this dataset group.
+    shared_group = False
+    for item in _stream_query_pages(
+        company.collection("analyses").order_by("__name__"), page_size=200
+    ):
+        if item.id == analysis_id:
+            continue
+        other = item.to_dict() or {}
+        if (other.get("dataset_group_id") or item.id) == dataset_group_id:
+            shared_group = True
+            break
+
+    client = get_firestore_client()
+    if not shared_group:
+        # Remove only cases explicitly linked to this dataset group.
+        for case_snapshot in _stream_query_pages(
+            company.collection("cases").order_by("__name__"), page_size=200
+        ):
+            case_data = case_snapshot.to_dict() or {}
+            if case_data.get("dataset_group_id") == dataset_group_id:
+                client.recursive_delete(case_snapshot.reference)
+
+        # Remove legacy source files/records linked to this analysis group.
+        for dataset_snapshot in _stream_query_pages(
+            company.collection("datasets").order_by("__name__"), page_size=200
+        ):
+            dataset_data = dataset_snapshot.to_dict() or {}
+            if dataset_data.get("dataset_group_id") == dataset_group_id:
+                client.recursive_delete(dataset_snapshot.reference)
+
+    client.recursive_delete(analysis_ref)
+
+    company_snapshot = company.get()
+    company_data = company_snapshot.to_dict() or {}
+    if company_data.get("latest_analysis_id") == analysis_id:
+        company.set({
+            "latest_analysis_id": None,
+            "latest_analysis_updated_at": None,
+            "updated_at": datetime.now(timezone.utc),
+        }, merge=True)
+
+    write_company_audit_event(
+        company_id,
+        "analysis.workspace_deleted",
+        "analysis",
+        analysis_id,
+        {"dataset_group_id": dataset_group_id, "shared_group_retained": shared_group},
+    )
+    return True
+
+
+def clear_company_workspace_data(company_id):
+    """Owner-only deletion of all company workspace data.
+
+    Deletes procurement datasets, saved analyses, cases, audit history,
+    database connection profiles and company configuration. Preserves the
+    company account, owner, members and Firebase user authentication.
+    """
+    company = _company_owner_ref(company_id)
+    client = get_firestore_client()
+    collection_names = (
+        "datasets",
+        "analyses",
+        "cases",
+        "audit_events",
+        "connections",
+        "configuration",
+    )
+    deleted_counts = {}
+
+    for collection_name in collection_names:
+        collection_ref = company.collection(collection_name)
+        deleted = 0
+        query = collection_ref.order_by("__name__")
+        for snapshot in _stream_query_pages(query, page_size=100):
+            client.recursive_delete(snapshot.reference)
+            deleted += 1
+        deleted_counts[collection_name] = deleted
+
+    # Preserve the company document and its membership subcollection.
+    company.set({
+        "latest_analysis_id": None,
+        "latest_analysis_updated_at": None,
+        "updated_at": datetime.now(timezone.utc),
+    }, merge=True)
+
+    return {
+        "cleared": True,
+        "deleted_documents": deleted_counts,
+        "preserved": ["company account", "company owner", "company members", "Firebase authentication"],
+    }
