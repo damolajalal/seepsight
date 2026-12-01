@@ -365,9 +365,9 @@ if not DEMO_MODE:
                         key="delete_dataset_group_choice",
                     )
                     st.warning(
-                        "This permanently removes only the selected unused upload, including its "
-                        "original files, source rows and normalized rows. Datasets with analysis "
-                        "history are not eligible and will remain in your workspace history."
+                        "This permanently deletes the selected dataset, its uploaded files, "
+                        "source and normalized records, saved analysis and revisions, findings "
+                        "and linked case history. Your company account and other datasets remain."
                     )
                     confirm_delete = st.checkbox(
                         "I understand this dataset and its complete analysis history will be permanently deleted.",
@@ -383,9 +383,25 @@ if not DEMO_MODE:
                             deleted = firestore_db.delete_company_dataset_group(company_id, delete_group_id)
                             if deleted:
                                 mine = st.session_state.get("mine")
-                                if isinstance(mine, dict) and mine.get("dataset_group_id") == delete_group_id:
-                                    st.session_state.pop("mine", None)
-                                st.session_state.pop("cases", None)
+                                active_group_id = (
+                                    mine.get("dataset_group_id")
+                                    if isinstance(mine, dict) else None
+                                ) or st.session_state.get("connect_dataset_group_id")
+                                if active_group_id == delete_group_id:
+                                    for key in (
+                                        "mine", "cases", "chat", "raw", "check", "_done",
+                                        "connect_raw", "connect_source_file_bytes",
+                                        "connect_upload_fingerprint", "connect_check",
+                                        "connect_check_signature", "connect_dataset_types",
+                                        "connect_dataset_group_signature",
+                                        "connect_dataset_group_id", "_connect_derived_cache",
+                                        "_connect_saved_group_cache",
+                                    ):
+                                        st.session_state.pop(key, None)
+                                else:
+                                    st.session_state.pop("cases", None)
+                                workspace._invalidate_workspace_list_cache(company_id)
+                                workspace._invalidate_workspace_restore_cache(company_id)
                                 st.success("The selected dataset and its analysis history were deleted.")
                                 st.rerun()
                             else:
