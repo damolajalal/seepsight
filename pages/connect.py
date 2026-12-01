@@ -39,13 +39,14 @@ if not company_id or not company_name:
     st.error("Your company identity could not be confirmed. Please sign in again before connecting data.")
     st.stop()
 
-# Temporary demonstration mode: never read or write procurement datasets,
-# source files, mappings or analyses in Firestore during this session.
-st.session_state["seepsight_demo_mode"] = True
-DEMO_MODE = True
+# Authenticated company persistence is enabled. Upload parsing, mapping and
+# analysis remain session-cached for speed; durable records are written to the
+# signed-in company's isolated Firestore workspace.
+st.session_state["seepsight_demo_mode"] = False
+DEMO_MODE = False
 st.caption(
-    "Clean session-only workspace. No stored procurement files or demo records are loaded. "
-    "Your uploaded files are analysed in this session and are not saved to Firestore."
+    "Your uploads are analysed in this session and saved to your company's private workspace. "
+    "Only authorised members of this company can access its procurement records."
 )
 
 saved_groups = []
@@ -280,6 +281,11 @@ if not company_id or not company_name:
     st.error("Your company identity could not be confirmed. Please sign in again before connecting data.")
     st.stop()
 
+# Keep external database connectivity available during the session-only demo.
+# Existing profiles remain testable; profile and audit writes are paused.
+st.markdown("### Database connections")
+connection_ui.render_company_database_connections(company_id, account)
+
 if not DEMO_MODE:
     with st.expander("Firestore write/read/cleanup verification", expanded=False):
         if st.button("Run Firestore read/write/cleanup test", key="connect_firestore_full_test"):
@@ -310,9 +316,6 @@ if not DEMO_MODE:
     st.markdown("### Company workspace")
     st.write(f"**{company_name}**")
     st.caption("Your upload will be associated with the signed-in company account.")
-
-    st.markdown("### Database connections")
-    connection_ui.render_company_database_connections(company_id, account)
 
     st.markdown("### Saved procurement datasets")
     try:
@@ -701,7 +704,7 @@ else:
         frame = raw[filename]
         fields = engine.TABLE_FIELDS[kind]
         with st.expander(f"{CORE_DATASETS[kind]} · {filename}", expanded=(kind == "orders")):
-            required_fields = engine.REQUIRED if kind == "orders" else engine.DATASET_REGISTRY[kind].get("required", [])
+            required_fields = engine.REQUIRED if kind == "orders" else engine.DATASET_REGISTRY[kind].get("mapping_required", engine.DATASET_REGISTRY[kind].get("required", []))
             overrides, selected = _mapping_editor(
                 frame, fields, f"map_{kind}_{target_group_id or 'new'}_{hashlib.sha1(filename.encode()).hexdigest()[:8]}", required_fields,
                 saved_file_mappings.get(filename),
