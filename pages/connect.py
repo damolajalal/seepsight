@@ -338,7 +338,7 @@ if not DEMO_MODE:
             if files_label:
                 st.caption(files_label)
         if account.get("role") == "owner":
-            safe_groups = [item for item in saved_groups if item.get("deletion_safe")]
+            safe_groups = saved_groups
             used_groups = [item for item in saved_groups if item.get("used")]
             pending_groups = [
                 item for item in saved_groups if item.get("pending_workspace")
