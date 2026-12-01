@@ -450,7 +450,7 @@ upload_mode = st.radio(
     help="Create a clean separate dataset, or add complementary files only when an existing dataset's original files can all be restored and verified.",
 )
 target_group_id = None
-if not DEMO_MODE and upload_mode == "Add complementary files to an existing dataset" and extendable_groups:
+if not DEMO_MODE and upload_mode == "Merge new data into an existing dataset" and extendable_groups:
     group_labels = {
         item["dataset_group_id"]: (
             f"{item.get('company_name') or 'Dataset'} · "
