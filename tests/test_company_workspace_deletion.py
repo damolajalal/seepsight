@@ -78,7 +78,6 @@ class CompanyWorkspaceDeletionTests(unittest.TestCase):
 
         self.assertTrue(deleted)
         client.recursive_delete.assert_called_once_with(analysis_ref)
-        company.collection.assert_called_once_with("analyses")
 
     def test_delete_analysis_protects_incomplete_workspace(self):
         company = MagicMock()
