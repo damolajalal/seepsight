@@ -155,62 +155,82 @@ st.caption(f"ACTIVE WORKSPACE  ·  {company_name}")
 
 
 # =========================================================
-# 4. KEY PROCUREMENT METRICS
+# 4. EXECUTIVE PROCUREMENT SUMMARY
 # =========================================================
 
-spend = (
-    pd.to_numeric(mo["spend"], errors="coerce").sum()
-    if "spend" in mo.columns else 0
-)
-exposure = (
-    pd.to_numeric(f["identified_exposure"], errors="coerce").sum()
-    if "identified_exposure" in f.columns else 0
-)
-issue_count = len(f)
-affected_order_count = (
-    int(pd.to_numeric(f["affected_orders"], errors="coerce").fillna(0).sum())
-    if "affected_orders" in f.columns else 0
-)
-affected_po_count = (
-    int(evidence["po_id"].dropna().astype(str).nunique())
-    if isinstance(evidence, pd.DataFrame) and "po_id" in evidence.columns else affected_order_count
-)
-held_value = (
-    pd.to_numeric(f["order_value_held_up"], errors="coerce").sum()
-    if "order_value_held_up" in f.columns else 0
-)
+from seepsight.dashboard_metrics import compute_executive_metrics
+
+metrics = compute_executive_metrics(mo, f, evidence)
+spend = metrics["spend_reviewed"] or 0
+exposure = metrics["potential_exposure"] or 0
+issue_count = metrics["issue_groups"]
+held_value = metrics["orders_awaiting_attention"] or 0
+total_transactions = metrics["transactions_reviewed"]
+affected_transactions = metrics["transactions_with_issues"]
+issue_rate = metrics["issue_rate"]
 
 st.markdown('<div class="sp-section-kicker">Executive summary</div>', unsafe_allow_html=True)
-st.markdown("### Key procurement indicators")
+st.markdown("### Procurement health at a glance")
 
-# Two-by-two layout keeps the figures readable on mobile screens.
-kpi_row_one = st.columns(2, gap="medium")
-kpi_row_two = st.columns(2, gap="medium")
+if total_transactions is None:
+    st.warning("Transaction volume is unavailable in this analysis. Re-run the review to calculate a reliable transaction count.")
+elif affected_transactions is None:
+    st.warning(
+        f"{total_transactions:,} transactions were reviewed and {issue_count:,} issue groups were identified, "
+        "but the supporting order-level evidence is unavailable. The affected-transaction count is not estimated."
+    )
+elif issue_count:
+    st.error(
+        f"Attention required · {affected_transactions:,} of {total_transactions:,} transactions "
+        f"({issue_rate:.1f}%) are linked to findings across {issue_count:,} issue groups."
+    )
+else:
+    run_log = w.get("log", {}) or {}
+    detector_status = run_log.get("detectors", {}) or {}
+    incomplete = any(str(value).lower() != "ready" for value in detector_status.values())
+    if incomplete or not detector_status:
+        st.warning("No findings are currently recorded, but detector coverage is incomplete or unverified.")
+    else:
+        st.success(f"No qualifying issues were detected in {total_transactions:,} transactions by the checks that completed.")
+
+# Three executive measures per row; the layout remains readable on mobile.
+kpi_row_one = st.columns(3, gap="medium")
+kpi_row_two = st.columns(3, gap="medium")
 
 kpi_row_one[0].metric(
-    "Purchasing spend reviewed",
-    ui.money(cur, spend),
-    help="Total purchasing value represented in the connected records.",
+    "Transactions reviewed",
+    f"{total_transactions:,}" if total_transactions is not None else "Not available",
+    help="Unique purchase-order transactions represented in the monthly procurement ledger.",
 )
 kpi_row_one[1].metric(
-    "Potential cost exposure",
-    ui.money(cur, exposure),
-    help=(
-        "Potential overpayments or value associated with delivery discrepancies. "
-        "These are amounts to investigate, not confirmed losses."
-    ),
+    "Transactions with issues",
+    f"{affected_transactions:,}" if affected_transactions is not None else "Not available",
+    help="Unique purchase orders appearing in issue evidence. A purchase order is counted once even if it supports multiple findings.",
+)
+kpi_row_one[2].metric(
+    "Issue groups",
+    f"{issue_count:,}",
+    help="Distinct finding groups by discrepancy type and supplier. This is not the number of affected purchase orders.",
 )
 kpi_row_two[0].metric(
-    "Actionable issues",
-    f"{issue_count:,}",
-    help="Company-wide issue groups by problem type, not one issue per purchase order or supplier.",
+    "Potential financial exposure",
+    ui.money(cur, exposure),
+    help="Identified discrepancy exposure for investigation, not a confirmed loss.",
 )
-st.caption(f"{affected_po_count:,} affected purchase orders across {issue_count:,} grouped issues. An issue can contain many supporting orders and suppliers.")
-
 kpi_row_two[1].metric(
-    "Orders awaiting attention",
-    ui.money(cur, held_value),
-    help="Value associated with orders flagged for further attention.",
+    "Purchasing value reviewed",
+    ui.money(cur, spend),
+    help="Total purchase-order value represented in the connected records.",
+)
+kpi_row_two[2].metric(
+    "Issue rate",
+    f"{issue_rate:.1f}%" if issue_rate is not None else "Not available",
+    help="Share of reviewed transactions linked to at least one finding.",
+)
+
+st.caption(
+    f"Orders awaiting attention: {ui.money(cur, held_value)}. "
+    "Financial exposure and held order value are separate measures and should not be added together."
 )
 
 
@@ -280,7 +300,7 @@ with delivery_col:
                 st.line_chart(
                     delivery.set_index("po_month")[["avg_days_late"]],
                     height=230,
-                    color="#47796B",
+                    color="#C94B45",
                 )
                 st.caption("Average days late by purchase-order month.")
             else:
@@ -334,7 +354,7 @@ with supplier_col:
                 st.bar_chart(
                     supplier_chart.set_index("supplier")[["total"]],
                     height=250,
-                    color="#47796B",
+                    color="#C94B45",
                     horizontal=True,
                 )
                 st.caption("Highest supplier exposure from identified discrepancy evidence.")
@@ -356,7 +376,7 @@ with finding_col:
             st.bar_chart(
                 finding_mix.set_index("finding_type")[["findings"]],
                 height=250,
-                color="#D18A58",
+                color="#C94B45",
                 horizontal=True,
             )
             st.caption("Count of findings by discrepancy type.")
