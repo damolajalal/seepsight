@@ -1,6 +1,7 @@
 """Company integrations for connecting Seepsight to Jira through Cloudflare Free."""
 
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
 import pandas as pd
 import requests
@@ -57,8 +58,23 @@ if not api_base_url or not bootstrap_token:
     )
     st.stop()
 
-if not api_base_url.startswith("https://"):
-    st.error("The Cloudflare Worker address must use HTTPS.")
+parsed_worker_url = urlsplit(api_base_url)
+if (
+    parsed_worker_url.scheme != "https"
+    or not parsed_worker_url.hostname
+    or not parsed_worker_url.hostname.endswith(".workers.dev")
+    or parsed_worker_url.username
+    or parsed_worker_url.password
+    or parsed_worker_url.port
+    or parsed_worker_url.path not in {"", "/"}
+    or parsed_worker_url.query
+    or parsed_worker_url.fragment
+):
+    st.error("Use the exact HTTPS workers.dev address supplied by Cloudflare. Custom domains are disabled for this free deployment.")
+    st.stop()
+
+if len(bootstrap_token) < 32:
+    st.error("The Cloudflare bootstrap token is missing or too short. Configure the 32-character minimum server-side secret.")
     st.stop()
 
 
@@ -181,9 +197,18 @@ if st.button("Sync latest findings", use_container_width=True):
                 rows = []
                 for record in findings.to_dict("records"):
                     clean = {key: _json_value(value) for key, value in record.items() if key in allowed}
-                    clean["currency"] = str(pack.get("cur") or "NGN")
+                    for key, value in list(clean.items()):
+                        if isinstance(value, str):
+                            clean[key] = value[:900 if key == "evidence" else 180]
+                        elif isinstance(value, list):
+                            limit = 20 if key in {"po_ids"} else 10
+                            clean[key] = [
+                                str(item)[:120] if item is not None else None
+                                for item in value[:limit]
+                            ]
+                    clean["currency"] = str(pack.get("cur") or "NGN")[:8]
                     if "po_ids" not in clean and clean.get("po_id"):
-                        clean["po_ids"] = [clean.pop("po_id")]
+                        clean["po_ids"] = [str(clean.pop("po_id"))[:120]]
                     rows.append(clean)
                 payload = {
                     "analysis_id": str(pack["analysis_id"]),
