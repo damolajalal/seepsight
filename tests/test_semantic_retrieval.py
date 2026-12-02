@@ -9,14 +9,14 @@ from seepsight import semantic_retrieval
 class SemanticRetrievalTests(unittest.TestCase):
     def test_semantically_relevant_row_is_ranked_first_and_case_notes_are_preserved(self):
         context = (
-            "Authenticated company workspace: Northstar\\n"
-            "Reporting currency: NGN\\n"
-            "Detector coverage: short_delivery=ready\\n"
-            "Findings (2 retrieved record(s)):\\n"
-            "- finding_id=F-1; supplier=Apex; issue=short delivery; ordered=100; received=80\\n"
-            "- finding_id=F-2; supplier=Beacon; issue=invoice price; amount=NGN 500\\n"
-            "Cases and actions:\\n"
-            "- Case F-99: status=Open; owner=Reviewer; note=Check receiving evidence\\n"
+            "Authenticated company workspace: Northstar\n"
+            "Reporting currency: NGN\n"
+            "Detector coverage: short_delivery=ready\n"
+            "Findings (2 retrieved record(s)):\n"
+            "- finding_id=F-1; supplier=Apex; issue=short delivery; ordered=100; received=80\n"
+            "- finding_id=F-2; supplier=Beacon; issue=invoice price; amount=NGN 500\n"
+            "Cases and actions:\n"
+            "- Case F-99: status=Open; owner=Reviewer; note=Check receiving evidence\n"
         )
         with patch.object(semantic_retrieval, "_api_key", return_value="test-key"):
             with patch.object(
@@ -40,7 +40,7 @@ class SemanticRetrievalTests(unittest.TestCase):
         self.assertEqual(embed.call_count, 2)
 
     def test_no_evidence_rows_returns_original_context_without_api_key(self):
-        context = "Authenticated company workspace: Northstar\\nNo saved evidence rows."
+        context = "Authenticated company workspace: Northstar\nNo saved evidence rows."
         with patch.object(
             semantic_retrieval,
             "_api_key",
@@ -51,8 +51,8 @@ class SemanticRetrievalTests(unittest.TestCase):
 
     def test_embedding_failure_is_returned_to_caller_for_lexical_fallback(self):
         context = (
-            "Workspace: Northstar\\n"
-            "Findings (1 retrieved record(s)):\\n"
+            "Workspace: Northstar\n"
+            "Findings (1 retrieved record(s)):\n"
             "- finding_id=F-1; supplier=Apex"
         )
         with patch.object(semantic_retrieval, "_api_key", return_value="test-key"):
