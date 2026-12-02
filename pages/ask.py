@@ -122,15 +122,28 @@ if question:
                             "\n\n*Semantic ranking was unavailable for this request; "
                             "Nemotron is using Seepsight's existing keyword-retrieved evidence.*"
                         )
-                    context += "\n\nDeterministic Seepsight answer (verified calculation and analysis):\n" + verified_answer
+                    additional_context = (
+                        "\n\nDeterministic Seepsight answer (verified calculation and analysis):\n"
+                        + verified_answer
+                    )
                     if table is not None:
                         try:
                             table_text = table.to_string(index=False, max_rows=25, max_cols=12)
                         except (AttributeError, TypeError, ValueError):
                             table_text = ""
                         if table_text:
-                            context += "\n\nSupporting result table:\n" + table_text[:12000]
-                    ai_result = nvidia_nim.answer_question(question, context[:40000])
+                            additional_context += "\n\nSupporting result table:\n" + table_text[:12000]
+                    evidence_budget = max(0, 40000 - len(additional_context) - 500)
+                    if len(context) > evidence_budget:
+                        marker = (
+                            "\n\n[Some retrieved evidence was omitted to fit the model context. "
+                            "Coverage limitations and final retrieval notes are retained.]\n\n"
+                        )
+                        tail_budget = min(2500, max(0, evidence_budget - len(marker)))
+                        head_budget = max(0, evidence_budget - len(marker) - tail_budget)
+                        context = context[:head_budget] + marker + context[-tail_budget:]
+                    context += additional_context
+                    ai_result = nvidia_nim.answer_question(question, context)
                 response = (
                     "**NVIDIA Nemotron analysis**\n\n"
                     + ai_result["text"]
