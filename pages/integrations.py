@@ -187,6 +187,10 @@ if st.button("Review revoke-all action", use_container_width=True):
 
 if st.session_state.get("confirm_revoke_all_jira"):
     st.warning("This will immediately revoke every Jira account currently linked to this company.")
+    if st.button("Cancel revocation", key="cancel_revoke_all_jira"):
+        st.session_state.pop("confirm_revoke_all_jira", None)
+        st.rerun()
+
     if st.button("Confirm: revoke all Jira accounts", type="primary", use_container_width=True):
         try:
             credentials = _provision_company_credentials()
