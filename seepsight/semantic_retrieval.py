@@ -99,7 +99,6 @@ def semantic_rank_context(question, context):
     ]
     scored.sort(key=lambda item: item[0], reverse=True)
     selected = scored[:_MAX_SELECTED]
-    selected_indexes = {index for _, index, _ in selected}
 
     # Keep company identity, currency, table headings, coverage warnings and
     # retrieval limitations. Replace the full row list with the best semantic
@@ -113,7 +112,7 @@ def semantic_rank_context(question, context):
             preserved.append((index, line))
     evidence_lines = [
         (index, "- " + passage)
-        for score, index, passage in selected
+        for _, index, passage in selected
     ]
     combined = sorted(preserved + evidence_lines, key=lambda item: item[0])
     result = "\n".join(line for _, line in combined)
