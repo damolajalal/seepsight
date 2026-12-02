@@ -58,6 +58,12 @@ class NvidiaNimTests(unittest.TestCase):
                 "The exposure is NGN 500.",
             )
 
+    def test_numbered_list_markers_are_not_treated_as_unsupported_figures(self):
+        nvidia_nim._validate_numeric_grounding(
+            "1. Review the supplier record.\\n2. Compare the invoice with PO-1001 at NGN 500.",
+            "PO-1001 at NGN 500.",
+        )
+
     def test_build_prompt_requires_evidence(self):
         with self.assertRaisesRegex(ValueError, "No verified company evidence"):
             nvidia_nim.build_prompt("Explain", "")
