@@ -60,7 +60,7 @@ class NvidiaNimTests(unittest.TestCase):
 
     def test_numbered_list_markers_are_not_treated_as_unsupported_figures(self):
         nvidia_nim._validate_numeric_grounding(
-            "1. Review the supplier record.\\n2. Compare the invoice with PO-1001 at NGN 500.",
+            "1. Review the supplier record.\n2. Compare the invoice with PO-1001 at NGN 500.",
             "PO-1001 at NGN 500.",
         )
 
