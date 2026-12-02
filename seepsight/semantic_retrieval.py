@@ -77,18 +77,18 @@ def semantic_rank_context(question, context):
     if not original or not query:
         return original
 
-    api_key = _api_key()
-    if not api_key:
-        raise RuntimeError("NVIDIA_API_KEY is not configured for semantic retrieval.")
-
     lines = original.splitlines()
     candidates = [
         (index, line.strip()[2:].strip())
         for index, line in enumerate(lines)
         if line.strip().startswith("- ") and len(line.strip()) > 4
-    ][: _MAX_PASSAGES]
+    ][:_MAX_PASSAGES]
     if not candidates:
         return original
+
+    api_key = _api_key()
+    if not api_key:
+        raise RuntimeError("NVIDIA_API_KEY is not configured for semantic retrieval.")
 
     passages = [text[:_MAX_PASSAGE_CHARS] for _, text in candidates]
     query_vectors = _embed([query[:1000]], "query", api_key)
@@ -110,12 +110,10 @@ def semantic_rank_context(question, context):
             continue
         if stripped and len(stripped) <= 1200:
             preserved.append((index, line))
-    evidence_lines = [
-        (index, "- " + passage)
-        for _, index, passage in selected
-    ]
-    combined = sorted(preserved + evidence_lines, key=lambda item: item[0])
-    result = "\n".join(line for _, line in combined)
+    evidence_lines = ["- " + passage for _, _, passage in selected]
+    result = "\n".join(line for _, line in preserved)
+    result += "\n\nRelevant evidence ranked by semantic similarity:\n"
+    result += "\n".join(evidence_lines)
     result += (
         "\n\nSemantic retrieval: NVIDIA "
         + EMBEDDING_MODEL
