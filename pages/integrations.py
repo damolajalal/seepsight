@@ -175,7 +175,7 @@ if st.button("Sync latest findings", use_container_width=True):
                 allowed = {
                     "finding_id", "finding_type", "entity", "severity",
                     "affected_orders", "leakage", "orders_held", "first_seen",
-                    "last_seen", "po_ids", "supplier_count", "supplier_names",
+                    "last_seen", "po_id", "po_ids", "supplier_count", "supplier_names",
                     "evidence",
                 }
                 rows = []
