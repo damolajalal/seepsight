@@ -128,9 +128,6 @@ def _company_workspace_list(company_id):
     Session-only demonstration mode must not read procurement workspaces from
     Firestore, even if this helper is called directly.
     """
-    if st.session_state.get("seepsight_demo_mode"):
-        return []
-
     company_id = str(company_id).strip()
     cache = st.session_state.setdefault("_workspace_list_cache", {})
     now = time.monotonic()
@@ -149,10 +146,6 @@ def _company_workspace_list(company_id):
 
 def persist(pack, analysis_id):
     """Persist normally, or retain the pack in session-only demo mode."""
-    if st.session_state.get("seepsight_demo_mode"):
-        st.session_state["mine"] = pack
-        st.session_state["seepsight_demo_workspace"] = pack
-        return True
     if not isinstance(pack, dict):
         raise TypeError("A valid company workspace is required.")
     company_id = pack.get("company_id")
@@ -198,9 +191,6 @@ def _invalidate_workspace_restore_cache(company_id=None):
 
 def restore_latest(company_id, analysis_id=None):
     """Restore a company workspace only when persistent mode is active."""
-    if st.session_state.get("seepsight_demo_mode"):
-        return None
-
     company_id = str(company_id or "").strip()
     if not company_id:
         raise ValueError("An authenticated company ID is required.")
@@ -219,6 +209,27 @@ def restore_latest(company_id, analysis_id=None):
     saved = firestore_db.get_latest_analysis_workspace(
         company_id, analysis_id=analysis_id
     )
+    # Older deployments could leave a demo analysis as the company's latest
+    # pointer. Fall back to the newest real company analysis instead of showing
+    # a demo or leaving a valid customer workspace hidden.
+    if analysis_id is None and (
+        not saved
+        or str((saved.get("summary") or {}).get("kind", "company")).strip().lower() == "demo"
+    ):
+        saved = None
+        for candidate in firestore_db.get_company_analysis_workspaces(company_id):
+            candidate_id = candidate.get("analysis_id")
+            if not candidate_id:
+                continue
+            candidate_saved = firestore_db.get_latest_analysis_workspace(
+                company_id, analysis_id=candidate_id
+            )
+            if (
+                candidate_saved
+                and str((candidate_saved.get("summary") or {}).get("kind", "company")).strip().lower() != "demo"
+            ):
+                saved = candidate_saved
+                break
     if not saved:
         # Do not cache missing results; a newly saved workspace should appear
         # immediately on the next attempt.
@@ -276,9 +287,6 @@ def has_company_data():
     company_id, _ = _authenticated_company()
     mine = st.session_state.get("mine")
 
-    if st.session_state.get("seepsight_demo_mode"):
-        return bool(isinstance(mine, dict) and mine.get("session_only"))
-
     # Demo workspaces are deliberately ephemeral. Never count one as
     # durable company data after Demo Mode has been switched off.
     if isinstance(mine, dict) and (
@@ -318,10 +326,6 @@ def workspace_picker():
 
     st.caption("COMPANY WORKSPACE")
     st.write(company_name or "Your company")
-
-    if st.session_state.get("seepsight_demo_mode"):
-        st.caption("Saved procurement analyses are paused during this session-only demonstration.")
-        return
 
     mine = st.session_state.get("mine")
     if (
@@ -436,16 +440,11 @@ def current(allow_empty=False):
 
     mine = st.session_state.get("mine")
 
-    if st.session_state.get("seepsight_demo_mode"):
-        if isinstance(mine, dict) and mine.get("session_only") and mine.get("company_id") == company_id:
-            return mine
-        if allow_empty:
-            return None
-        st.info("No session-only analysis is loaded. Connect your data to begin.")
-        st.page_link("pages/connect.py", label="Connect your data", icon=":material/upload_file:")
-        st.stop()
-
-    if not isinstance(mine, dict) or mine.get("session_only"):
+    if (
+        not isinstance(mine, dict)
+        or mine.get("session_only")
+        or str(mine.get("kind", "company")).strip().lower() == "demo"
+    ):
         # Do not let a session-only demo pack masquerade as a persisted
         # company workspace when the user switches back to persistent mode.
         mine = None
