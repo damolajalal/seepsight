@@ -10,31 +10,26 @@ from seepsight import company_store, ui, workspace
 
 ui.page_header(
     "Integrations",
-    "Connect your company's Seepsight findings to Jira using the no-Google-Cloud Cloudflare backend.",
+    "Connect your company's Seepsight findings to Jira using the Cloudflare Free backend.",
 )
 
 account = st.session_state.get("seepsight_auth", {})
 account = account if isinstance(account, dict) else {}
 uid = account.get("uid")
 role = str(account.get("role") or "").strip().lower()
-company_name = str(account.get("company_name") or "your company")
-company_id = str(account.get("company_id") or "")
-is_admin = role in {"owner", "admin"}
 
 st.markdown("### Jira")
 st.write(
-    "Link this company's Seepsight workspace to Jira. The connection sends "
-    "only completed, allowlisted findings to the separate Cloudflare D1 store."
+    "Link this company's Seepsight workspace to Jira. Only saved, completed, "
+    "allowlisted findings are sent to the Cloudflare integration service."
 )
-st.caption("Company workspace")
-st.write(company_name)
 
-if not is_admin or not isinstance(uid, str) or not uid:
+if role not in {"owner", "admin"} or not isinstance(uid, str) or not uid:
     st.info("Only a verified company owner or administrator can connect Jira.")
     st.stop()
 
-# Resolve membership from the server-side company records. Do not trust a
-# company ID or role supplied by a browser control.
+# Resolve membership from the existing server-side company records. Do not
+# trust a company ID or role supplied by a browser control.
 try:
     membership = company_store.get_company_for_user(uid)
 except Exception:
@@ -47,13 +42,11 @@ if membership.get("role") not in {"owner", "admin"}:
 
 company_id = membership["company_id"]
 company_name = membership["company_name"]
-
 cloudflare = st.secrets.get("cloudflare", {})
 api_base_url = str(cloudflare.get("base_url", "") or "").strip().rstrip("/")
 bootstrap_token = str(cloudflare.get("bootstrap_token", "") or "").strip()
-encryption_key = str(cloudflare.get("encryption_key", "") or "").strip()
 
-if not api_base_url or not bootstrap_token or not encryption_key:
+if not api_base_url or not bootstrap_token:
     st.warning(
         "Cloudflare deployment settings are not configured yet. This page will "
         "be ready after the Worker is deployed and its server-side secrets are added."
@@ -61,8 +54,7 @@ if not api_base_url or not bootstrap_token or not encryption_key:
     st.code(
         '[cloudflare]\n'
         'base_url = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"\n'
-        'bootstrap_token = "SET-IN-STREAMLIT-SECRETS"\n'
-        'encryption_key = "FERNET-KEY-GENERATED-DURING-DEPLOYMENT"'
+        'bootstrap_token = "THE-BOOTSTRAP-TOKEN-SET-ON-THE-WORKER"'
     )
     st.stop()
 
@@ -70,61 +62,45 @@ if not api_base_url.startswith("https://"):
     st.error("The Cloudflare Worker address must use HTTPS.")
     st.stop()
 
-try:
-    saved_credentials = company_store.get_cloudflare_jira_credentials(uid)
-except Exception:
-    st.error("The company's saved Jira integration credentials could not be loaded.")
-    st.stop()
 
-if not saved_credentials:
-    st.markdown("#### Set up this company's secure connection")
-    st.write(
-        "Create a separate Cloudflare tenant for this company. The Hub credential "
-        "will be encrypted before it is saved to the company's private integration record."
+def _provision_company_credentials():
+    """Provision/rotate a short-lived-use Hub credential for this verified company."""
+    response = requests.post(
+        f"{api_base_url}/api/v1/admin/tenants",
+        headers={"Authorization": f"Bearer {bootstrap_token}"},
+        json={"display_name": company_name, "external_company_id": company_id},
+        timeout=20,
     )
-    if st.button("Set up company Jira connection", type="primary", use_container_width=True):
-        try:
-            response = requests.post(
-                f"{api_base_url}/api/v1/admin/tenants",
-                headers={"Authorization": f"Bearer {bootstrap_token}"},
-                json={"display_name": company_name, "external_company_id": company_id},
-                timeout=20,
-            )
-            if not response.ok:
-                st.error("Cloudflare could not provision this company workspace. Check deployment settings and try again.")
-            else:
-                payload = response.json()
-                tenant_id = payload.get("tenant_id")
-                hub_secret = payload.get("hub_ingestion_secret")
-                if not isinstance(tenant_id, str) or not isinstance(hub_secret, str):
-                    st.error("Cloudflare returned an incomplete provisioning response.")
-                else:
-                    company_store.save_cloudflare_jira_credentials(uid, tenant_id, hub_secret)
-                    st.success("This company's Cloudflare workspace is ready.")
-                    st.rerun()
-        except requests.RequestException:
-            st.error("The Cloudflare service could not be reached. Please try again.")
-    st.stop()
+    if not response.ok:
+        raise RuntimeError("Cloudflare could not provision this company's integration.")
+    payload = response.json()
+    tenant_id = payload.get("tenant_id")
+    hub_secret = payload.get("hub_ingestion_secret")
+    if not isinstance(tenant_id, str) or not isinstance(hub_secret, str):
+        raise RuntimeError("Cloudflare returned incomplete tenant credentials.")
+    return {
+        "tenant_id": tenant_id,
+        "headers": {
+            "Authorization": f"Bearer {hub_secret}",
+            "X-Seepsight-Tenant": tenant_id,
+        },
+    }
 
-tenant_id = saved_credentials["tenant_id"]
-hub_secret = saved_credentials["hub_secret"]
-headers = {
-    "Authorization": f"Bearer {hub_secret}",
-    "X-Seepsight-Tenant": tenant_id,
-}
 
 st.markdown("#### Connect your Jira account")
 st.write(
-    "Generate a one-time pairing code. After the Worker URL is registered in Forge and the Jira connection screen is enabled, enter the code there. "
-    "It expires after 10 minutes and can only be used once."
+    "Generate a one-time pairing code. After the Worker URL is registered in Forge "
+    "and the Jira connection screen is enabled, enter the code there. It expires "
+    "after 10 minutes and can only be used once."
 )
 
 if st.button("Generate Jira pairing code", type="primary", use_container_width=True):
     st.session_state.pop("jira_pairing_code_result", None)
     try:
+        credentials = _provision_company_credentials()
         response = requests.post(
             f"{api_base_url}/api/v1/hub/pairing-codes",
-            headers=headers,
+            headers=credentials["headers"],
             timeout=20,
         )
         if response.ok:
@@ -142,6 +118,8 @@ if st.button("Generate Jira pairing code", type="primary", use_container_width=T
             st.error("A Jira pairing code could not be generated. Please retry.")
     except requests.RequestException:
         st.error("The Cloudflare service could not be reached. Please try again.")
+    except RuntimeError as exc:
+        st.error(str(exc))
 
 pairing_result = st.session_state.get("jira_pairing_code_result")
 if isinstance(pairing_result, dict):
@@ -159,6 +137,7 @@ st.write(
     "This publishes the latest saved analysis findings only. It does not send raw "
     "purchase orders, invoices, receipts, or complete source datasets."
 )
+
 
 def _json_value(value):
     if value is None:
@@ -182,6 +161,7 @@ def _json_value(value):
     if isinstance(value, (str, int, float, bool)):
         return value
     return str(value)
+
 
 if st.button("Sync latest findings", use_container_width=True):
     try:
@@ -211,9 +191,10 @@ if st.button("Sync latest findings", use_container_width=True):
                     "results_status": "complete",
                     "findings": rows,
                 }
+                credentials = _provision_company_credentials()
                 response = requests.post(
                     f"{api_base_url}/api/v1/hub/findings",
-                    headers=headers,
+                    headers=credentials["headers"],
                     json=payload,
                     timeout=30,
                 )
@@ -224,11 +205,14 @@ if st.button("Sync latest findings", use_container_width=True):
                     st.error("The findings sync was rejected. No Jira data was changed.")
     except requests.RequestException:
         st.error("The Cloudflare findings service could not be reached.")
+    except RuntimeError as exc:
+        st.error(str(exc))
     except Exception:
         st.error("The latest company analysis could not be prepared for secure sync.")
 
 st.caption(
-    "The Seepsight Hub still uses its existing Firebase authentication and company records. "
-    "The Jira/Rovo API, findings snapshot and task store are hosted separately on Cloudflare; "
-    "Google Cloud Run and Google Workload Identity Federation are not used."
+    "The existing Hub continues to use its current Firebase sign-in and company workspace. "
+    "The Jira/Rovo API, findings snapshot and task store are hosted separately on Cloudflare. "
+    "Google Cloud Run, Google Workload Identity Federation and new Firestore dependencies "
+    "are not used by this integration."
 )
