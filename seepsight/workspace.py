@@ -123,11 +123,7 @@ def _invalidate_workspace_list_cache(company_id=None):
 
 
 def _company_workspace_list(company_id):
-    """Return saved analyses only when persistent workspace mode is active.
-
-    Session-only demonstration mode must not read procurement workspaces from
-    Firestore, even if this helper is called directly.
-    """
+    """Return saved analyses belonging to the authenticated company."""
     company_id = str(company_id).strip()
     cache = st.session_state.setdefault("_workspace_list_cache", {})
     now = time.monotonic()
@@ -145,7 +141,7 @@ def _company_workspace_list(company_id):
 
 
 def persist(pack, analysis_id):
-    """Persist normally, or retain the pack in session-only demo mode."""
+    """Persist the workspace and its evidence tables for the authenticated company."""
     if not isinstance(pack, dict):
         raise TypeError("A valid company workspace is required.")
     company_id = pack.get("company_id")
@@ -445,8 +441,7 @@ def current(allow_empty=False):
         or mine.get("session_only")
         or str(mine.get("kind", "company")).strip().lower() == "demo"
     ):
-        # Do not let a session-only demo pack masquerade as a persisted
-        # company workspace when the user switches back to persistent mode.
+        # Discard any stale non-persistent workspace from an older release.
         mine = None
         st.session_state.pop("mine", None)
 
