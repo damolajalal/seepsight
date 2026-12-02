@@ -120,8 +120,7 @@ def semantic_rank_context(question, context):
     result += (
         "\n\nSemantic retrieval: NVIDIA "
         + EMBEDDING_MODEL
-        + f" ranked {len(candidates)} candidate evidence rows; "
-        + f"{len(selected_indexes)} highest-relevance rows were included. "
+        + " ranked the retrieved candidate rows by relevance. "
         + "This ranking prioritises evidence; it does not establish a finding by itself."
     )
     return result[:40000]
