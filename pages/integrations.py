@@ -177,6 +177,36 @@ if st.button("Refresh Jira connection status", use_container_width=True):
         st.error(str(exc))
 
 st.divider()
+st.markdown("#### Revoke Jira access")
+st.write(
+    "If your company needs to remove every linked Jira account, you can revoke all "
+    "connections here. Each authorised user will need a new one-time pairing code."
+)
+if st.button("Review revoke-all action", use_container_width=True):
+    st.session_state["confirm_revoke_all_jira"] = True
+
+if st.session_state.get("confirm_revoke_all_jira"):
+    st.warning("This will immediately revoke every Jira account currently linked to this company.")
+    if st.button("Confirm: revoke all Jira accounts", type="primary", use_container_width=True):
+        try:
+            credentials = _provision_company_credentials()
+            response = requests.post(
+                f"{api_base_url}/api/v1/hub/revoke-all",
+                headers=credentials["headers"],
+                timeout=20,
+            )
+            if response.ok:
+                result = response.json()
+                st.success(f"Revoked {result.get('revoked_count', 0)} Jira account connection(s).")
+                st.session_state.pop("confirm_revoke_all_jira", None)
+            else:
+                st.error("Jira account access could not be revoked. Please retry.")
+        except requests.RequestException:
+            st.error("The Cloudflare service could not be reached. Please try again.")
+        except RuntimeError as exc:
+            st.error(str(exc))
+
+st.divider()
 st.markdown("#### Send latest completed findings to Jira")
 st.write(
     "This publishes the latest saved analysis findings only. It does not send raw "
