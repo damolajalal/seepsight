@@ -103,6 +103,11 @@ if question:
         else:
             try:
                 with st.spinner("Retrieving your company's evidence and asking NVIDIA to reason over it..."):
+                    if not company_id:
+                        raise ValueError(
+                            "The authenticated company workspace could not be verified. "
+                            "External AI processing was blocked."
+                        )
                     context = hybrid_retrieval.retrieve_workspace_context(
                         w,
                         question,
