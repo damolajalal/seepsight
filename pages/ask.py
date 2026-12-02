@@ -133,15 +133,20 @@ if question:
                             table_text = ""
                         if table_text:
                             additional_context += "\n\nSupporting result table:\n" + table_text[:12000]
-                    evidence_budget = max(0, 40000 - len(additional_context) - 500)
+                    additional_context = additional_context[:39500]
+                    evidence_budget = max(0, 40000 - len(additional_context))
                     if len(context) > evidence_budget:
                         marker = (
                             "\n\n[Some retrieved evidence was omitted to fit the model context. "
                             "Coverage limitations and final retrieval notes are retained.]\n\n"
                         )
-                        tail_budget = min(2500, max(0, evidence_budget - len(marker)))
-                        head_budget = max(0, evidence_budget - len(marker) - tail_budget)
-                        context = context[:head_budget] + marker + context[-tail_budget:]
+                        if evidence_budget <= len(marker):
+                            context = context[:evidence_budget]
+                        else:
+                            tail_budget = min(2500, evidence_budget - len(marker))
+                            head_budget = max(0, evidence_budget - len(marker) - tail_budget)
+                            tail = context[-tail_budget:] if tail_budget else ""
+                            context = context[:head_budget] + marker + tail
                     context += additional_context
                     ai_result = nvidia_nim.answer_question(question, context)
                 response = (
