@@ -36,8 +36,8 @@ class SemanticRetrievalTests(unittest.TestCase):
         )
         self.assertIn("Authenticated company workspace: Northstar", result)
         self.assertIn("Detector coverage: short_delivery=ready", result)
-        self.assertIn("Semantic retrieval: NVIDIA", result)
-        self.assertEqual(embed.call_count, 2)
+        self.assertIn("Semantic retrieval ranked", result)
+        self.assertIn("- Case F-99: status=Open", result)\n        self.assertEqual(embed.call_count, 2)
 
     def test_no_evidence_rows_returns_original_context_without_api_key(self):
         context = "Authenticated company workspace: Northstar\nNo saved evidence rows."
