@@ -101,7 +101,7 @@ class DatasetGroupManagementTests(unittest.TestCase):
         self.assertFalse(groups[0]["used"])
         self.assertEqual(groups[0]["file_count"], 1)
 
-    def test_delete_rejects_used_dataset_without_deleting_history(self):
+    def test_delete_removes_used_dataset_and_analysis_history(self):
         company = MagicMock()
         datasets = MagicMock()
         analyses = MagicMock()
@@ -113,8 +113,12 @@ class DatasetGroupManagementTests(unittest.TestCase):
         }[name]
         dataset = snapshot("file-a", {"dataset_group_id": "group-a"})
         dataset.reference = MagicMock()
-        analysis = snapshot("analysis-a", {"dataset_group_id": "group-a"})
+        analysis = snapshot("group-a", {
+            "dataset_group_id": "group-a",
+            "workspace_status": "complete",
+        })
         analysis.reference = MagicMock()
+        analysis.reference.id = "group-a"
         client = MagicMock()
 
         with patch.object(firestore_db, "_company_owner_ref", return_value=company):
@@ -125,16 +129,20 @@ class DatasetGroupManagementTests(unittest.TestCase):
                     iter([dataset]),
                     iter([analysis]),
                     iter([]),
+                    iter([]),
                 ],
             ):
                 with patch.object(firestore_db, "get_firestore_client", return_value=client):
-                    with self.assertRaisesRegex(RuntimeError, "has been used"):
-                        firestore_db.delete_company_dataset_group("company-a", "group-a")
+                    with patch.object(firestore_db, "write_company_audit_event") as audit:
+                        deleted = firestore_db.delete_company_dataset_group("company-a", "group-a")
 
-        client.recursive_delete.assert_not_called()
-        dataset.reference.set.assert_not_called()
+        self.assertTrue(deleted)
+        client.recursive_delete.assert_any_call(dataset.reference)
+        client.recursive_delete.assert_any_call(analysis.reference)
+        self.assertEqual(client.recursive_delete.call_count, 2)
+        self.assertEqual(audit.call_args.args[1], "dataset_group.deleted_by_owner")
 
-    def test_delete_rejects_dataset_with_incomplete_analysis_revision(self):
+    def test_delete_removes_orphaned_incomplete_analysis_revisions(self):
         company = MagicMock()
         datasets = MagicMock()
         analyses = MagicMock()
@@ -146,25 +154,24 @@ class DatasetGroupManagementTests(unittest.TestCase):
         }[name]
         dataset = snapshot("file-a", {"dataset_group_id": "group-a"})
         dataset.reference = MagicMock()
-        analyses.document.return_value.collection.return_value.limit.return_value.stream.return_value = [
-            snapshot("revision-pending", {"workspace_status": "saving"})
-        ]
+        analysis_root = analyses.document.return_value
         client = MagicMock()
 
         with patch.object(firestore_db, "_company_owner_ref", return_value=company):
             with patch.object(
                 firestore_db,
                 "_stream_query_pages",
-                side_effect=[iter([dataset]), iter([]), iter([])],
+                side_effect=[iter([dataset]), iter([]), iter([]), iter([])],
             ):
                 with patch.object(firestore_db, "get_firestore_client", return_value=client):
-                    with self.assertRaisesRegex(RuntimeError, "unfinished analysis save"):
-                        firestore_db.delete_company_dataset_group("company-a", "group-a")
+                    deleted = firestore_db.delete_company_dataset_group("company-a", "group-a")
 
-        client.recursive_delete.assert_not_called()
-        dataset.reference.set.assert_not_called()
+        self.assertTrue(deleted)
+        client.recursive_delete.assert_any_call(dataset.reference)
+        client.recursive_delete.assert_any_call(analysis_root)
+        self.assertEqual(client.recursive_delete.call_count, 2)
 
-    def test_delete_removes_only_unused_dataset_and_audits_it(self):
+    def test_delete_removes_unused_dataset_and_audits_it(self):
         company = MagicMock()
         datasets = MagicMock()
         analyses = MagicMock()
@@ -182,11 +189,7 @@ class DatasetGroupManagementTests(unittest.TestCase):
             with patch.object(
                 firestore_db,
                 "_stream_query_pages",
-                side_effect=[
-                    iter([dataset]),
-                    iter([]),
-                    iter([]),
-                ],
+                side_effect=[iter([dataset]), iter([]), iter([]), iter([])],
             ):
                 with patch.object(firestore_db, "get_firestore_client", return_value=client):
                     with patch.object(firestore_db, "write_company_audit_event") as audit:
@@ -195,9 +198,10 @@ class DatasetGroupManagementTests(unittest.TestCase):
                         )
 
         self.assertTrue(deleted)
-        client.recursive_delete.assert_called_once_with(dataset.reference)
+        client.recursive_delete.assert_any_call(dataset.reference)
+        self.assertEqual(client.recursive_delete.call_count, 2)
         audit.assert_called_once()
-        self.assertEqual(audit.call_args.args[1], "dataset_group.deleted_unused")
+        self.assertEqual(audit.call_args.args[1], "dataset_group.deleted_by_owner")
 
     def test_legacy_file_without_group_link_is_not_marked_safe_to_extend_or_delete(self):
         company = MagicMock()

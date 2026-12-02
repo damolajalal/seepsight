@@ -111,15 +111,16 @@ else:
     # Display authenticated account information and branding.
     auth.require_auth()
 
-    # Persistent company workspaces are enabled. Discard only a leftover
-    # session-only demo pack from an earlier release; preserve current uploads
-    # and all authenticated navigation/session state.
-    st.session_state["seepsight_demo_mode"] = False
+    # Demo workspaces are not part of the authenticated product. Clear any
+    # stale demo/session-only workspace left in a browser session by an older release.
+    st.session_state.pop("seepsight_demo_mode", None)
     previous_workspace = st.session_state.get("mine")
-    if isinstance(previous_workspace, dict) and previous_workspace.get("session_only"):
-        st.session_state.pop("mine", None)
-        st.session_state.pop("seepsight_demo_workspace", None)
-        st.session_state.pop("cases", None)
+    if isinstance(previous_workspace, dict) and (
+        previous_workspace.get("session_only")
+        or str(previous_workspace.get("kind", "company")).strip().lower() == "demo"
+    ):
+        for key in ("mine", "seepsight_demo_workspace", "cases"):
+            st.session_state.pop(key, None)
 
     ui.sidebar_header()
     st.sidebar.caption("PRIVATE COMPANY WORKSPACE")
