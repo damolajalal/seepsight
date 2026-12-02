@@ -1,6 +1,5 @@
 """Tests for the server-side NVIDIA NIM integration."""
 
-import os
 import unittest
 from unittest.mock import MagicMock, patch
 
