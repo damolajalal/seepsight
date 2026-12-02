@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -41,10 +42,61 @@ else:
     with chart_right:
         st.markdown("**Findings by priority**")
         if "severity" in findings_chart.columns:
-            priority_counts = findings_chart["severity"].fillna("Unclassified").value_counts()
-            st.bar_chart(priority_counts, height=260)
+            priority_counts = (
+                findings_chart["severity"].fillna("Unclassified").astype(str)
+                .value_counts().rename_axis("severity").reset_index(name="findings")
+            )
+            severity_order = ["High", "Medium", "Low", "Unclassified"]
+            priority_counts["severity"] = pd.Categorical(
+                priority_counts["severity"], categories=severity_order, ordered=True
+            )
+            priority_counts = priority_counts.sort_values("severity")
+            severity_chart = alt.Chart(priority_counts).mark_bar(cornerRadiusEnd=4).encode(
+                x=alt.X("findings:Q", title="Number of issue groups"),
+                y=alt.Y("severity:N", sort=severity_order, title=None),
+                color=alt.Color(
+                    "severity:N",
+                    scale=alt.Scale(
+                        domain=["High", "Medium", "Low", "Unclassified"],
+                        range=["#C94B45", "#D18A58", "#47796B", "#8A9299"],
+                    ),
+                    legend=None,
+                ),
+                tooltip=["severity:N", "findings:Q"],
+            ).properties(height=230)
+            st.altair_chart(severity_chart, use_container_width=True)
+            st.caption("Red = high risk · Amber = medium · Green = low. Severity is a review priority, not proof of wrongdoing.")
         else:
             st.caption("Priority information is unavailable.")
+
+    # Trend chart: count unique affected purchase orders by their actual PO month.
+    # A PO linked to several issue groups is counted once within its month.
+    date_column = next((column for column in ("po_date", "first_seen", "last_seen")
+                        if column in evidence_frame.columns), None)
+    if date_column and "po_id" in evidence_frame.columns:
+        trend_data = evidence_frame[["po_id", date_column]].copy()
+        trend_data[date_column] = pd.to_datetime(trend_data[date_column], errors="coerce")
+        trend_data["po_id"] = trend_data["po_id"].astype(str).str.strip()
+        trend_data = trend_data.dropna(subset=[date_column])
+        trend_data = trend_data[trend_data["po_id"].ne("")]
+        if not trend_data.empty:
+            trend_data["month"] = trend_data[date_column].dt.to_period("M").dt.to_timestamp()
+            trend_data = trend_data.drop_duplicates(["month", "po_id"])
+            monthly_issues = (
+                trend_data.groupby("month")["po_id"].nunique()
+                .rename("affected_transactions").reset_index()
+            )
+            st.markdown("**Affected transactions over time**")
+            st.line_chart(
+                monthly_issues.set_index("month")[["affected_transactions"]],
+                height=250,
+                color="#C94B45",
+            )
+            st.caption("Unique purchase orders linked to findings, grouped by purchase-order month. This is not a count of confirmed losses.")
+        else:
+            st.caption("A time trend cannot be calculated because the evidence has no valid purchase-order dates.")
+    else:
+        st.caption("A time trend will appear when the analysis includes purchase-order dates and order IDs.")
 
     if {"finding_type", "identified_exposure"}.issubset(findings_chart.columns):
         exposure_chart = findings_chart[["finding_type", "identified_exposure"]].copy()
