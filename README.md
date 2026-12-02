@@ -50,6 +50,10 @@ The procurement engine remains responsible for detecting anomalies and calculati
 
 See the [Firebase AI Logic implementation guide](docs/FIREBASE_AI_LOGIC.md) for architecture, setup and verification details.
 
+## NVIDIA NIM
+
+Seepsight includes an optional, consent-based NVIDIA NIM specialist review in Ask Seepsight. The API key is stored server-side in Streamlit Secrets; only reviewed, question-specific evidence is sent. See the [NVIDIA NIM setup guide](docs/NVIDIA_NIM.md).
+
 ## Technology
 
 **Application and data:** Python, Streamlit, BigQuery, Firestore  
