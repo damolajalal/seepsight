@@ -6,6 +6,7 @@ the caller can keep using the existing lexical retrieval context.
 """
 import math
 import os
+import re
 
 import requests
 import streamlit as st
@@ -113,21 +114,16 @@ def semantic_rank_context(question, context):
     # Keep company identity, currency, table headings, coverage warnings and
     # retrieval limitations. Replace the full row list with the best semantic
     # matches so the model receives a focused evidence pack.
-    preserved = []
-    for index, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("- "):
-            continue
-        if stripped and len(stripped) <= 1200:
-            preserved.append((index, line))
+    preserved = [
+        line for index, line in enumerate(lines)
+        if index not in candidate_indexes and line.strip() and len(line.strip()) <= 1200
+    ]
     evidence_lines = ["- " + passage for _, _, passage in selected]
-    result = "\n".join(line for _, line in preserved)
-    result += "\n\nRelevant evidence ranked by semantic similarity:\n"
+    result = "\n".join(preserved)
+    result += "\n\nRelevant procurement evidence ranked by semantic similarity:\n"
     result += "\n".join(evidence_lines)
     result += (
-        "\n\nSemantic retrieval: NVIDIA "
-        + EMBEDDING_MODEL
-        + " ranked the retrieved candidate rows by relevance. "
-        + "This ranking prioritises evidence; it does not establish a finding by itself."
+        "\n\nSemantic retrieval ranked the retrieved procurement records by relevance. "
+        "This ranking prioritises evidence; it does not establish a finding by itself."
     )
     return result[:40000]
