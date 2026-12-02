@@ -50,6 +50,7 @@ class NvidiaNimTests(unittest.TestCase):
             with patch.object(nvidia_nim.requests, "post", return_value=response) as post:
                 nvidia_nim.answer_question("Review this PO", "PO-1001 at NGN 500.")
         self.assertEqual(post.call_args.kwargs["json"]["model"], "nvidia/nemotron-3.5-lightning-30b-a3b")
+
     def test_withholds_unsupported_numbers(self):
         with self.assertRaisesRegex(ValueError, "number not present"):
             nvidia_nim._validate_numeric_grounding(
