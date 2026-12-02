@@ -22,7 +22,7 @@ class SemanticRetrievalTests(unittest.TestCase):
                 "_embed",
                 side_effect=[
                     [[1.0, 0.0]],       # question embedding
-                    [[0.1, 0.9], [1.0, 0.0]],  # passage embeddings
+                    [[1.0, 0.0], [0.1, 0.9]],  # passage embeddings
                 ],
             ) as embed:
                 result = semantic_retrieval.semantic_rank_context(
@@ -36,7 +36,7 @@ class SemanticRetrievalTests(unittest.TestCase):
         )
         self.assertIn("Authenticated company workspace: Northstar", result)
         self.assertIn("Detector coverage: short_delivery=ready", result)
-        self.assertIn("ranked by relevance", result)
+        self.assertIn("Semantic retrieval: NVIDIA", result)
         self.assertEqual(embed.call_count, 2)
 
     def test_no_evidence_rows_returns_original_context_without_api_key(self):
