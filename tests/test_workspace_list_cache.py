@@ -113,6 +113,25 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
             self.assertIsNone(workspace.restore_latest("company-a"))
         self.assertFalse(self.session.get("_workspace_restore_cache"))
 
+    def test_named_legacy_workspaces_are_hidden_without_deleting_records(self):
+        self.session["seepsight_auth"] = {"company_id": "company-a", "company_name": "Company A"}
+        for label in ("Damola Jalal", "Zamana"):
+            saved = {
+                "analysis_id": "legacy-" + label.lower().replace(" ", "-"),
+                "summary": {"kind": "company", "company_name": label, "dataset_group_id": "group-legacy"},
+                "tables": {},
+            }
+            with patch.object(
+                workspace.firestore_db,
+                "get_latest_analysis_workspace",
+                return_value=saved,
+            ), patch.object(
+                workspace.firestore_db,
+                "get_company_analysis_workspaces",
+                return_value=[],
+            ):
+                self.assertIsNone(workspace.restore_latest("company-a"))
+
     def test_workspace_picker_does_not_fetch_saved_analyses_on_initial_load(self):
         fake_streamlit = SimpleNamespace(
             session_state=self.session,

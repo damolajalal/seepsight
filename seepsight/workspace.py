@@ -20,6 +20,21 @@ from seepsight import case_store, engine, firestore_db
 # 1. ANALYSIS DATA LOADING
 # =========================================================
 
+
+# Legacy personal/demo workspace labels reported in the current company session.
+# Hide these from the active workspace and picker; do not delete their stored records.
+_LEGACY_WORKSPACE_LABELS = {"damola jalal", "zamana"}
+
+
+def _is_legacy_or_demo_summary(summary):
+    summary = summary if isinstance(summary, dict) else {}
+    label = " ".join(str(summary.get("company_name") or "").casefold().split())
+    return (
+        str(summary.get("kind", "company")).strip().lower() == "demo"
+        or not str(summary.get("dataset_group_id") or "").strip()
+        or label in _LEGACY_WORKSPACE_LABELS
+    )
+
 def _read(folder, name):
     """Read an analysis CSV when it exists."""
 
@@ -210,9 +225,7 @@ def restore_latest(company_id, analysis_id=None):
     # company dataset group; keep unverified legacy records in Firestore.
     if saved:
         summary_check = saved.get("summary") or {}
-        linked_group = str(summary_check.get("dataset_group_id") or "").strip()
-        is_demo = str(summary_check.get("kind", "company")).strip().lower() == "demo"
-        if is_demo or not linked_group:
+        if _is_legacy_or_demo_summary(summary_check):
             saved = None
     if analysis_id is None and not saved:
         saved = None
@@ -225,7 +238,7 @@ def restore_latest(company_id, analysis_id=None):
             )
             if (
                 candidate_saved
-                and str((candidate_saved.get("summary") or {}).get("kind", "company")).strip().lower() != "demo"
+                and not _is_legacy_or_demo_summary(candidate_saved.get("summary") or {})
             ):
                 saved = candidate_saved
                 break
@@ -238,10 +251,7 @@ def restore_latest(company_id, analysis_id=None):
     summary, tables = saved["summary"], saved["tables"]
     # Historical demo or unlinked legacy workspaces are not customer data.
     # They remain stored for safe review; no Firestore records are deleted here.
-    if (
-        str(summary.get("kind", "company")).strip().lower() == "demo"
-        or not str(summary.get("dataset_group_id") or "").strip()
-    ):
+    if _is_legacy_or_demo_summary(summary):
         cache.pop(cache_key, None)
         return None
 

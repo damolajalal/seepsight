@@ -1849,10 +1849,13 @@ def get_company_analysis_workspaces(company_id):
     for snapshot in _stream_query_pages(query, page_size=200):
         data = _denormalise_workspace_value(snapshot.to_dict() or {})
         dataset_group_id = str(data.get("dataset_group_id") or "").strip()
+        workspace_label = " ".join(str(data.get("company_name") or "").casefold().split())
+        legacy_labels = {"damola jalal", "zamana"}
         if (
             data.get("workspace_status") == "complete"
             and str(data.get("kind", "company")).strip().lower() != "demo"
             and dataset_group_id
+            and workspace_label not in legacy_labels
         ):
             items.append({
                 "analysis_id": snapshot.id,
