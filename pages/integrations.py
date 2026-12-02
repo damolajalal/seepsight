@@ -104,9 +104,10 @@ def _provision_company_credentials():
 
 st.markdown("#### Connect your Jira account")
 st.write(
-    "Generate a one-time pairing code. After the Worker URL is registered in Forge "
-    "and the Jira connection screen is enabled, enter the code there. It expires "
-    "after 10 minutes and can only be used once."
+    "Generate a separate one-time pairing code for each Jira user you authorise. "
+    "After the Worker URL is registered in Forge and the Jira connection screen is "
+    "enabled, that user enters the code there. It expires after 10 minutes and can "
+    "only be used once; only the redeeming Jira account is linked."
 )
 
 if st.button("Generate Jira pairing code", type="primary", use_container_width=True):
