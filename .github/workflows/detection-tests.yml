@@ -17,9 +17,13 @@ on:
       - feature/hybrid-ai-native-ask
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   detection-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@v4
