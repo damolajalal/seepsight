@@ -2,7 +2,7 @@
 import os
 import streamlit as st
 
-from seepsight import ask_engine, bigquery_enrichment, hybrid_retrieval, nvidia_nim, ui, workspace
+from seepsight import ask_engine, bigquery_enrichment, hybrid_retrieval, nvidia_nim, semantic_retrieval, ui, workspace
 
 w = workspace.current()
 company_id = w.get("company_id")
@@ -75,9 +75,9 @@ with st.container(border=True):
             label_visibility="collapsed",
         )
         nvidia_consent = st.checkbox(
-            "I consent to sending the retrieved company evidence to NVIDIA for AI reasoning on this question.",
+            "I consent to sending retrieved company evidence to NVIDIA for semantic retrieval and AI reasoning on this question.",
             value=False,
-            help="Leave unchecked to receive the normal Seepsight verified answer without sending company evidence to an external AI service.",
+            help="Leave unchecked to keep all company evidence inside Seepsight. When checked, relevant evidence is sent to NVIDIA for temporary semantic ranking and Nemotron reasoning; embeddings are not stored by Seepsight.",
         )
         submitted = st.form_submit_button(
             "Ask Seepsight",
@@ -112,6 +112,7 @@ if question:
                     context = str(context or "").strip()
                     if not context:
                         raise ValueError("No relevant verified company evidence was retrieved.")
+                    context = semantic_retrieval.semantic_rank_context(question, context)
                     context += "\n\nDeterministic Seepsight answer (verified calculation and analysis):\n" + verified_answer
                     if table is not None:
                         try:
