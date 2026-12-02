@@ -335,14 +335,14 @@ if nvidia_submitted:
                 st.warning("No relevant saved company evidence was retrieved.")
             else:
                 if latest_question and question_text.casefold() == latest_question.casefold():
-                    nvidia_context += "\\n\\nDeterministic Seepsight answer:\\n" + latest_answer
+                    nvidia_context += "\n\nDeterministic Seepsight answer:\n" + latest_answer
                     if latest_table is not None:
                         try:
                             table_text = latest_table.to_string(index=False, max_rows=25, max_cols=12)
                         except (AttributeError, TypeError, ValueError):
                             table_text = ""
                         if table_text:
-                            nvidia_context += "\\n\\nSupporting result table displayed by Seepsight:\\n" + table_text[:12000]
+                            nvidia_context += "\n\nSupporting result table displayed by Seepsight:\n" + table_text[:12000]
                 st.session_state[nvidia_review_key] = {
                     "question": question_text,
                     "context": nvidia_context[:40000],
