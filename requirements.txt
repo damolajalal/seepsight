@@ -11,3 +11,4 @@ google-cloud-bigquery>=3.25
 psycopg[binary]>=3.2
 PyMySQL>=1.1
 pyodbc>=5.1
+cryptography>=44.0.0
