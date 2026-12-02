@@ -6,7 +6,6 @@ the caller can keep using the existing lexical retrieval context.
 """
 import math
 import os
-import re
 
 import requests
 import streamlit as st
@@ -84,7 +83,7 @@ def semantic_rank_context(question, context):
     in_record_block = False
     for index, line in enumerate(lines):
         stripped = line.strip()
-        if re.search(r"\\(\\d+ retrieved record\\(s\\)\\):$", stripped):
+        if " retrieved record(s):" in stripped and stripped.endswith(":"):
             in_record_block = True
             continue
         if stripped and not stripped.startswith("- "):
