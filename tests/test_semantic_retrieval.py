@@ -64,6 +64,36 @@ class SemanticRetrievalTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "embedding endpoint unavailable"):
                     semantic_retrieval.semantic_rank_context("What happened?", context)
 
+    def test_embed_uses_nvidia_query_passage_contract_and_orders_vectors(self):
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {
+                    "data": [
+                        {"index": 1, "embedding": [0.0, 1.0]},
+                        {"index": 0, "embedding": [1.0, 0.0]},
+                    ]
+                }
+
+        with patch.object(semantic_retrieval.requests, "post", return_value=FakeResponse()) as post:
+            vectors = semantic_retrieval._embed(
+                ["first passage", "second passage"],
+                "passage",
+                "test-key",
+            )
+
+        self.assertEqual(vectors, [[1.0, 0.0], [0.0, 1.0]])
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], semantic_retrieval.EMBEDDINGS_URL)
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer test-key")
+        self.assertEqual(kwargs["json"]["model"], "nvidia/nemotron-3.5-embed-1b")
+        self.assertEqual(kwargs["json"]["input_type"], "passage")
+        self.assertEqual(kwargs["json"]["input"], ["first passage", "second passage"])
+        self.assertEqual(kwargs["json"]["encoding_format"], "float")
+
+
     def test_cosine_similarity(self):
         self.assertAlmostEqual(semantic_retrieval._cosine([1.0, 0.0], [1.0, 0.0]), 1.0)
         self.assertAlmostEqual(semantic_retrieval._cosine([1.0, 0.0], [0.0, 1.0]), 0.0)
