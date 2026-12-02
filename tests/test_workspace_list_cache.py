@@ -94,6 +94,25 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
             self.assertIsNone(workspace.restore_latest("company-a"))
         self.assertFalse(self.session.get("_workspace_restore_cache"))
 
+    def test_unlinked_legacy_analysis_is_not_restored_as_company_data(self):
+        saved = {
+            "analysis_id": "legacy-analysis",
+            "summary": {"company_name": "Old workspace"},
+            "tables": {},
+        }
+        self.session["seepsight_auth"] = {"company_id": "company-a"}
+        with patch.object(
+            workspace.firestore_db,
+            "get_latest_analysis_workspace",
+            return_value=saved,
+        ), patch.object(
+            workspace.firestore_db,
+            "get_company_analysis_workspaces",
+            return_value=[],
+        ):
+            self.assertIsNone(workspace.restore_latest("company-a"))
+        self.assertFalse(self.session.get("_workspace_restore_cache"))
+
     def test_workspace_picker_does_not_fetch_saved_analyses_on_initial_load(self):
         fake_streamlit = SimpleNamespace(
             session_state=self.session,
@@ -129,7 +148,7 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
         self.session["seepsight_auth"] = {"company_id": "company-a", "company_name": "Company A"}
         saved_company = {
             "analysis_id": "company-analysis",
-            "summary": {"kind": "company", "company_name": "Company A"},
+            "summary": {"kind": "company", "company_name": "Company A", "dataset_group_id": "group-a"},
             "tables": {},
         }
         with patch.object(
