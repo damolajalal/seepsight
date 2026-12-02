@@ -202,6 +202,7 @@ if st.button("Sync latest findings", use_container_width=True):
                 rows = []
                 for record in findings.to_dict("records"):
                     clean = {key: _json_value(value) for key, value in record.items() if key in allowed}
+                    clean["currency"] = str(pack.get("cur") or "NGN")
                     if "po_ids" not in clean and clean.get("po_id"):
                         clean["po_ids"] = [clean.pop("po_id")]
                     rows.append(clean)
