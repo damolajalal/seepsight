@@ -8,7 +8,8 @@ import requests
 import streamlit as st
 
 NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-DEFAULT_MODEL = "nvidia/llama-3.3-nemotron-super-49b-v1.5"
+DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
+RETIRED_MODELS = {"nvidia/llama-3.3-nemotron-super-49b-v1", "nvidia/llama-3.3-nemotron-super-49b-v1.5"}
 _NUMBER_PATTERN = re.compile(
     r"(?<![A-Za-z0-9])(?:₦\s*|(?:NGN|KES|GHS|ZAR|USD|EUR|GBP|TZS|UGX|INR)\s*)?-?\d[\d,]*(?:\.\d+)?%?(?![A-Za-z0-9])",
     re.IGNORECASE,
@@ -83,7 +84,9 @@ def answer_question(question, verified_evidence):
         raise RuntimeError(
             "NVIDIA_API_KEY is missing. Add it to Streamlit Cloud Secrets to connect NVIDIA NIM."
         )
-    model = _setting("NVIDIA_NIM_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+    configured_model = _setting("NVIDIA_NIM_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL
+    # Prevent a stale Streamlit override from selecting NVIDIA-hosted models retired in August 2026.
+    model = DEFAULT_MODEL if configured_model in RETIRED_MODELS else configured_model
     prompt = build_prompt(question, verified_evidence)
     try:
         response = requests.post(
@@ -101,7 +104,9 @@ def answer_question(question, verified_evidence):
                 ],
                 "temperature": 0.2,
                 "top_p": 0.7,
-                "max_tokens": 1400,
+                "max_tokens": 4096,
+                "reasoning_budget": 2048,
+                "chat_template_kwargs": {"enable_thinking": True},
                 "stream": False,
             },
             timeout=(10, 75),
@@ -115,7 +120,15 @@ def answer_question(question, verified_evidence):
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (401, 403):
             raise RuntimeError("NVIDIA rejected the API key. Check NVIDIA_API_KEY in Streamlit Secrets.") from exc
-        raise RuntimeError("NVIDIA NIM is temporarily unavailable. Please try again.") from exc
+        if status == 410:
+            raise RuntimeError("The configured NVIDIA hosted model has been retired. Update NVIDIA_NIM_MODEL to a currently available model.") from exc
+        if status == 402:
+            raise RuntimeError("NVIDIA returned a payment-required response. No billing changes were made; check the endpoint availability and trial limits.") from exc
+        if status == 429:
+            raise RuntimeError("NVIDIA rate limit reached. Wait briefly and try again.") from exc
+        if status:
+            raise RuntimeError(f"NVIDIA NIM request failed with HTTP {status}. Check the model endpoint and NVIDIA trial limits.") from exc
+        raise RuntimeError("NVIDIA NIM could not be reached. Check the Streamlit app logs and try again.") from exc
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise RuntimeError("NVIDIA returned an unreadable response.") from exc
 
