@@ -147,6 +147,35 @@ if isinstance(pairing_result, dict):
         st.rerun()
 
 st.divider()
+st.markdown("#### Jira connection status")
+st.write("Check how many Jira accounts are paired and when the latest findings snapshot was synced.")
+if st.button("Refresh Jira connection status", use_container_width=True):
+    try:
+        credentials = _provision_company_credentials()
+        response = requests.get(
+            f"{api_base_url}/api/v1/hub/status",
+            headers=credentials["headers"],
+            timeout=20,
+        )
+        if response.ok:
+            result = response.json()
+            st.metric("Paired Jira accounts", int(result.get("linked_jira_accounts", 0)))
+            if result.get("latest_analysis_id"):
+                st.caption(
+                    f"Latest sync: {result.get('latest_analysis_id')} · "
+                    f"{result.get('finding_count', 0)} findings · "
+                    f"{result.get('latest_sync_at', 'time unavailable')} UTC"
+                )
+            else:
+                st.caption("No Seepsight findings have been synced to Jira yet.")
+        else:
+            st.error("The Jira connection status could not be retrieved.")
+    except requests.RequestException:
+        st.error("The Cloudflare service could not be reached. Please try again.")
+    except RuntimeError as exc:
+        st.error(str(exc))
+
+st.divider()
 st.markdown("#### Send latest completed findings to Jira")
 st.write(
     "This publishes the latest saved analysis findings only. It does not send raw "
