@@ -115,8 +115,8 @@ headers = {
 
 st.markdown("#### Connect your Jira account")
 st.write(
-    "Generate a one-time pairing code, then enter it in the Seepsight Rovo "
-    "connection flow in Jira. The code expires after 10 minutes and can only be used once."
+    "Generate a one-time pairing code. After the Worker URL is registered in Forge and the Jira connection screen is enabled, enter the code there. "
+    "It expires after 10 minutes and can only be used once."
 )
 
 if st.button("Generate Jira pairing code", type="primary", use_container_width=True):
