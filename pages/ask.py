@@ -112,7 +112,16 @@ if question:
                     context = str(context or "").strip()
                     if not context:
                         raise ValueError("No relevant verified company evidence was retrieved.")
-                    context = semantic_retrieval.semantic_rank_context(question, context)
+                    semantic_note = ""
+                    try:
+                        context = semantic_retrieval.semantic_rank_context(question, context)
+                    except Exception:
+                        # Semantic retrieval is an enhancement, not a blocker:
+                        # retain the existing company-scoped lexical evidence.
+                        semantic_note = (
+                            "\n\n*Semantic ranking was unavailable for this request; "
+                            "Nemotron is using Seepsight's existing keyword-retrieved evidence.*"
+                        )
                     context += "\n\nDeterministic Seepsight answer (verified calculation and analysis):\n" + verified_answer
                     if table is not None:
                         try:
@@ -125,6 +134,7 @@ if question:
                 response = (
                     "**NVIDIA Nemotron analysis**\n\n"
                     + ai_result["text"]
+                    + semantic_note
                     + "\n\n**Seepsight's verified result**\n\n"
                     + verified_answer
                 )
