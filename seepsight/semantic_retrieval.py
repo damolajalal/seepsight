@@ -91,8 +91,6 @@ def semantic_rank_context(question, context):
         if in_record_block and stripped.startswith("- ") and len(stripped) > 4:
             candidates.append((index, stripped[2:].strip()))
             candidate_indexes.add(index)
-    candidates = candidates[:_MAX_PASSAGES]
-    candidate_indexes = {index for index, _ in candidates}
     if not candidates:
         return original
 
@@ -100,12 +98,13 @@ def semantic_rank_context(question, context):
     if not api_key:
         raise RuntimeError("NVIDIA_API_KEY is not configured for semantic retrieval.")
 
-    passages = [text[:_MAX_PASSAGE_CHARS] for _, text in candidates]
+    ranked_candidates = candidates[:_MAX_PASSAGES]
+    passages = [text[:_MAX_PASSAGE_CHARS] for _, text in ranked_candidates]
     query_vectors = _embed([query[:1000]], "query", api_key)
     passage_vectors = _embed(passages, "passage", api_key)
     scored = [
         (_cosine(query_vectors[0], vector), index, passage)
-        for (index, passage), vector in zip(candidates, passage_vectors)
+        for (index, passage), vector in zip(ranked_candidates, passage_vectors)
     ]
     scored.sort(key=lambda item: item[0], reverse=True)
     selected = scored[:_MAX_SELECTED]
@@ -122,7 +121,8 @@ def semantic_rank_context(question, context):
     result += "\n\nRelevant procurement evidence ranked by semantic similarity:\n"
     result += "\n".join(evidence_lines)
     result += (
-        "\n\nSemantic retrieval ranked the retrieved procurement records by relevance. "
-        "This ranking prioritises evidence; it does not establish a finding by itself."
+        "\n\nSemantic retrieval ranked a bounded set of retrieved procurement records by relevance. "
+        "Only the highest-relevance subset is included in this focused evidence pack; "
+        "this ranking prioritises evidence and does not establish a finding by itself."
     )
     return result[:40000]
