@@ -81,10 +81,15 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
             "summary": {"kind": "demo", "company_name": "Old Demo"},
             "tables": {},
         }
+        self.session["seepsight_auth"] = {"company_id": "company-a", "company_name": "Company A"}
         with patch.object(
             workspace.firestore_db,
             "get_latest_analysis_workspace",
             return_value=saved,
+        ), patch.object(
+            workspace.firestore_db,
+            "get_company_analysis_workspaces",
+            return_value=[],
         ):
             self.assertIsNone(workspace.restore_latest("company-a"))
         self.assertFalse(self.session.get("_workspace_restore_cache"))
@@ -108,42 +113,49 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
 
         fetch.assert_not_called()
 
-    def test_demo_mode_never_reads_saved_workspace_list(self):
+    def test_legacy_demo_flag_does_not_hide_saved_company_workspaces(self):
         self.session["seepsight_demo_mode"] = True
+        expected = [{"analysis_id": "company-analysis"}]
         with patch.object(
             workspace.firestore_db,
             "get_company_analysis_workspaces",
+            return_value=expected,
         ) as fetch:
-            self.assertEqual(workspace._company_workspace_list("company-a"), [])
-        fetch.assert_not_called()
+            self.assertEqual(workspace._company_workspace_list("company-a"), expected)
+        fetch.assert_called_once_with("company-a")
 
-    def test_demo_mode_never_restores_saved_workspace(self):
+    def test_legacy_demo_flag_does_not_block_company_workspace_restore(self):
         self.session["seepsight_demo_mode"] = True
+        self.session["seepsight_auth"] = {"company_id": "company-a", "company_name": "Company A"}
+        saved_company = {
+            "analysis_id": "company-analysis",
+            "summary": {"kind": "company", "company_name": "Company A"},
+            "tables": {},
+        }
         with patch.object(
             workspace.firestore_db,
             "get_latest_analysis_workspace",
-        ) as fetch:
-            self.assertIsNone(workspace.restore_latest("company-a"))
-        fetch.assert_not_called()
+            return_value=saved_company,
+        ):
+            restored = workspace.restore_latest("company-a")
+        self.assertEqual(restored["analysis_id"], "company-analysis")
 
-    def test_workspace_picker_hides_saved_analyses_in_demo_mode(self):
+    def test_workspace_picker_keeps_saved_analysis_controls_available(self):
         self.session["seepsight_demo_mode"] = True
         self.session["seepsight_auth"] = {
             "company_id": "company-a",
             "company_name": "Company A",
         }
+        buttons = []
         fake_streamlit = SimpleNamespace(
             session_state=self.session,
             caption=lambda *args, **kwargs: None,
             write=lambda *args, **kwargs: None,
-            button=lambda *args, **kwargs: self.fail("Saved-analysis controls must be hidden in demo mode"),
+            button=lambda label, **kwargs: buttons.append(label) or False,
         )
-        with patch.object(workspace, "st", fake_streamlit), patch.object(
-            workspace.firestore_db,
-            "get_company_analysis_workspaces",
-        ) as fetch:
+        with patch.object(workspace, "st", fake_streamlit):
             workspace.workspace_picker()
-        fetch.assert_not_called()
+        self.assertIn("Browse saved analyses", buttons)
 
     def test_successful_workspace_save_invalidates_company_cache(self):
         self.session["_workspace_list_cache"] = {
