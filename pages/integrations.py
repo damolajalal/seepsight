@@ -87,7 +87,7 @@ if not saved_credentials:
             response = requests.post(
                 f"{api_base_url}/api/v1/admin/tenants",
                 headers={"Authorization": f"Bearer {bootstrap_token}"},
-                json={"display_name": company_name},
+                json={"display_name": company_name, "external_company_id": company_id},
                 timeout=20,
             )
             if not response.ok:
