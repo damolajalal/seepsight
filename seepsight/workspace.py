@@ -205,13 +205,16 @@ def restore_latest(company_id, analysis_id=None):
     saved = firestore_db.get_latest_analysis_workspace(
         company_id, analysis_id=analysis_id
     )
-    # Older deployments could leave a demo analysis as the company's latest
-    # pointer. Fall back to the newest real company analysis instead of showing
-    # a demo or leaving a valid customer workspace hidden.
-    if analysis_id is None and (
-        not saved
-        or str((saved.get("summary") or {}).get("kind", "company")).strip().lower() == "demo"
-    ):
+    # Older deployments could leave a demo or an unlinked legacy analysis as
+    # the company's latest pointer. Only restore analyses linked to a saved
+    # company dataset group; keep unverified legacy records in Firestore.
+    if saved:
+        summary_check = saved.get("summary") or {}
+        linked_group = str(summary_check.get("dataset_group_id") or "").strip()
+        is_demo = str(summary_check.get("kind", "company")).strip().lower() == "demo"
+        if is_demo or not linked_group:
+            saved = None
+    if analysis_id is None and not saved:
         saved = None
         for candidate in firestore_db.get_company_analysis_workspaces(company_id):
             candidate_id = candidate.get("analysis_id")
@@ -233,8 +236,12 @@ def restore_latest(company_id, analysis_id=None):
         return None
 
     summary, tables = saved["summary"], saved["tables"]
-    # Historical demonstration workspaces must never appear as customer data.
-    if str(summary.get("kind", "company")).strip().lower() == "demo":
+    # Historical demo or unlinked legacy workspaces are not customer data.
+    # They remain stored for safe review; no Firestore records are deleted here.
+    if (
+        str(summary.get("kind", "company")).strip().lower() == "demo"
+        or not str(summary.get("dataset_group_id") or "").strip()
+    ):
         cache.pop(cache_key, None)
         return None
 
