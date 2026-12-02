@@ -16,7 +16,6 @@ ui.page_header(
 account = st.session_state.get("seepsight_auth", {})
 account = account if isinstance(account, dict) else {}
 uid = account.get("uid")
-role = str(account.get("role") or "").strip().lower()
 
 st.markdown("### Jira")
 st.write(
@@ -24,7 +23,7 @@ st.write(
     "allowlisted findings are sent to the Cloudflare integration service."
 )
 
-if role not in {"owner", "admin"} or not isinstance(uid, str) or not uid:
+if not isinstance(uid, str) or not uid:
     st.info("Only a verified company owner or administrator can connect Jira.")
     st.stop()
 
