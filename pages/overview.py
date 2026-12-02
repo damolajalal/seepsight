@@ -223,7 +223,7 @@ kpi_row_two[1].metric(
     help="Total purchase-order value represented in the connected records.",
 )
 kpi_row_two[2].metric(
-    "Transactions with issues",
+    "Issue rate",
     f"{issue_rate:.1f}%" if issue_rate is not None else "Not available",
     help="Share of reviewed transactions linked to at least one finding.",
 )
@@ -300,7 +300,7 @@ with delivery_col:
                 st.line_chart(
                     delivery.set_index("po_month")[["avg_days_late"]],
                     height=230,
-                    color="#47796B",
+                    color="#C94B45",
                 )
                 st.caption("Average days late by purchase-order month.")
             else:
@@ -354,7 +354,7 @@ with supplier_col:
                 st.bar_chart(
                     supplier_chart.set_index("supplier")[["total"]],
                     height=250,
-                    color="#47796B",
+                    color="#C94B45",
                     horizontal=True,
                 )
                 st.caption("Highest supplier exposure from identified discrepancy evidence.")
@@ -376,7 +376,7 @@ with finding_col:
             st.bar_chart(
                 finding_mix.set_index("finding_type")[["findings"]],
                 height=250,
-                color="#D18A58",
+                color="#C94B45",
                 horizontal=True,
             )
             st.caption("Count of findings by discrepancy type.")
