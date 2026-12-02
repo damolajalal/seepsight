@@ -1,10 +1,8 @@
 """Evidence-grounded procurement question and Gemini Hybrid AI workspace."""
 import os
-import uuid
-
 import streamlit as st
 
-from seepsight import ask_engine, bigquery_enrichment, hybrid_ai, hybrid_retrieval, nvidia_nim, ui, workspace
+from seepsight import ask_engine, bigquery_enrichment, hybrid_retrieval, nvidia_nim, ui, workspace
 
 w = workspace.current()
 company_id = w.get("company_id")
@@ -187,7 +185,4 @@ with st.expander("Standalone Hybrid AI testing"):
 if chat:
     if st.button("Clear conversation", key=f"clear_{workspace_key}"):
         st.session_state[chat_key] = []
-        st.session_state.pop(hybrid_pending_key, None)
-        st.session_state.pop(hybrid_review_key, None)
-        st.session_state.pop(hybrid_response_key, None)
         st.rerun()
