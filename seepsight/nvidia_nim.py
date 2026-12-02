@@ -33,7 +33,7 @@ def is_configured():
 def _numeric_values(text):
     values = set()
     # Ignore Markdown ordered-list markers; they are formatting, not evidence figures.
-    content = re.sub(r"(?m)^\\s*\\d+[.)]\\s+", "", str(text or ""))
+    content = re.sub(r"(?m)^\s*\d+[.)]\s+", "", str(text or ""))
     for token in _NUMBER_PATTERN.findall(content):
         cleaned = re.sub(r"[^0-9.%-]", "", token)
         is_percent = cleaned.endswith("%")
