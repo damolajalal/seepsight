@@ -78,11 +78,21 @@ def semantic_rank_context(question, context):
         return original
 
     lines = original.splitlines()
-    candidates = [
-        (index, line.strip()[2:].strip())
-        for index, line in enumerate(lines)
-        if line.strip().startswith("- ") and len(line.strip()) > 4
-    ][:_MAX_PASSAGES]
+    candidates = []
+    candidate_indexes = set()
+    in_record_block = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if re.search(r"\\(\\d+ retrieved record\\(s\\)\\):$", stripped):
+            in_record_block = True
+            continue
+        if stripped and not stripped.startswith("- "):
+            in_record_block = False
+        if in_record_block and stripped.startswith("- ") and len(stripped) > 4:
+            candidates.append((index, stripped[2:].strip()))
+            candidate_indexes.add(index)
+    candidates = candidates[:_MAX_PASSAGES]
+    candidate_indexes = {index for index, _ in candidates}
     if not candidates:
         return original
 
