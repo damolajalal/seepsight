@@ -4,7 +4,7 @@ import uuid
 
 import streamlit as st
 
-from seepsight import ask_engine, bigquery_enrichment, hybrid_ai, hybrid_retrieval, ui, workspace
+from seepsight import ask_engine, bigquery_enrichment, hybrid_ai, hybrid_retrieval, nvidia_nim, ui, workspace
 
 w = workspace.current()
 company_id = w.get("company_id")
@@ -278,6 +278,115 @@ if isinstance(hybrid_pending, dict):
                 st.caption(hybrid_response["message"])
     elif component_result is not None:
         st.info("Gemini Hybrid AI is preparing an evidence-based response. This may take a moment.")
+
+
+# ---------------------------------------------------------
+# NVIDIA NIM specialist review
+# ---------------------------------------------------------
+st.divider()
+st.markdown("### NVIDIA NIM specialist review")
+st.caption(
+    "Use NVIDIA's hosted model for a second, evidence-bounded procurement review. "
+    "Seepsight's verified findings and calculations remain the source of truth."
+)
+if nvidia_nim.is_configured():
+    st.caption("NVIDIA NIM connection: API key detected.")
+else:
+    st.info(
+        "NVIDIA NIM is ready to connect. Add NVIDIA_API_KEY to Streamlit Cloud "
+        "Secrets to enable requests. The key is kept server-side."
+    )
+
+nvidia_review_key = f"ask_nvidia_review_{workspace_key}"
+nvidia_response_key = f"ask_nvidia_response_{workspace_key}"
+with st.form(f"ask_nvidia_form_{workspace_key}_{len(chat)}", clear_on_submit=False):
+    nvidia_question = st.text_area(
+        "Question for NVIDIA",
+        value=latest_question,
+        max_chars=500,
+        height=85,
+        placeholder="Ask NVIDIA to assess the evidence and identify the next procurement checks.",
+    )
+    nvidia_consent = st.checkbox(
+        "I consent to sending the retrieved company evidence to NVIDIA NIM for this request.",
+        value=False,
+    )
+    nvidia_submitted = st.form_submit_button(
+        "Prepare NVIDIA review",
+        use_container_width=True,
+    )
+
+if nvidia_submitted:
+    question_text = str(nvidia_question or "").strip()
+    if not question_text:
+        st.warning("Enter a question for NVIDIA first.")
+    elif not nvidia_consent:
+        st.warning("Consent is required before company evidence can be sent to NVIDIA.")
+    else:
+        try:
+            nvidia_context = hybrid_retrieval.retrieve_workspace_context(
+                w,
+                question_text,
+                cases=workspace.cases(),
+                company_id=company_id,
+            )
+            nvidia_context = str(nvidia_context or "").strip()
+            if not nvidia_context:
+                st.warning("No relevant saved company evidence was retrieved.")
+            else:
+                if latest_question and question_text.casefold() == latest_question.casefold():
+                    nvidia_context += "\\n\\nDeterministic Seepsight answer:\\n" + latest_answer
+                    if latest_table is not None:
+                        try:
+                            table_text = latest_table.to_string(index=False, max_rows=25, max_cols=12)
+                        except (AttributeError, TypeError, ValueError):
+                            table_text = ""
+                        if table_text:
+                            nvidia_context += "\\n\\nSupporting result table displayed by Seepsight:\\n" + table_text[:12000]
+                st.session_state[nvidia_review_key] = {
+                    "question": question_text,
+                    "context": nvidia_context[:40000],
+                }
+                st.session_state.pop(nvidia_response_key, None)
+        except Exception:
+            st.error("Could not retrieve evidence from the active company workspace. Refresh and try again.")
+
+nvidia_review = st.session_state.get(nvidia_review_key)
+if isinstance(nvidia_review, dict):
+    with st.expander("Review evidence before sending to NVIDIA", expanded=True):
+        st.text_area(
+            "Evidence to be sent",
+            value=nvidia_review.get("context", ""),
+            height=230,
+            disabled=True,
+            key=f"ask_nvidia_evidence_{workspace_key}",
+        )
+        if st.button("Send reviewed evidence to NVIDIA NIM", type="primary", key=f"send_nvidia_{workspace_key}"):
+            if not nvidia_nim.is_configured():
+                st.error("NVIDIA_API_KEY is not configured in Streamlit Cloud Secrets.")
+            else:
+                try:
+                    with st.spinner("NVIDIA NIM is reviewing the verified evidence..."):
+                        result = nvidia_nim.answer_question(
+                            nvidia_review.get("question", ""),
+                            nvidia_review.get("context", ""),
+                        )
+                    st.session_state[nvidia_response_key] = result
+                    st.session_state.pop(nvidia_review_key, None)
+                except Exception as exc:
+                    st.session_state[nvidia_response_key] = {
+                        "error": str(exc)[:500]
+                    }
+
+nvidia_response = st.session_state.get(nvidia_response_key)
+if isinstance(nvidia_response, dict):
+    st.markdown("#### NVIDIA NIM response")
+    if nvidia_response.get("error"):
+        st.warning("NVIDIA NIM could not complete this request. Your saved analysis remains unchanged.")
+        st.caption(nvidia_response["error"])
+    elif nvidia_response.get("text"):
+        st.markdown(nvidia_response["text"])
+        st.caption(f"Generated by NVIDIA NIM · {nvidia_response.get('model', 'configured model')}")
 
 with st.expander("Standalone Hybrid AI testing"):
     st.caption(
