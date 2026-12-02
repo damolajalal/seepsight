@@ -34,13 +34,15 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == "retrieve_workspace_context"
         ]
-        self.assertEqual(len(retrieval_calls), 1)
-        call = retrieval_calls[0]
-        keywords = {item.arg: item.value for item in call.keywords}
-        self.assertIn("company_id", keywords)
-        self.assertIn("cases", keywords)
-        self.assertIsInstance(keywords["company_id"], ast.Name)
-        self.assertEqual(keywords["company_id"].id, "company_id")
+        # The standard Hybrid AI and optional NVIDIA review each retrieve
+        # question-specific evidence independently, only after their own submit action.
+        self.assertEqual(len(retrieval_calls), 2)
+        for call in retrieval_calls:
+            keywords = {item.arg: item.value for item in call.keywords}
+            self.assertIn("company_id", keywords)
+            self.assertIn("cases", keywords)
+            self.assertIsInstance(keywords["company_id"], ast.Name)
+            self.assertEqual(keywords["company_id"].id, "company_id")
 
     def test_retrieved_context_is_reviewable_before_hybrid_handoff(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")

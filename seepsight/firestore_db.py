@@ -1848,7 +1848,10 @@ def get_company_analysis_workspaces(company_id):
     items = []
     for snapshot in _stream_query_pages(query, page_size=200):
         data = _denormalise_workspace_value(snapshot.to_dict() or {})
-        if data.get("workspace_status") == "complete":
+        if (
+            data.get("workspace_status") == "complete"
+            and str(data.get("kind", "company")).strip().lower() != "demo"
+        ):
             items.append({
                 "analysis_id": snapshot.id,
                 "dataset_group_id": data.get("dataset_group_id") or snapshot.id,

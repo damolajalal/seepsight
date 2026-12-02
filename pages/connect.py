@@ -42,7 +42,6 @@ if not company_id or not company_name:
 # Authenticated company persistence is enabled. Upload parsing, mapping and
 # analysis remain session-cached for speed; durable records are written to the
 # signed-in company's isolated Firestore workspace.
-st.session_state["seepsight_demo_mode"] = False
 DEMO_MODE = False
 st.caption(
     "Your uploads are analysed in this session and saved to your company's private workspace. "
@@ -281,8 +280,7 @@ if not company_id or not company_name:
     st.error("Your company identity could not be confirmed. Please sign in again before connecting data.")
     st.stop()
 
-# Keep external database connectivity available during the session-only demo.
-# Existing profiles remain testable; profile and audit writes are paused.
+# Keep company database connectivity available to the authenticated workspace.
 st.markdown("### Database connections")
 connection_ui.render_company_database_connections(company_id, account)
 
@@ -940,36 +938,7 @@ if result and st.session_state.get("connect_check_signature") == check_signature
 
         st.markdown("### Step 6. Open your company workspace")
         st.caption("Your results are saved to the company workspace. The owner can later delete this dataset or clear all company procurement data.")
-        if DEMO_MODE and not (
-            st.session_state.get("_done")
-            and isinstance(st.session_state.get("mine"), dict)
-            and st.session_state["mine"].get("session_only")
-            and st.session_state["mine"].get("dataset_group_id") == dataset_group_id
-        ):
-            try:
-                with st.spinner("Building your session-only procurement intelligence..."):
-                    normalized_tables = st.session_state.get("connect_file_normalized_tables", {})
-                    for source_filename, source_frame in raw.items():
-                        normalized_frame = normalized_tables.get(source_filename)
-                        if not isinstance(source_frame, pd.DataFrame) or not isinstance(normalized_frame, pd.DataFrame):
-                            raise RuntimeError(f"Validated data for {source_filename} is missing. Run validation again.")
-                    pack = workspace.from_result(result, company_name, company_id)
-                    pack["dataset_group_id"] = dataset_group_id
-                    pack["analysis_id"] = dataset_group_id
-                    pack["session_only"] = True
-                    pack["source_files"] = list(raw.keys())
-                    pack["source_rows"] = {name: int(len(frame)) for name, frame in raw.items()}
-                    pack["normalized_rows"] = {name: int(len(normalized_tables[name])) for name in raw}
-                    st.session_state["mine"] = pack
-                    st.session_state["seepsight_demo_workspace"] = pack
-                    st.session_state["cases"] = {}
-                    st.session_state["_done"] = True
-                st.success("Session-only procurement workspace is ready.")
-                st.rerun()
-            except Exception as exc:
-                logging.exception("Session-only demo workspace build failed")
-                st.error(f"Could not prepare the demo workspace: {type(exc).__name__}: {exc}")
-        elif not DEMO_MODE and not st.session_state.get("_done"):
+        if not st.session_state.get("_done"):
                 try:
                     status_message = "Saving original files and preparing your company workspace..."
                     stage = "Starting company workspace persistence"
