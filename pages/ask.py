@@ -94,7 +94,7 @@ if question:
     # NVIDIA is the primary optional LLM route for this question. Evidence is
     # retrieved only inside the authenticated company workspace and is sent
     # only when the user checks the per-request consent box above.
-    if nvidia_consent:
+    if submitted and nvidia_consent:
         if not nvidia_nim.is_configured():
             response += (
                 "\n\n**NVIDIA AI was not run.** NVIDIA_API_KEY is not configured. "
