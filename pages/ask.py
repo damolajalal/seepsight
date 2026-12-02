@@ -75,9 +75,9 @@ with st.container(border=True):
             label_visibility="collapsed",
         )
         nvidia_consent = st.checkbox(
-            "I consent to sending retrieved company evidence to NVIDIA for semantic retrieval and AI reasoning on this question.",
+            "I consent to sending retrieved company evidence to NVIDIA, including its hosted trial API, for semantic retrieval and AI reasoning on this question.",
             value=False,
-            help="Leave unchecked to keep all company evidence inside Seepsight. When checked, relevant evidence is sent to NVIDIA for temporary semantic ranking and Nemotron reasoning; embeddings are not stored by Seepsight.",
+            help="Leave unchecked to keep company evidence inside Seepsight. When checked, relevant evidence is sent to NVIDIA for embedding and Nemotron reasoning. Seepsight does not persist embeddings; NVIDIA trial-service terms and request logging apply.",
         )
         submitted = st.form_submit_button(
             "Ask Seepsight",
