@@ -9,10 +9,9 @@ from seepsight import nvidia_nim
 
 class NvidiaNimTests(unittest.TestCase):
     def test_requires_api_key(self):
-        with patch.dict(os.environ, {}, clear=True):
-            with patch.object(nvidia_nim.st, "secrets", {}):
-                with self.assertRaisesRegex(RuntimeError, "NVIDIA_API_KEY is missing"):
-                    nvidia_nim.answer_question("What happened?", "PO-1001: NGN 500")
+        with patch.object(nvidia_nim, "_setting", return_value=""):
+            with self.assertRaisesRegex(RuntimeError, "NVIDIA_API_KEY is missing"):
+                nvidia_nim.answer_question("What happened?", "PO-1001: NGN 500")
 
     def test_calls_nvidia_and_returns_grounded_answer(self):
         response = MagicMock()
@@ -20,7 +19,10 @@ class NvidiaNimTests(unittest.TestCase):
             "choices": [{"message": {"content": "PO-1001 is recorded at NGN 500. Review the receiving note."}}]
         }
         response.raise_for_status.return_value = None
-        with patch.dict(os.environ, {"NVIDIA_API_KEY": "test-key"}, clear=True):
+        with patch.object(
+            nvidia_nim, "_setting",
+            side_effect=lambda name, default="": "test-key" if name == "NVIDIA_API_KEY" else default,
+        ):
             with patch.object(nvidia_nim.requests, "post", return_value=response) as post:
                 result = nvidia_nim.answer_question(
                     "What should we review?",
