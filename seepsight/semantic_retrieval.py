@@ -83,7 +83,7 @@ def semantic_rank_context(question, context):
     in_record_block = False
     for index, line in enumerate(lines):
         stripped = line.strip()
-        if " retrieved record(s):" in stripped and stripped.endswith(":"):
+        if " retrieved record(s)):" in stripped and stripped.endswith(":"):
             in_record_block = True
             continue
         if stripped and not stripped.startswith("- "):
