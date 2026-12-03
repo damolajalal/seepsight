@@ -44,7 +44,7 @@ def _metric(question):
     q = question.casefold()
     if any(word in q for word in ("invoice", "overbill", "overprice", "overcharge", "overcharged", "price", "price variance", "price discrepancy")):
         return "price"
-    if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail to supply", "under-deliver", "underdeliver", "fill rate", "quantity")):
+    if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail", "failure", "under-deliver", "underdeliver", "fill rate", "quantity")):
         return "shortfall"
     if any(word in q for word in ("approval", "approver", "sign-off")):
         return "approval"
@@ -280,6 +280,70 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 + " This ranks the saved commodity records; it does not prove why the problem occurred."
             )
             return (finish(message, table) if finish else {"answer": message, "table": table})
+
+    if supplier and seasonal_question and not supplier_month.empty:
+        frame = supplier_month.copy()
+        supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if supplier_col and period_col:
+            frame["_period"] = _period(frame, period_col)
+            frame = frame.dropna(subset=["_period", supplier_col])
+            named_supplier = _supplier_name(frame, q)
+            if named_supplier:
+                frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+            if not frame.empty:
+                metric = _metric(q)
+                values, label, _ = _monthly_metric(frame, metric, q)
+                if values is not None:
+                    frame["_metric"] = values
+                    frame = frame.dropna(subset=["_metric"])
+                    if not frame.empty:
+                        frame["_calendar_month"] = frame["_period"].dt.month
+                        if "orders" in frame.columns and ("rate" in label or "days" in label):
+                            frame["_metric_weight"] = _number(frame, "orders").fillna(0).clip(lower=0)
+                            frame["_weighted_metric"] = frame["_metric"] * frame["_metric_weight"]
+                            grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
+                                weighted_total=("_weighted_metric", "sum"),
+                                metric_weight=("_metric_weight", "sum"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum"),
+                            ).reset_index()
+                            grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                            grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+                        else:
+                            grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
+                                metric=("_metric", "sum"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum") if "orders" in frame.columns else ("_metric", "size"),
+                            ).reset_index()
+                        grouped = grouped.dropna(subset=["metric"]).sort_values("metric", ascending=False)
+                        if not grouped.empty:
+                            table = grouped.rename(columns={
+                                supplier_col: "Supplier", "_calendar_month": "Calendar month",
+                                "metric": label.title(), "years": "Years observed", "orders": "Orders",
+                            }).head(15)
+                            top = table.iloc[0]
+                            month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+                            observed = _format_metric(top[label.title()], label, currency)
+                            qualifier = "For " + str(top["Supplier"]) + ", " if named_supplier else ""
+                            if int(top["Years observed"]) < 2:
+                                message = (
+                                    f"{qualifier}{month_name} has the highest recorded {label} at {observed}, "
+                                    f"but this month appears in only {int(top['Years observed'])} year of data. "
+                                    "This is an observed peak, not evidence of a recurring seasonal pattern."
+                                )
+                            else:
+                                message = (
+                                    f"{qualifier}{top['Supplier']} has the highest average {label} in {month_name} "
+                                    f"at {observed}, across {int(top['Years observed'])} observed year(s). "
+                                    "This supports a recurring supplier-level calendar pattern in the available records, "
+                                    "but does not prove scarcity caused it."
+                                )
+                            return (finish(message, table) if finish else {"answer": message, "table": table})
+                        message = "There are no usable supplier seasonal metrics in the saved history."
+                        return (finish(message) if finish else {"answer": message, "table": None})
+        message = "Supplier seasonal history is missing a recognised supplier, date or delivery metric."
+        return (finish(message) if finish else {"answer": message, "table": None})
 
     if supplier and supplier_month.empty and not seasonal_question:
         message = ("Supplier-month history is not available in this saved analysis. "
