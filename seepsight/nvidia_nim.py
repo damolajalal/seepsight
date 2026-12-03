@@ -107,7 +107,7 @@ def answer_question(question, verified_evidence):
                 "temperature": 0.2,
                 "top_p": 0.7,
                 "max_tokens": 4096,
-                "thinking_token_budget": 2048,
+                "reasoning_budget": 2048,
                 "chat_template_kwargs": {"enable_thinking": True},
                 "stream": False,
             },
