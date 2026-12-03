@@ -109,10 +109,17 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             if frame.empty:
                 return None
             metric = _metric(q)
-            value, label, order = _monthly_metric(frame, metric)
-            if value is None:
-                return None
-            frame["_metric"] = value
+            if "risk" in lower or "risky" in lower:
+                late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(0.0, index=frame.index)
+                fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(1.0, index=frame.index)
+                shortfall = 1.0 - fill
+                frame["_metric"] = pd.concat([late, shortfall], axis=1).max(axis=1)
+                label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
+            else:
+                value, label, order = _monthly_metric(frame, metric)
+                if value is None:
+                    return None
+                frame["_metric"] = value
             grouped = frame.groupby(entity_col, dropna=True).agg(
                 periods=(period_col, "nunique") if period_col else ("_metric", "size"),
                 metric=("_metric", "mean" if metric in ("late", "shortfall", "approval") else "sum"),
@@ -128,13 +135,20 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 "periods": "Periods observed",
                 "orders": "Orders",
             })
+            for source, target in (("short_units", "Short units"), ("potential_exposure", "Potential exposure"),
+                                   ("orders_with_shortage", "Orders with shortage"), ("late_orders", "Late orders")):
+                if source in frame.columns and source not in grouped.columns:
+                    totals = frame.groupby(entity_col, dropna=True)[source].sum()
+                    table[target] = table["Commodity / product"].map(totals).fillna(0).values
             top = table.iloc[0]
             if metric in ("late", "shortfall"):
                 rate = float(top[label.title()]) * 100
                 message = (
                     f"{top['Commodity / product']} has the highest recorded {label} "
                     f"at {rate:.1f}% across {int(top['Orders'])} order record(s). "
-                    "This ranks the saved commodity records; it does not prove why the problem occurred."
+                    + (f" The saved records show {float(top['Short units']):,.2f} short unit(s)." if "Short units" in top.index else "")
+                    + (f" Potential exposure to review is {_money(currency, top['Potential exposure'])}." if "Potential exposure" in top.index else "")
+                    + " This ranks the saved commodity records; it does not prove why the problem occurred."
                 )
             else:
                 message = (
