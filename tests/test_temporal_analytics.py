@@ -57,6 +57,27 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("April", result["answer"])
         self.assertIn("recurring", result["answer"].lower())
 
+    def test_commodity_seasonality_is_calculated_by_product_and_calendar_month(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "product": "Rice", "po_month": f"{year}-{month:02d}",
+                    "orders": 20, "late_rate": 0.30 if month == 4 else 0.02,
+                    "fill_rate": 0.90 if month == 4 else 0.98,
+                })
+                rows.append({
+                    "product": "Maize", "po_month": f"{year}-{month:02d}",
+                    "orders": 20, "late_rate": 0.05, "fill_rate": 0.97,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "Which commodity has a recurring seasonal delivery risk?"
+        )
+        self.assertIn("Rice", result["answer"])
+        self.assertIn("April", result["answer"])
+        self.assertIn("recurring pattern", result["answer"])
+
     def test_one_year_peak_is_not_misrepresented_as_seasonality(self):
         result = answer_question(
             {"monthly": pd.DataFrame([
