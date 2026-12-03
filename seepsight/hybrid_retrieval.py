@@ -11,6 +11,7 @@ _TABLES = {
     "exposure": ("exposure", ("supplier", "vendor", "spend", "exposure", "concentration", "top")),
     "monthly": ("monthly", ("trend", "monthly", "month", "over time", "delivery trend")),
     "supplier_month": ("supplier_month", ("supplier", "vendor", "monthly", "performance", "trend")),
+    "commodity_month": ("commodity_month", ("commodity", "product", "item", "sku", "season", "seasonal", "shortage", "supply failure")),
     "risk_orders": ("risk", ("order", "orders", "late", "delay", "short", "risk", "delivery")),
     "explanations": ("explanations", ("explanation", "why", "reason", "cause", "model")),
     "scorecard": ("scorecard", ("scorecard", "score", "performance", "supplier rating", "kpi")),
@@ -120,8 +121,8 @@ def _append_saved_dataset_context(sections, company_id, question, terms, compreh
             selected_types.add(dataset_type)
     if any(word in q for word in ("supplier", "vendor", "exposure", "concentration", "spend")):
         selected_types.update({"suppliers", "orders", "invoices", "payments"})
-    if any(word in q for word in ("late", "delivery", "deliver", "short", "receipt")):
-        selected_types.update({"orders", "receipts"})
+    if any(word in q for word in ("late", "delivery", "deliver", "short", "receipt", "fail to supply", "supply failure", "shortage", "season", "seasonal")):
+        selected_types.update({"orders", "receipts", "products"})
     if any(word in q for word in ("invoice", "bill", "price", "discrepancy")):
         selected_types.update({"orders", "invoices"})
     if any(word in q for word in ("approval", "approver")):
