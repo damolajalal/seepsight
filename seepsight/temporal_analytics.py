@@ -517,12 +517,14 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         frame["_calendar_month"] = frame["_period"].dt.month
                         frame["_year"] = frame["_period"].dt.year
                         annual_max = frame.groupby("_year")["_metric"].transform("max")
-                        annual_peak_years = (
-                            frame.loc[frame["_metric"].eq(annual_max), ["_year", "_calendar_month"]]
-                            .drop_duplicates()
-                            .groupby("_calendar_month")["_year"]
-                            .nunique()
-                        )
+                        annual_peaks = frame.loc[
+                            frame["_metric"].eq(annual_max), ["_year", "_calendar_month"]
+                        ].drop_duplicates()
+                        unique_peak_years = annual_peaks.groupby("_year")["_calendar_month"].nunique()
+                        annual_peaks = annual_peaks[
+                            annual_peaks["_year"].isin(unique_peak_years[unique_peak_years == 1].index)
+                        ]
+                        annual_peak_years = annual_peaks.groupby("_calendar_month")["_year"].nunique()
                         if "orders" in frame.columns and ("rate" in label or "days" in label or "signal" in label):
                             frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
                             frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
