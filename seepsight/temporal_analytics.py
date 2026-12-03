@@ -42,7 +42,7 @@ def _supplier_name(frame, question):
 
 def _metric(question):
     q = question.casefold()
-    if any(word in q for word in ("invoice", "overbill", "overprice", "price variance", "price discrepancy")):
+    if any(word in q for word in ("invoice", "overbill", "overprice", "overcharge", "overcharged", "price", "price variance", "price discrepancy")):
         return "price"
     if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail to supply", "under-deliver", "underdeliver", "fill rate", "quantity")):
         return "shortfall"
@@ -137,7 +137,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
-    if supplier and any(word in lower for word in ("short", "late", "approval", "invoice", "price discrepancy", "delivery failure", "failure")):
+    if supplier and any(word in lower for word in ("short", "late", "approval", "invoice", "price", "overcharge", "overprice", "price discrepancy", "delivery failure", "failure")):
         temporal = True
     if not (temporal or commodity):
         return None
