@@ -124,8 +124,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     temporal = any(word in lower for word in (
         "when", "which month", "what month", "which period", "what period",
         "over time", "trend", "season", "seasonal", "month", "quarter",
-        "deteriorat", "declin", "most risky period", "fail to supply",
-        "supply failure", "supply problem", "delivery pattern",
+        "deteriorat", "declin", "worsen", "most risky period", "fail",
+        "failure", "supply", "shortage", "underperform", "delivery pattern",
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
@@ -273,6 +273,47 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
             if not frame.empty:
                 metric = _metric(q)
+                named_supplier = _supplier_name(frame, q) if supplier else None
+                if named_supplier:
+                    frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+                if any(word in lower for word in ("deteriorat", "declin", "worsen")):
+                    values, label, _ = _monthly_metric(frame, metric, q)
+                    if values is not None:
+                        frame["_metric"] = values
+                        trend_rows = []
+                        for supplier_name, supplier_rows in frame.groupby(supplier_col):
+                            supplier_rows = supplier_rows.sort_values("_period")
+                            if len(supplier_rows) < 6:
+                                continue
+                            early = float(supplier_rows["_metric"].iloc[:3].mean())
+                            recent = float(supplier_rows["_metric"].iloc[-3:].mean())
+                            trend_rows.append({
+                                "Supplier": supplier_name,
+                                "Early-period average": early,
+                                "Recent-period average": recent,
+                                "Change": recent - early,
+                                "Early window": f"{supplier_rows['_period'].iloc[0]:%Y-%m} to {supplier_rows['_period'].iloc[2]:%Y-%m}",
+                                "Recent window": f"{supplier_rows['_period'].iloc[-3]:%Y-%m} to {supplier_rows['_period'].iloc[-1]:%Y-%m}",
+                            })
+                        if trend_rows:
+                            trend_table = pd.DataFrame(trend_rows).sort_values("Change", ascending=False)
+                            top = trend_table.iloc[0]
+                            delta = float(top["Change"])
+                            if "rate" in label:
+                                change_text = f"{delta * 100:.1f} percentage points"
+                            elif "days" in label:
+                                change_text = f"{delta:.2f} day(s)"
+                            else:
+                                change_text = _format_metric(abs(delta), label, currency)
+                            message = (
+                                f"{top['Supplier']}'s {label} worsened by {change_text} between "
+                                f"{top['Early window']} and {top['Recent window']}, comparing the first and latest "
+                                "three-month windows in the saved supplier history. This is a performance trend, "
+                                "not evidence of the cause."
+                            )
+                            return (finish(message, trend_table.head(10)) if finish else {"answer": message, "table": trend_table.head(10)})
+                        message = "There are not at least six months of supplier history for a reliable early-versus-recent trend comparison."
+                        return (finish(message) if finish else {"answer": message, "table": None})
                 values, label, order = _monthly_metric(frame, metric, q)
                 if values is not None:
                     frame["_metric"] = values
