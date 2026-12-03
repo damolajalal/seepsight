@@ -41,13 +41,17 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             )
             monthly = pd.read_csv(Path(folder) / "monthly_trend.csv")
             supplier_month = pd.read_csv(Path(folder) / "supplier_month.csv")
+            commodity_month = pd.read_csv(Path(folder) / "commodity_month.csv")
 
         self.assertTrue(monthly.empty)
         self.assertEqual(
             list(monthly.columns),
             [
                 "po_month", "orders", "spend", "avg_days_late",
-                "late_rate", "fill_rate", "avg_approval_days",
+                "late_rate", "fill_rate", "avg_approval_days", "short_units",
+                "orders_with_shortage", "shortfall_rate", "price_variance_orders",
+                "price_variance_exposure", "slow_approval_orders",
+                "approval_delay_rate", "potential_exposure",
             ],
         )
         self.assertTrue(supplier_month.empty)
@@ -56,7 +60,21 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             [
                 "supplier", "po_month", "orders", "spend",
                 "avg_days_late", "late_rate", "fill_rate",
-                "avg_approval_days",
+                "avg_approval_days", "short_units", "orders_with_shortage",
+                "shortfall_rate", "price_variance_orders", "price_variance_exposure",
+                "slow_approval_orders", "approval_delay_rate", "potential_exposure",
+            ],
+        )
+        self.assertTrue(commodity_month.empty)
+        self.assertEqual(
+            list(commodity_month.columns),
+            [
+                "product", "po_month", "orders", "spend", "ordered_qty",
+                "received_qty", "short_units", "orders_with_shortage",
+                "late_orders", "late_rate", "fill_rate", "shortfall_rate",
+                "avg_days_late", "short_delivery_exposure",
+                "price_variance_orders", "price_variance_exposure",
+                "slow_approval_orders", "approval_delay_rate", "potential_exposure",
             ],
         )
 
