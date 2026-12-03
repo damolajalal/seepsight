@@ -40,6 +40,17 @@ def _supplier_name(frame, question):
     return next((name for name in names if name.casefold() in question.casefold()), None)
 
 
+def _requested_supplier(frame, question):
+    """Match a saved supplier name, or retain an explicitly named unknown supplier."""
+    matched = _supplier_name(frame, question)
+    if matched:
+        return matched
+    explicit = re.search(r"\\b(?:supplier|vendor)\\s+([A-Za-z0-9][A-Za-z0-9_-]*)", str(question or ""), re.I)
+    if explicit:
+        return "Supplier " + explicit.group(1) if explicit.group(0).casefold().startswith("supplier") else "Vendor " + explicit.group(1)
+    return None
+
+
 def _metric(question):
     q = question.casefold()
     if any(word in q for word in ("invoice", "overbill", "overprice", "overcharge", "overcharged", "price", "price variance", "price discrepancy")):
@@ -292,7 +303,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         if supplier_col and period_col:
             frame["_period"] = _period(frame, period_col)
             frame = frame.dropna(subset=["_period", supplier_col])
-            named_supplier = _supplier_name(frame, q)
+            named_supplier = _requested_supplier(frame, q)
             if named_supplier:
                 frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
                 if frame.empty:
@@ -367,7 +378,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         if supplier_col and period_col:
             frame["_period"] = _period(frame, period_col)
             frame = frame.dropna(subset=["_period"])
-            named_supplier = _supplier_name(frame, q) if supplier else None
+            named_supplier = _requested_supplier(frame, q) if supplier else None
             if named_supplier:
                 frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
                 if frame.empty:
