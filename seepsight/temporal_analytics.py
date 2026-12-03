@@ -144,7 +144,64 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                    "I will not guess which commodity is riskiest from supplier totals alone.")
         return (finish(message) if finish else {"answer": message, "table": None})
 
-    if commodity and not commodity_month.empty:
+    if commodity and seasonal_question and not commodity_month.empty:
+        frame = commodity_month.copy()
+        entity_col = _column(frame, ("product", "commodity", "item", "sku"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if entity_col and period_col:
+            frame["_period"] = _period(frame, period_col)
+            frame = frame.dropna(subset=["_period", entity_col])
+            if not frame.empty:
+                metric = _metric(q)
+                if "risk" in lower or "risky" in lower:
+                    late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(0.0, index=frame.index)
+                    fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(1.0, index=frame.index)
+                    frame["_metric"] = pd.concat([late, 1.0 - fill], axis=1).max(axis=1)
+                    label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
+                else:
+                    values, label, _ = _monthly_metric(frame, metric, q)
+                    if values is None:
+                        return None
+                    frame["_metric"] = values
+                frame["_calendar_month"] = frame["_period"].dt.month
+                if "orders" in frame.columns and ("rate" in label or "signal" in label or "days" in label):
+                    frame["_weighted_metric"] = frame["_metric"] * _number(frame, "orders")
+                    grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
+                        weighted_total=("_weighted_metric", "sum"),
+                        years=("_period", lambda s: s.dt.year.nunique()),
+                        orders=("orders", "sum"),
+                    ).reset_index()
+                    grouped["metric"] = grouped["weighted_total"] / grouped["orders"].replace(0, float("nan"))
+                    grouped = grouped.drop(columns=["weighted_total"])
+                else:
+                    grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
+                        metric=("_metric", "sum"),
+                        years=("_period", lambda s: s.dt.year.nunique()),
+                        orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
+                    ).reset_index()
+                grouped = grouped.sort_values("metric", ascending=False)
+                table = grouped.rename(columns={
+                    entity_col: "Commodity / product", "_calendar_month": "Calendar month",
+                    "metric": label.title(), "years": "Years observed", "orders": "Orders",
+                }).head(15)
+                top = table.iloc[0]
+                month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+                observed = _format_metric(top[label.title()], label, currency)
+                if int(top["Years observed"]) < 2:
+                    message = (
+                        f"{top['Commodity / product']} has its highest recorded {label} in {month_name} "
+                        f"at {observed}, but this month appears in only {int(top['Years observed'])} year of data. "
+                        "That is an observed peak, not evidence of a recurring seasonal pattern."
+                    )
+                else:
+                    message = (
+                        f"{top['Commodity / product']} has the highest average {label} in {month_name} "
+                        f"at {observed}, across {int(top['Years observed'])} observed year(s). "
+                        "This supports a recurring pattern in the available records, but does not prove scarcity caused it."
+                    )
+                return (finish(message, table) if finish else {"answer": message, "table": table})
+
+    if commodity and not commodity_month.empty and not seasonal_question:
         frame = commodity_month.copy()
         entity_col = _column(frame, ("product", "commodity", "item", "sku"))
         period_col = _column(frame, ("po_month", "month", "period", "date"))
