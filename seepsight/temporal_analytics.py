@@ -163,15 +163,25 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 if value is None:
                     return None
                 frame["_metric"] = value
-            grouped = frame.groupby(entity_col, dropna=True).agg(
-                periods=(period_col, "nunique") if period_col else ("_metric", "size"),
-                metric=("_metric", "mean" if metric in ("late", "shortfall", "approval") else "sum"),
-                orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
-            ).reset_index()
-            if metric == "shortfall" and order == "lowest":
-                grouped = grouped.sort_values("metric", ascending=False)
+            if "orders" in frame.columns:
+                frame["_weighted_metric"] = frame["_metric"] * _number(frame, "orders")
+                grouped = frame.groupby(entity_col, dropna=True).agg(
+                    periods=(period_col, "nunique") if period_col else ("_metric", "size"),
+                    weighted_total=("_weighted_metric", "sum"),
+                    orders=("orders", "sum"),
+                ).reset_index()
+                if "rate" in label or "signal" in label or "days" in label:
+                    grouped["metric"] = grouped["weighted_total"] / grouped["orders"].replace(0, pd.NA)
+                else:
+                    grouped["metric"] = grouped["weighted_total"]
+                grouped = grouped.drop(columns=["weighted_total"])
             else:
-                grouped = grouped.sort_values("metric", ascending=False)
+                grouped = frame.groupby(entity_col, dropna=True).agg(
+                    periods=(period_col, "nunique") if period_col else ("_metric", "size"),
+                    metric=("_metric", "mean" if ("rate" in label or "signal" in label or "days" in label) else "sum"),
+                    orders=("_metric", "size"),
+                ).reset_index()
+            grouped = grouped.sort_values("metric", ascending=False)
             table = grouped.head(10).rename(columns={
                 entity_col: "Commodity / product",
                 "metric": label.title(),
@@ -216,7 +226,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         if fill_col:
                             ranked["_metric"] = 1.0 - _number(ranked, fill_col)
                     table = ranked[[supplier_col, "_month", "_metric"] + [
-                        col for col in ("orders", "spend", "late_rate", "fill_rate", "avg_days_late", "avg_approval_days")
+                        col for col in ("orders", "spend", "late_rate", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
                         if col in ranked.columns
                     ]].head(18).rename(columns={
                         supplier_col: "Supplier", "_month": "Month", "_metric": label.title()
@@ -239,7 +249,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             frame = frame.dropna(subset=["_period"])
             if not frame.empty:
                 metric = _metric(q)
-                values, label, order = _monthly_metric(frame, metric)
+                values, label, order = _monthly_metric(frame, metric, q)
                 if values is not None:
                     frame["_metric"] = values
                     frame["_month_name"] = frame["_period"].dt.month_name()
@@ -277,7 +287,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     else:
                         ranked = frame.sort_values("_metric", ascending=False)
                         table = ranked[[period_col, "_metric"] + [
-                            col for col in ("orders", "spend", "late_rate", "fill_rate", "avg_days_late", "avg_approval_days")
+                            col for col in ("orders", "spend", "late_rate", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
                             if col in ranked.columns
                         ]].rename(columns={period_col: "Period", "_metric": label.title()})
                         top = ranked.iloc[0]
