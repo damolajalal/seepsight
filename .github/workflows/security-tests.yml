@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/temporal-intelligence-mainline-port
       - feature/company-auth
       - feature/phase8-unified-hybrid-assistant
       - feature/dataset-management-and-connectors
