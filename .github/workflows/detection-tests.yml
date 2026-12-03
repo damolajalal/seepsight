@@ -9,6 +9,7 @@ on:
       - feature/ask-seepsight-nvidia-primary
       - feature/phase8-unified-hybrid-assistant
       - feature/dataset-management-and-connectors
+      - feature/temporal-procurement-intelligence-live
   pull_request:
     branches:
       - main
