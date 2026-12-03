@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from seepsight import hybrid_ai, hybrid_retrieval, ui, workspace
+from seepsight import ask_engine, hybrid_ai, hybrid_retrieval, ui, workspace
 
 w = workspace.current(allow_empty=True)
 ui.page_header(
@@ -42,6 +42,27 @@ if submitted:
                 w, question.strip(), cases=company_cases,
                 company_id=(st.session_state.get("seepsight_auth") or {}).get("company_id"),
             )
+            # Add the same deterministic, workspace-verified calculations used by Ask Seepsight.
+            try:
+                verified = ask_engine.answer_question(w, question.strip())
+            except Exception:
+                verified = {
+                    "answer": "A verified analytical summary could not be prepared. Gemini should disclose any missing analysis and rely only on retrieved company evidence.",
+                    "table": None,
+                }
+            verified_answer = str(verified.get("answer") or "").strip()
+            verified_context = ""
+            if verified_answer:
+                verified_context += "\\n\\nVerified Seepsight analytical result for this question:\\n" + verified_answer
+            verified_table = verified.get("table")
+            if verified_table is not None:
+                try:
+                    table_text = verified_table.to_string(index=False, max_rows=40, max_cols=14)
+                except (AttributeError, TypeError, ValueError):
+                    table_text = ""
+                if table_text:
+                    verified_context += "\\n\\nVerified Seepsight result table:\\n" + table_text[:12000]
+            context = context[:max(0, 40000 - len(verified_context))] + verified_context
             st.session_state["hybrid_ai_pending_request"] = {
                 "company_name": company_name,
                 "question": question.strip(),
