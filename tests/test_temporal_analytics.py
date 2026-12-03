@@ -120,8 +120,27 @@ class TemporalAnalyticsTests(unittest.TestCase):
             {"monthly": pd.DataFrame(rows), "supplier_month": pd.DataFrame(supplier_rows)},
             "Is there a seasonal pattern in supplier delivery failures?"
         )
-        self.assertIn("April", result["answer"])
+        self.assertIn("July", result["answer"])
+        self.assertIn("Supplier A", result["answer"])
         self.assertIn("recurring", result["answer"].lower())
+
+    def test_supplier_seasonality_uses_supplier_month_history_not_company_totals(self):
+        monthly = pd.DataFrame([
+            {"po_month": f"{year}-{month:02d}", "orders": 100,
+             "late_rate": 0.30 if month == 4 else 0.01}
+            for year in (2024, 2025) for month in range(1, 13)
+        ])
+        supplier_month = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": f"{year}-{month:02d}",
+             "orders": 10, "late_rate": 0.35 if month == 7 else 0.01}
+            for year in (2024, 2025) for month in range(1, 13)
+        ])
+        result = answer_question(
+            {"monthly": monthly, "supplier_month": supplier_month},
+            "Is there a seasonal pattern in Supplier A delivery failures?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("Supplier A", result["answer"])
 
     def test_company_period_question_uses_company_monthly_totals(self):
         monthly = pd.DataFrame([
