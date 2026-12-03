@@ -148,7 +148,7 @@ class TemporalAnalyticsTests(unittest.TestCase):
         ])
         result = answer_question(
             {"monthly": monthly, "supplier_month": supplier_month},
-            "Is there a seasonal pattern in Supplier A delivery failures?"
+            "Is there a seasonal pattern in Supplier A late deliveries?"
         )
         self.assertIn("July", result["answer"])
         self.assertIn("Supplier A", result["answer"])
