@@ -114,6 +114,8 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             engine.build_data_pack(result, "Commodity test", out_dir=folder, zip_it=False)
             commodity = pd.read_csv(Path(folder) / "commodity_month.csv")
+            monthly = pd.read_csv(Path(folder) / "monthly_trend.csv")
+            supplier_month = pd.read_csv(Path(folder) / "supplier_month.csv")
 
         self.assertEqual(len(commodity), 1)
         self.assertEqual(commodity.iloc[0]["product"], "Rice")
@@ -124,8 +126,6 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         self.assertEqual(float(commodity.iloc[0]["short_delivery_exposure"]), 220.0)
         self.assertEqual(float(commodity.iloc[0]["potential_exposure"]), 220.0)
 
-        monthly = pd.read_csv(Path(folder) / "monthly_trend.csv")
-        supplier_month = pd.read_csv(Path(folder) / "supplier_month.csv")
         self.assertEqual(float(monthly.iloc[0]["short_delivery_exposure"]), 220.0)
         self.assertEqual(float(supplier_month.iloc[0]["short_delivery_exposure"]), 220.0)
 
