@@ -46,8 +46,9 @@ if submitted:
             # This is additive context; Gemini does not replace or recalculate the source result.
             verified = ask_engine.answer_question(w, question.strip())
             verified_answer = str(verified.get("answer") or "").strip()
+            verified_context = ""
             if verified_answer:
-                context += "\\n\\nVerified Seepsight analytical result for this exact question:\\n" + verified_answer
+                verified_context += "\\n\\nVerified Seepsight analytical result for this exact question:\\n" + verified_answer
             verified_table = verified.get("table")
             if verified_table is not None:
                 try:
@@ -55,7 +56,9 @@ if submitted:
                 except (AttributeError, TypeError, ValueError):
                     table_text = ""
                 if table_text:
-                    context += "\\n\\nVerified Seepsight result table:\\n" + table_text[:12000]
+                    verified_context += "\\n\\nVerified Seepsight result table:\\n" + table_text[:12000]
+            # Preserve the verified calculation at the end of the bounded context.
+            context = context[:max(0, 40000 - len(verified_context))] + verified_context
             st.session_state["hybrid_ai_pending_request"] = {
                 "company_name": company_name,
                 "question": question.strip(),
