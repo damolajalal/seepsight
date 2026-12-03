@@ -22,9 +22,6 @@ if account.get("role") == "owner" and company_id:
 # ---------------------------------------------------------
 # Grounded question answering
 # ---------------------------------------------------------
-hybrid_ai_url = os.getenv("SEEPSIGHT_HYBRID_AI_URL", "").strip()
-if hybrid_ai_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
-    st.link_button("Open Seepsight Hybrid AI Studio", hybrid_ai_url)
 
 log = w.get("log") or {}
 detectors = log.get("detectors") or {}
@@ -197,24 +194,24 @@ if question:
 
 
 # ---------------------------------------------------------
-# Optional Gemini studio remains available for separate testing.
-# The primary Ask conversation above uses NVIDIA only with per-request consent.
+# Separate Gemini Hybrid AI experience for the Build Hybrid AI
+# demonstration and continued use after the hackathon.
+# The main Ask conversation above uses NVIDIA with per-request consent.
 # ---------------------------------------------------------
 st.divider()
+st.subheader("Ask Gemini Hybrid AI")
 st.caption(
-    "NVIDIA Nemotron is the primary LLM option in the main Ask conversation. "
-    "Gemini Hybrid AI remains available separately for optional testing."
+    "Open the separate Gemini-powered Hybrid AI experience. "
+    "It is independent of the NVIDIA-powered Ask Seepsight conversation above."
 )
-
-with st.expander("Standalone Hybrid AI testing"):
-    st.caption(
-        "The standalone studio remains available for separate browser testing. "
-        "The main Ask Seepsight experience above no longer embeds it."
-    )
-    st.link_button(
-        "Open standalone Hybrid AI Studio",
-        os.getenv("SEEPSIGHT_HYBRID_AI_URL", "https://seepsight-hybrid-ai.web.app/"),
-    )
+hybrid_ai_url = os.getenv(
+    "SEEPSIGHT_HYBRID_AI_URL",
+    "https://seepsight-hybrid-ai.web.app/",
+).strip()
+if hybrid_ai_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+    st.link_button("Open Ask Gemini Hybrid AI", hybrid_ai_url)
+else:
+    st.warning("The Gemini Hybrid AI link is not configured with a valid URL.")
 
 if chat:
     if st.button("Clear conversation", key=f"clear_{workspace_key}"):
