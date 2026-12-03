@@ -71,6 +71,20 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
         self.assertIn("w.get('dataset_group_id') or w.get('analysis_id')", source)
 
+    def test_gemini_receives_the_same_verified_procurement_analytics(self):
+        source = (ROOT / "pages/ask_hybrid.py").read_text(encoding="utf-8")
+        self.assertIn("ask_engine.answer_question(w, question.strip())", source)
+        self.assertIn("Verified Seepsight analytical result for this exact question", source)
+        self.assertIn("Verified Seepsight result table", source)
+
+    def test_temporal_analytics_are_called_before_the_unsupported_question_fallback(self):
+        source = (ROOT / "seepsight/ask_engine.py").read_text(encoding="utf-8")
+        self.assertIn("temporal_analytics.answer_question(", source)
+        self.assertLess(source.index("temporal_analytics.answer_question("), source.index("examples = ("))
+        workspace_source = (ROOT / "seepsight/workspace.py").read_text(encoding="utf-8")
+        self.assertIn('"commodity_month": _read(folder, "commodity_month.csv")', workspace_source)
+        self.assertIn('"commodity_month", "risk"', workspace_source)
+
     def test_hybrid_handoff_uses_existing_secure_bridge(self):
         source = (ROOT / "seepsight/hybrid_ai.py").read_text(encoding="utf-8")
         self.assertIn("def render_workspace_assistant(", source)
