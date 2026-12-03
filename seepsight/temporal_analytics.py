@@ -18,7 +18,7 @@ def _column(frame, names):
 
 def _number(frame, name):
     if not name or name not in frame:
-        return pd.Series(0.0, index=frame.index)
+        return pd.Series(float("nan"), index=frame.index)
     return pd.to_numeric(frame[name], errors="coerce")
 
 
@@ -213,8 +213,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 return None
             metric = _metric(q)
             if "risk" in lower or "risky" in lower:
-                late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(0.0, index=frame.index)
-                fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(1.0, index=frame.index)
+                late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(float("nan"), index=frame.index)
+                fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(float("nan"), index=frame.index)
                 shortfall = 1.0 - fill
                 frame["_metric"] = pd.concat([late, shortfall], axis=1).max(axis=1)
                 label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
@@ -223,6 +223,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 if value is None:
                     return None
                 frame["_metric"] = value
+            if not frame["_metric"].notna().any():
+                message = "Commodity delivery-risk metrics are missing. Seepsight needs recorded late-delivery rates or receipt quantities before it can rank commodity risk."
+                return (finish(message) if finish else {"answer": message, "table": None})
             if "orders" in frame.columns:
                 frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
                 frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
@@ -321,6 +324,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 values, label, order = _monthly_metric(frame, metric, q)
                 if values is not None:
                     frame["_metric"] = values
+                    if not frame["_metric"].notna().any():
+                        message = "The saved supplier-month table does not contain the fields needed for this trend. Missing metrics are not treated as zero."
+                        return (finish(message) if finish else {"answer": message, "table": None})
                     frame["_month"] = frame["_period"].dt.strftime("%Y-%m")
                     ranked = frame.sort_values("_metric", ascending=False).copy()
                     # For fill-rate questions, a lower fill rate means a larger shortfall.
@@ -355,6 +361,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 values, label, order = _monthly_metric(frame, metric, q)
                 if values is not None:
                     frame["_metric"] = values
+                    if not frame["_metric"].notna().any():
+                        message = "The saved monthly table does not contain the fields needed for this trend. Missing metrics are not treated as zero."
+                        return (finish(message) if finish else {"answer": message, "table": None})
                     frame["_month_name"] = frame["_period"].dt.month_name()
                     # A seasonal claim requires at least two years of observations.
                     years = frame["_period"].dt.year.nunique()
