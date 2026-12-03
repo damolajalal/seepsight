@@ -466,7 +466,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     else:
                         ranked = frame.sort_values("_metric", ascending=False)
                         table = ranked[[period_col, "_metric"] + [
-                            col for col in ("orders", "spend", "late_rate", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
+                            col for col in ("orders", "spend", "late_rate", "late_orders", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
                             if col in ranked.columns
                         ]].rename(columns={period_col: "Period", "_metric": label.title()})
                         top = ranked.iloc[0]
