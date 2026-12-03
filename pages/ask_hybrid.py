@@ -6,8 +6,8 @@ from seepsight import hybrid_ai, hybrid_retrieval, ui, workspace
 
 w = workspace.current(allow_empty=True)
 ui.page_header(
-    "Ask Hybrid AI",
-    "Ask one question. Hybrid AI retrieves the relevant saved records from your company's workspace.",
+    "Ask Gemini Hybrid AI",
+    "A separate Gemini-powered experience. Ask questions about your company's saved procurement evidence without using the NVIDIA Ask Seepsight conversation.",
 )
 
 if w is None:
