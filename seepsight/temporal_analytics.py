@@ -42,27 +42,56 @@ def _supplier_name(frame, question):
 
 def _metric(question):
     q = question.casefold()
+    if any(word in q for word in ("invoice", "overbill", "overprice", "price variance", "price discrepancy")):
+        return "price"
     if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail to supply", "under-deliver", "underdeliver", "fill rate", "quantity")):
         return "shortfall"
     if any(word in q for word in ("approval", "approver", "sign-off")):
         return "approval"
-    if any(word in q for word in ("spend", "value", "amount", "cost", "financial", "exposure", "money")):
+    if any(word in q for word in ("exposure", "potential cost", "financial impact", "money at risk")):
+        return "exposure"
+    if any(word in q for word in ("spend", "value", "amount", "cost", "financial", "money")):
         return "spend"
     return "late"
 
 
-def _monthly_metric(frame, metric):
+def _monthly_metric(frame, metric, question=""):
+    q = str(question or "").casefold()
+    if metric == "price":
+        if any(word in q for word in ("exposure", "amount", "cost", "value", "money")):
+            col = _column(frame, ("price_variance_exposure", "invoice_price_exposure"))
+            if col:
+                return _number(frame, col), "invoice price-variance exposure", "highest"
+        col = _column(frame, ("price_variance_orders", "overpriced_orders"))
+        if col:
+            return _number(frame, col), "orders with invoice price discrepancies", "highest"
     if metric == "shortfall":
+        if any(word in q for word in ("unit", "quantity", "how many", "amount")):
+            col = _column(frame, ("short_units", "units_short"))
+            if col:
+                return _number(frame, col), "short units", "highest"
         col = _column(frame, ("shortfall_rate", "short_rate"))
         if col:
-            return _number(frame, col), "shortfall rate", "lowest"
+            return _number(frame, col), "shortfall rate", "highest"
         fill = _column(frame, ("fill_rate", "delivery_fill_rate"))
         if fill:
             return 1.0 - _number(frame, fill), "estimated unfilled quantity rate (1 - fill rate)", "highest"
     if metric == "approval":
+        if any(word in q for word in ("how many", "count", "number of")):
+            col = _column(frame, ("slow_approval_orders", "approval_delay_orders"))
+            if col:
+                return _number(frame, col), "orders with slow approvals", "highest"
+        if any(word in q for word in ("rate", "share", "percentage")):
+            col = _column(frame, ("approval_delay_rate",))
+            if col:
+                return _number(frame, col), "slow-approval rate", "highest"
         col = _column(frame, ("avg_approval_days", "approval_days"))
         if col:
             return _number(frame, col), "average approval days", "highest"
+    if metric == "exposure":
+        col = _column(frame, ("potential_exposure", "identified_exposure"))
+        if col:
+            return _number(frame, col), "potential exposure", "highest"
     if metric == "spend":
         col = _column(frame, ("spend", "total_spend", "po_total", "amount"))
         if col:
@@ -74,6 +103,18 @@ def _monthly_metric(frame, metric):
     if col:
         return _number(frame, col), "average days late", "highest"
     return None, None, None
+
+
+def _format_metric(value, label, currency):
+    if "rate" in label or "percentage" in label:
+        return f"{float(value) * 100:.1f}%"
+    if "exposure" in label or "spend" in label:
+        return _money(currency, value)
+    if "days" in label:
+        return f"{float(value):.2f} day(s)"
+    if "unit" in label:
+        return f"{float(value):,.2f} unit(s)"
+    return f"{float(value):,.0f}"
 
 
 def answer_question(workspace, question, currency="NGN", finish=None):
@@ -118,7 +159,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 frame["_metric"] = pd.concat([late, shortfall], axis=1).max(axis=1)
                 label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
             else:
-                value, label, order = _monthly_metric(frame, metric)
+                value, label, order = _monthly_metric(frame, metric, q)
                 if value is None:
                     return None
                 frame["_metric"] = value
@@ -172,7 +213,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
             if not frame.empty:
                 metric = _metric(q)
-                values, label, order = _monthly_metric(frame, metric)
+                values, label, order = _monthly_metric(frame, metric, q)
                 if values is not None:
                     frame["_metric"] = values
                     frame["_month"] = frame["_period"].dt.strftime("%Y-%m")
