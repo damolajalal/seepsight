@@ -50,9 +50,12 @@ chat = st.session_state.setdefault(chat_key, [])
 
 suggestions = [
     "Which supplier has the highest potential exposure?",
+    "When do suppliers fail to deliver most?",
+    "Which commodity has the highest delivery risk?",
+    "Is there a seasonal pattern in late deliveries?",
+    "Which months have the most invoice price discrepancies?",
+    "When are approvals taking longest?",
     "How has purchasing spend changed over time?",
-    "Which issue type contributes the most exposure?",
-    "How many findings were identified?",
     "What should we investigate first?",
 ]
 st.markdown("### Ask a procurement question")
