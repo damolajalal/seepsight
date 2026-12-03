@@ -276,7 +276,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                    "A supplier and order-date history is required to identify supplier-specific failure periods.")
         return (finish(message) if finish else {"answer": message, "table": None})
 
-    if not supplier_month.empty and (supplier or temporal) and not seasonal_question:
+    if not supplier_month.empty and supplier and not seasonal_question:
         frame = supplier_month.copy()
         supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
         period_col = _column(frame, ("po_month", "month", "period", "date"))
