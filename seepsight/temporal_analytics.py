@@ -44,7 +44,9 @@ def _metric(question):
     q = question.casefold()
     if any(word in q for word in ("invoice", "overbill", "overprice", "overcharge", "overcharged", "price", "price variance", "price discrepancy")):
         return "price"
-    if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail", "failure", "under-deliver", "underdeliver", "fill rate", "quantity")):
+    if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail to supply", "under-deliver", "underdeliver", "fill rate", "quantity")):
+        return "shortfall"
+    if any(word in q for word in ("fail", "failure")) and "delivery" not in q and "late" not in q and "delay" not in q:
         return "shortfall"
     if any(word in q for word in ("approval", "approver", "sign-off")):
         return "approval"
@@ -146,6 +148,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
 
     monthly = _frame(workspace.get("monthly"))
     supplier_month = _frame(workspace.get("supplier_month"))
+    if not supplier and _supplier_name(supplier_month, q):
+        supplier = True
     commodity_month = _frame(workspace.get("commodity_month"))
     seasonal_question = any(word in lower for word in ("season", "seasonal", "same time every year"))
     if commodity and commodity_month.empty:
