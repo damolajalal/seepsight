@@ -45,8 +45,13 @@ class TemporalAnalyticsTests(unittest.TestCase):
                     "late_rate": 0.25 if month == 4 else 0.05,
                     "fill_rate": 0.95,
                 })
+        supplier_rows = [
+            {"supplier": "Supplier A", "po_month": f"{year}-{month:02d}",
+             "orders": 20, "late_rate": 0.30 if month == 7 else 0.02, "fill_rate": 0.95}
+            for year in (2024, 2025) for month in range(1, 13)
+        ]
         result = answer_question(
-            {"monthly": pd.DataFrame(rows)},
+            {"monthly": pd.DataFrame(rows), "supplier_month": pd.DataFrame(supplier_rows)},
             "Is there a seasonal pattern in supplier delivery failures?"
         )
         self.assertIn("April", result["answer"])
