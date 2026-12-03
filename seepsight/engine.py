@@ -1889,6 +1889,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             avg_approval_days=approval_days[known_approvals].mean() if known_approvals.any() else np.nan,
             short_units=float(short_units.sum()), orders_with_shortage=int(short_units.gt(0).sum()),
             shortfall_rate=float(short_units.gt(0).sum() / eligible_receipts.sum()) if eligible_receipts.any() else np.nan,
+            short_delivery_exposure=float(short_delivery_exposure.sum()),
             price_variance_orders=int(price_variance_orders.sum()),
             price_variance_exposure=float(price_variance_exposure.sum()),
             slow_approval_orders=int(slow_approvals.sum()),
@@ -1897,7 +1898,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
         ))
     trend_metrics = [
         "orders", "spend", "avg_days_late", "late_rate", "late_orders", "fill_rate",
-        "avg_approval_days", "short_units", "orders_with_shortage", "shortfall_rate",
+        "avg_approval_days", "short_units", "orders_with_shortage", "shortfall_rate", "short_delivery_exposure",
         "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
         "approval_delay_rate", "potential_exposure",
     ]
