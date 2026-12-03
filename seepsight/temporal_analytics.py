@@ -268,6 +268,11 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             )
             return (finish(message, table) if finish else {"answer": message, "table": table})
 
+    if supplier and supplier_month.empty and not seasonal_question:
+        message = ("Supplier-month history is not available in this saved analysis. "
+                   "A supplier and order-date history is required to identify supplier-specific failure periods.")
+        return (finish(message) if finish else {"answer": message, "table": None})
+
     if not supplier_month.empty and (supplier or temporal) and not seasonal_question:
         frame = supplier_month.copy()
         supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
