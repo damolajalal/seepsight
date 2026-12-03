@@ -249,5 +249,46 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("Commodity-level history is not available", result["answer"])
 
 
+    def test_seasonality_requires_two_observations_of_the_peak_calendar_month(self):
+        rows = []
+        # The dataset spans two years, but July has a peak in only one year.
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "po_month": f"{year}-{month:02d}",
+                    "orders": 10,
+                    "late_rate": 0.50 if (year, month) == (2025, 7) else 0.02,
+                })
+        result = answer_question(
+            {"monthly": pd.DataFrame(rows)},
+            "Is there a seasonal pattern in late deliveries?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("only 1 year", result["answer"])
+        self.assertIn("not enough evidence", result["answer"])
+
+    def test_supplier_seasonal_rate_is_order_weighted_across_years(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                orders = 100 if month == 7 and year == 2024 else 10
+                late_rate = 0.10 if month == 7 and year == 2024 else (
+                    0.50 if month == 7 and year == 2025 else 0.02
+                )
+                rows.append({
+                    "supplier": "Supplier A",
+                    "po_month": f"{year}-{month:02d}",
+                    "orders": orders,
+                    "late_rate": late_rate,
+                })
+        result = answer_question(
+            {"supplier_month": pd.DataFrame(rows)},
+            "Is there a seasonal pattern in Supplier A late deliveries?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("recurring", result["answer"].lower())
+
+
 if __name__ == "__main__":
     unittest.main()
