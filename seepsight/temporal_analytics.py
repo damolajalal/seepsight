@@ -163,6 +163,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     if values is None:
                         return None
                     frame["_metric"] = values
+                if not frame["_metric"].notna().any():
+                    message = "Commodity seasonal metrics are missing; the source needs dated product records and delivery/issue measures."
+                    return (finish(message) if finish else {"answer": message, "table": None})
                 frame["_calendar_month"] = frame["_period"].dt.month
                 if "orders" in frame.columns and ("rate" in label or "signal" in label or "days" in label):
                     frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
@@ -297,10 +300,11 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     if values is not None:
                         frame["_metric"] = values
                         if frame["_metric"].notna().any():
-                            if "orders" in frame.columns and ("rate" in label or "days" in label):
-                                frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
-                                frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
-                                grouped = frame.groupby(supplier_col).agg(
+                            valid_frame = frame[frame["_metric"].notna()].copy()
+                            if "orders" in valid_frame.columns and ("rate" in label or "days" in label):
+                                valid_frame["_metric_weight"] = _number(valid_frame, "orders").where(valid_frame["_metric"].notna(), 0).fillna(0)
+                                valid_frame["_weighted_metric"] = valid_frame["_metric"].fillna(0) * valid_frame["_metric_weight"]
+                                grouped = valid_frame.groupby(supplier_col).agg(
                                     weighted_total=("_weighted_metric", "sum"),
                                     metric_weight=("_metric_weight", "sum"),
                                     orders=("orders", "sum"),
@@ -308,9 +312,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                                 grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
                                 grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
                             else:
-                                grouped = frame.groupby(supplier_col).agg(
+                                grouped = valid_frame.groupby(supplier_col).agg(
                                     metric=("_metric", "sum"),
-                                    orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
+                                    orders=("orders", "sum") if "orders" in valid_frame else ("_metric", "size"),
                                 ).reset_index()
                             grouped = grouped.sort_values("metric", ascending=False).rename(columns={
                                 supplier_col: "Supplier", "metric": label.title()
@@ -329,7 +333,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         frame["_metric"] = values
                         trend_rows = []
                         for supplier_name, supplier_rows in frame.groupby(supplier_col):
-                            supplier_rows = supplier_rows.sort_values("_period")
+                            supplier_rows = supplier_rows.dropna(subset=["_metric"]).sort_values("_period")
                             if len(supplier_rows) < 6:
                                 continue
                             early = float(supplier_rows["_metric"].iloc[:3].mean())
