@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from seepsight import hybrid_ai, hybrid_retrieval, ui, workspace
+from seepsight import ask_engine, hybrid_ai, hybrid_retrieval, ui, workspace
 
 w = workspace.current(allow_empty=True)
 ui.page_header(
@@ -42,6 +42,20 @@ if submitted:
                 w, question.strip(), cases=company_cases,
                 company_id=(st.session_state.get("seepsight_auth") or {}).get("company_id"),
             )
+            # Give Gemini the same verified calculations and tables used by Ask Seepsight.
+            # This is additive context; Gemini does not replace or recalculate the source result.
+            verified = ask_engine.answer_question(w, question.strip())
+            verified_answer = str(verified.get("answer") or "").strip()
+            if verified_answer:
+                context += "\\n\\nVerified Seepsight analytical result for this exact question:\\n" + verified_answer
+            verified_table = verified.get("table")
+            if verified_table is not None:
+                try:
+                    table_text = verified_table.to_string(index=False, max_rows=40, max_cols=14)
+                except (AttributeError, TypeError, ValueError):
+                    table_text = ""
+                if table_text:
+                    context += "\\n\\nVerified Seepsight result table:\\n" + table_text[:12000]
             st.session_state["hybrid_ai_pending_request"] = {
                 "company_name": company_name,
                 "question": question.strip(),
