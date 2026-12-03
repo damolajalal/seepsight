@@ -70,6 +70,10 @@ def _monthly_metric(frame, metric, question=""):
             col = _column(frame, ("short_units", "units_short"))
             if col:
                 return _number(frame, col), "short units", "highest"
+        if any(word in q for word in ("how many", "count", "number of", "most short", "most shortage")):
+            col = _column(frame, ("orders_with_shortage", "shortage_orders"))
+            if col:
+                return _number(frame, col), "orders with short delivery", "highest"
         col = _column(frame, ("shortfall_rate", "short_rate"))
         if col:
             return _number(frame, col), "shortfall rate", "highest"
@@ -77,7 +81,7 @@ def _monthly_metric(frame, metric, question=""):
         if fill:
             return 1.0 - _number(frame, fill), "estimated unfilled quantity rate (1 - fill rate)", "highest"
     if metric == "approval":
-        if any(word in q for word in ("how many", "count", "number of")):
+        if any(word in q for word in ("how many", "count", "number of", "most slow", "most approval")):
             col = _column(frame, ("slow_approval_orders", "approval_delay_orders"))
             if col:
                 return _number(frame, col), "orders with slow approvals", "highest"
@@ -96,6 +100,10 @@ def _monthly_metric(frame, metric, question=""):
         col = _column(frame, ("spend", "total_spend", "po_total", "amount"))
         if col:
             return _number(frame, col), "purchasing spend", "highest"
+    if any(word in q for word in ("how many", "count", "number of", "most late", "most delays")):
+        col = _column(frame, ("late_orders", "late_delivery_orders"))
+        if col:
+            return _number(frame, col), "late-delivery orders", "highest"
     col = _column(frame, ("late_rate", "late_delivery_rate"))
     if col:
         return _number(frame, col), "late-delivery rate", "highest"
@@ -129,6 +137,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
+    if supplier and any(word in lower for word in ("short", "late", "approval", "invoice", "price discrepancy", "delivery failure", "failure")):
+        temporal = True
     if not (temporal or commodity):
         return None
     if not supplier and not commodity and "spend" in lower and any(word in lower for word in ("change", "changed", "trend", "over time")):
