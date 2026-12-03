@@ -33,6 +33,23 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("Supplier A", result["answer"])
         self.assertIsNotNone(result["table"])
 
+    def test_supplier_issue_counts_cover_late_invoice_and_approval_problems(self):
+        rows = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+             "late_orders": 7, "price_variance_orders": 4, "slow_approval_orders": 5},
+            {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10,
+             "late_orders": 2, "price_variance_orders": 1, "slow_approval_orders": 1},
+        ])
+        late = answer_question({"supplier_month": rows}, "Which supplier has most late deliveries?")
+        price = answer_question({"supplier_month": rows}, "Which supplier has most invoice price discrepancies?")
+        approvals = answer_question({"supplier_month": rows}, "Which supplier has most slow approvals?")
+        self.assertIn("Supplier A", late["answer"])
+        self.assertIn("7", late["answer"])
+        self.assertIn("Supplier A", price["answer"])
+        self.assertIn("4", price["answer"])
+        self.assertIn("Supplier A", approvals["answer"])
+        self.assertIn("5", approvals["answer"])
+
     def test_supplier_deterioration_compares_early_and_recent_windows(self):
         rows = []
         for month in range(1, 7):
