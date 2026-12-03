@@ -82,7 +82,11 @@ def _monthly_metric(frame, metric, question=""):
         if col:
             return _number(frame, col), "orders with invoice price discrepancies", "highest"
     if metric == "shortfall":
-        if any(word in q for word in ("unit", "quantity", "how many", "amount")):
+        if any(word in q for word in ("exposure", "amount at risk", "financial impact", "cost", "money")):
+            col = _column(frame, ("short_delivery_exposure", "potential_exposure"))
+            if col:
+                return _number(frame, col), "short-delivery exposure", "highest"
+        if any(word in q for word in ("unit", "quantity", "how many units")):
             col = _column(frame, ("short_units", "units_short"))
             if col:
                 return _number(frame, col), "short units", "highest"
