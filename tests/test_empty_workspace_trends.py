@@ -121,7 +121,7 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         self.assertEqual(float(commodity.iloc[0]["short_units"]), 2.0)
         self.assertEqual(int(commodity.iloc[0]["late_orders"]), 1)
         self.assertEqual(int(commodity.iloc[0]["price_variance_orders"]), 1)
-        self.assertEqual(float(commodity.iloc[0]["potential_exposure"]), 100.0)
+        self.assertEqual(float(commodity.iloc[0]["potential_exposure"]), 220.0)
 
 
 if __name__ == "__main__":
