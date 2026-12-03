@@ -295,6 +295,12 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             named_supplier = _supplier_name(frame, q)
             if named_supplier:
                 frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+                if frame.empty:
+                    message = f"No supplier-month history was found for {named_supplier} in the active analysis."
+                    return (finish(message) if finish else {"answer": message, "table": None})
+            if frame.empty:
+                message = "No usable supplier-month history is available for this seasonal comparison."
+                return (finish(message) if finish else {"answer": message, "table": None})
             if not frame.empty:
                 metric = _metric(q)
                 values, label, _ = _monthly_metric(frame, metric, q)
