@@ -38,8 +38,9 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == "retrieve_workspace_context"
         ]
-        # The new primary Ask flow retrieves evidence once, only for the
-        # consented NVIDIA request; the deterministic answer needs no external retrieval.
+        # The primary Ask flow retrieves evidence once, only after the
+        # persisted company-owner authorization gate; deterministic answering
+        # itself remains local and needs no external retrieval.
         self.assertEqual(len(retrieval_calls), 1)
         call = retrieval_calls[0]
         keywords = {item.arg: item.value for item in call.keywords}
@@ -47,14 +48,19 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
         self.assertIn("cases", keywords)
         self.assertIsInstance(keywords["company_id"], ast.Name)
         self.assertEqual(keywords["company_id"].id, "company_id")
-        self.assertIn("if submitted and nvidia_consent:", source)
+        self.assertIn("if not nvidia_authorized:", source)
+        self.assertIn("nvidia_authorization.get_authorization(uid, company_id)", source)
         self.assertIn('company_id = w.get("company_id")', source)
 
-    def test_nvidia_handoff_requires_explicit_per_question_consent(self):
+    def test_nvidia_handoff_requires_one_time_company_owner_authorization(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
-        self.assertIn("nvidia_consent = st.checkbox(", source)
-        self.assertIn("value=False", source)
-        self.assertIn("if submitted and nvidia_consent:", source)
+        self.assertNotIn("nvidia_consent", source)
+        self.assertIn("nvidia_authorization.get_authorization(uid, company_id)", source)
+        self.assertIn("if not nvidia_authorized:", source)
+        self.assertIn("def authorize(uid, company_id):", (ROOT / "seepsight/nvidia_authorization.py").read_text(encoding="utf-8"))
+        settings = (ROOT / "pages/settings.py").read_text(encoding="utf-8")
+        self.assertIn("Authorize automatic NVIDIA processing", settings)
+        self.assertIn("nvidia_authorization.authorize(uid, company_id)", settings)
         self.assertIn("semantic_retrieval.semantic_rank_context(question, context)", source)
         self.assertIn("nvidia_nim.answer_question(question, context)", source)
         self.assertIn("Deterministic Seepsight answer (verified calculation and analysis)", source)
