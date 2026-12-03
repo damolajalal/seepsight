@@ -88,12 +88,18 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
-    if not (temporal or commodity or supplier):
+    if not (temporal or commodity):
         return None
 
     monthly = _frame(workspace.get("monthly"))
     supplier_month = _frame(workspace.get("supplier_month"))
     commodity_month = _frame(workspace.get("commodity_month"))
+    if commodity and commodity_month.empty:
+        message = ("Commodity-level history is not available in this saved analysis. "
+                   "Map the product/commodity field in the source data and rerun the analysis; "
+                   "I will not guess which commodity is riskiest from supplier totals alone.")
+        return (finish(message) if finish else {"answer": message, "table": None})
+
     if commodity and not commodity_month.empty:
         frame = commodity_month.copy()
         entity_col = _column(frame, ("product", "commodity", "item", "sku"))
