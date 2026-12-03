@@ -20,6 +20,38 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("SUP-026", result["answer"])
         self.assertIsNotNone(result["table"])
 
+    def test_supplier_failure_ranking_aggregates_historical_months(self):
+        workspace = {
+            "supplier_month": pd.DataFrame([
+                {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10, "fill_rate": 0.70},
+                {"supplier": "Supplier A", "po_month": "2026-02", "orders": 10, "fill_rate": 0.75},
+                {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10, "fill_rate": 0.95},
+                {"supplier": "Supplier B", "po_month": "2026-02", "orders": 10, "fill_rate": 0.90},
+            ])
+        }
+        result = answer_question(workspace, "Which suppliers fail to supply most?")
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_supplier_deterioration_compares_early_and_recent_windows(self):
+        rows = []
+        for month in range(1, 7):
+            rows.append({
+                "supplier": "Supplier A", "po_month": f"2026-{month:02d}",
+                "orders": 10, "late_rate": 0.05 if month <= 3 else 0.30,
+            })
+            rows.append({
+                "supplier": "Supplier B", "po_month": f"2026-{month:02d}",
+                "orders": 10, "late_rate": 0.10,
+            })
+        result = answer_question(
+            {"supplier_month": pd.DataFrame(rows)},
+            "Which supplier's delivery performance is deteriorating?"
+        )
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("percentage points", result["answer"])
+        self.assertIn("2026-04 to 2026-06", result["answer"])
+
     def test_commodity_risk_uses_late_and_unfilled_quantity_signals(self):
         workspace = {
             "commodity_month": pd.DataFrame([
