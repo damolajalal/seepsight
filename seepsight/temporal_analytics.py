@@ -154,8 +154,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             if not frame.empty:
                 metric = _metric(q)
                 if "risk" in lower or "risky" in lower:
-                    late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(0.0, index=frame.index)
-                    fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(1.0, index=frame.index)
+                    late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(float("nan"), index=frame.index)
+                    fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(float("nan"), index=frame.index)
                     frame["_metric"] = pd.concat([late, 1.0 - fill], axis=1).max(axis=1)
                     label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
                 else:
@@ -165,13 +165,15 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     frame["_metric"] = values
                 frame["_calendar_month"] = frame["_period"].dt.month
                 if "orders" in frame.columns and ("rate" in label or "signal" in label or "days" in label):
-                    frame["_weighted_metric"] = frame["_metric"] * _number(frame, "orders")
+                    frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
+                    frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
                     grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
                         weighted_total=("_weighted_metric", "sum"),
+                        metric_weight=("_metric_weight", "sum"),
                         years=("_period", lambda s: s.dt.year.nunique()),
                         orders=("orders", "sum"),
                     ).reset_index()
-                    grouped["metric"] = grouped["weighted_total"] / grouped["orders"].replace(0, float("nan"))
+                    grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
                     grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
                 else:
                     grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
@@ -234,7 +236,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
                 else:
                     grouped["metric"] = grouped["weighted_total"]
-                grouped = grouped.drop(columns=["weighted_total"])
+                grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
             else:
                 grouped = frame.groupby(entity_col, dropna=True).agg(
                     periods=(period_col, "nunique") if period_col else ("_metric", "size"),
