@@ -1,0 +1,253 @@
+"""Tests for evidence-grounded temporal procurement analytics."""
+import unittest
+
+import pandas as pd
+
+from seepsight.temporal_analytics import answer_question
+
+
+class TemporalAnalyticsTests(unittest.TestCase):
+    def test_supplier_shortfall_identifies_worst_month(self):
+        workspace = {
+            "supplier_month": pd.DataFrame([
+                {"supplier": "SUP-026", "po_month": "2026-01", "orders": 10, "fill_rate": 0.98, "late_rate": 0.10},
+                {"supplier": "SUP-026", "po_month": "2026-02", "orders": 12, "fill_rate": 0.80, "late_rate": 0.15},
+                {"supplier": "SUP-026", "po_month": "2026-03", "orders": 8, "fill_rate": 0.70, "late_rate": 0.05},
+            ])
+        }
+        result = answer_question(workspace, "When does SUP-026 fail to supply most?")
+        self.assertIn("2026-03", result["answer"])
+        self.assertIn("SUP-026", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_plain_supplier_failure_question_uses_short_delivery_metrics(self):
+        workspace = {
+            "supplier_month": pd.DataFrame([
+                {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10, "shortfall_rate": 0.40, "late_rate": 0.10},
+                {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10, "shortfall_rate": 0.10, "late_rate": 0.30},
+            ])
+        }
+        result = answer_question(workspace, "Which supplier fails most often?")
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("shortfall rate", result["answer"])
+
+    def test_supplier_failure_ranking_aggregates_historical_months(self):
+        workspace = {
+            "supplier_month": pd.DataFrame([
+                {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10, "fill_rate": 0.70},
+                {"supplier": "Supplier A", "po_month": "2026-02", "orders": 10, "fill_rate": 0.75},
+                {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10, "fill_rate": 0.95},
+                {"supplier": "Supplier B", "po_month": "2026-02", "orders": 10, "fill_rate": 0.90},
+            ])
+        }
+        result = answer_question(workspace, "Which suppliers fail to supply most?")
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_short_delivery_questions_distinguish_order_count_units_and_exposure(self):
+        rows = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+             "short_units": 120, "orders_with_shortage": 6, "shortfall_rate": 0.60,
+             "short_delivery_exposure": 24000},
+            {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10,
+             "short_units": 50, "orders_with_shortage": 3, "shortfall_rate": 0.30,
+             "short_delivery_exposure": 10000},
+        ])
+        count = answer_question({"supplier_month": rows}, "Which supplier has most short deliveries?")
+        units = answer_question({"supplier_month": rows}, "How many units were short for Supplier A?")
+        exposure = answer_question({"supplier_month": rows}, "Which supplier has the highest short delivery exposure?")
+        self.assertIn("Supplier A", count["answer"])
+        self.assertIn("6", count["answer"])
+        self.assertIn("120.00", units["answer"])
+        self.assertIn("NGN 24,000.00", exposure["answer"])
+
+    def test_supplier_issue_counts_cover_late_invoice_and_approval_problems(self):
+        rows = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+             "late_orders": 7, "price_variance_orders": 4, "slow_approval_orders": 5},
+            {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10,
+             "late_orders": 2, "price_variance_orders": 1, "slow_approval_orders": 1},
+        ])
+        late = answer_question({"supplier_month": rows}, "Which supplier has most late deliveries?")
+        price = answer_question({"supplier_month": rows}, "Which supplier has most invoice price discrepancies?")
+        approvals = answer_question({"supplier_month": rows}, "Which supplier has most slow approvals?")
+        self.assertIn("Supplier A", late["answer"])
+        self.assertIn("7", late["answer"])
+        self.assertIn("Supplier A", price["answer"])
+        self.assertIn("4", price["answer"])
+        self.assertIn("Supplier A", approvals["answer"])
+        self.assertIn("5", approvals["answer"])
+
+    def test_supplier_deterioration_compares_early_and_recent_windows(self):
+        rows = []
+        for month in range(1, 7):
+            rows.append({
+                "supplier": "Supplier A", "po_month": f"2026-{month:02d}",
+                "orders": 10, "late_rate": 0.05 if month <= 3 else 0.30,
+            })
+            rows.append({
+                "supplier": "Supplier B", "po_month": f"2026-{month:02d}",
+                "orders": 10, "late_rate": 0.10,
+            })
+        result = answer_question(
+            {"supplier_month": pd.DataFrame(rows)},
+            "Which supplier's delivery performance is deteriorating?"
+        )
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("percentage points", result["answer"])
+        self.assertIn("2026-04 to 2026-06", result["answer"])
+
+    def test_missing_supplier_month_history_is_not_replaced_by_company_totals(self):
+        result = answer_question(
+            {"monthly": pd.DataFrame([{"po_month": "2026-01", "orders": 10, "late_rate": 0.5}])},
+            "When do suppliers fail to deliver most?"
+        )
+        self.assertIn("Supplier-month history is not available", result["answer"])
+
+    def test_missing_supplier_metrics_are_not_treated_as_zero_risk(self):
+        result = answer_question(
+            {"supplier_month": pd.DataFrame([
+                {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+                 "fill_rate": float("nan"), "late_rate": float("nan")}
+            ])},
+            "When does Supplier A fail to supply most?"
+        )
+        self.assertIn("Missing metrics are not treated as zero", result["answer"])
+
+    def test_commodity_risk_uses_late_and_unfilled_quantity_signals(self):
+        workspace = {
+            "commodity_month": pd.DataFrame([
+                {"product": "Rice", "po_month": "2026-01", "orders": 20, "late_rate": 0.20,
+                 "fill_rate": 0.90, "short_units": 50, "potential_exposure": 10000},
+                {"product": "Maize", "po_month": "2026-01", "orders": 12, "late_rate": 0.05,
+                 "fill_rate": 0.60, "short_units": 90, "potential_exposure": 25000},
+            ])
+        }
+        result = answer_question(workspace, "Which commodity is most risky?", currency="NGN")
+        self.assertIn("Maize", result["answer"])
+        self.assertIn("90.00", result["answer"])
+        self.assertIn("NGN 25,000.00", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_seasonal_pattern_requires_multiple_years(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "po_month": f"{year}-{month:02d}",
+                    "orders": 20,
+                    "late_rate": 0.25 if month == 4 else 0.05,
+                    "fill_rate": 0.95,
+                })
+        supplier_rows = [
+            {"supplier": "Supplier A", "po_month": f"{year}-{month:02d}",
+             "orders": 20, "late_rate": 0.30 if month == 7 else 0.02, "fill_rate": 0.95}
+            for year in (2024, 2025) for month in range(1, 13)
+        ]
+        result = answer_question(
+            {"monthly": pd.DataFrame(rows), "supplier_month": pd.DataFrame(supplier_rows)},
+            "Is there a seasonal pattern in supplier delivery failures?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("recurring", result["answer"].lower())
+
+    def test_supplier_seasonality_uses_supplier_month_history_not_company_totals(self):
+        monthly = pd.DataFrame([
+            {"po_month": f"{year}-{month:02d}", "orders": 100,
+             "late_rate": 0.30 if month == 4 else 0.01}
+            for year in (2024, 2025) for month in range(1, 13)
+        ])
+        supplier_month = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": f"{year}-{month:02d}",
+             "orders": 10, "late_rate": 0.35 if month == 7 else 0.01}
+            for year in (2024, 2025) for month in range(1, 13)
+        ])
+        result = answer_question(
+            {"monthly": monthly, "supplier_month": supplier_month},
+            "Is there a seasonal pattern in Supplier A late deliveries?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("Supplier A", result["answer"])
+
+    def test_unknown_named_supplier_does_not_fall_back_to_company_seasonality(self):
+        monthly = pd.DataFrame([
+            {"po_month": f"{year}-{month:02d}", "orders": 100, "late_rate": 0.50}
+            for year in (2025, 2026) for month in range(1, 13)
+        ])
+        supplier_month = pd.DataFrame([
+            {"supplier": "Supplier B", "po_month": f"{year}-{month:02d}",
+             "orders": 10, "late_rate": 0.40}
+            for year in (2025, 2026) for month in range(1, 13)
+        ])
+        result = answer_question(
+            {"monthly": monthly, "supplier_month": supplier_month},
+            "Is there a seasonal pattern in Supplier A late deliveries?"
+        )
+        self.assertIn("No supplier-month history was found for Supplier A", result["answer"])
+
+    def test_missing_supplier_seasonal_history_does_not_use_company_months(self):
+        result = answer_question(
+            {"monthly": pd.DataFrame([
+                {"po_month": "2025-04", "orders": 100, "late_rate": 0.50},
+                {"po_month": "2026-04", "orders": 100, "late_rate": 0.50},
+            ])},
+            "Is there a seasonal pattern in Supplier A late deliveries?"
+        )
+        self.assertIn("Supplier-month history is not available", result["answer"])
+
+    def test_company_period_question_uses_company_monthly_totals(self):
+        monthly = pd.DataFrame([
+            {"po_month": "2026-04", "orders": 100, "late_rate": 0.30},
+            {"po_month": "2026-07", "orders": 100, "late_rate": 0.10},
+        ])
+        supplier_month = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-04", "orders": 10, "late_rate": 0.05},
+            {"supplier": "Supplier A", "po_month": "2026-07", "orders": 10, "late_rate": 0.80},
+        ])
+        result = answer_question(
+            {"monthly": monthly, "supplier_month": supplier_month},
+            "Which month has the most late deliveries?"
+        )
+        self.assertIn("2026-04", result["answer"])
+
+    def test_commodity_seasonality_is_calculated_by_product_and_calendar_month(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "product": "Rice", "po_month": f"{year}-{month:02d}",
+                    "orders": 20, "late_rate": 0.30 if month == 4 else 0.02,
+                    "fill_rate": 0.90 if month == 4 else 0.98,
+                })
+                rows.append({
+                    "product": "Maize", "po_month": f"{year}-{month:02d}",
+                    "orders": 20, "late_rate": 0.05, "fill_rate": 0.97,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "Which commodity has a recurring seasonal delivery risk?"
+        )
+        self.assertIn("Rice", result["answer"])
+        self.assertIn("April", result["answer"])
+        self.assertIn("recurring pattern", result["answer"])
+
+    def test_one_year_peak_is_not_misrepresented_as_seasonality(self):
+        result = answer_question(
+            {"monthly": pd.DataFrame([
+                {"po_month": f"2026-{month:02d}", "orders": 10,
+                 "late_rate": 0.30 if month == 7 else 0.02, "fill_rate": 0.98}
+                for month in range(1, 13)
+            ])},
+            "Which season has the most late deliveries?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("not enough evidence", result["answer"])
+
+    def test_missing_commodity_history_is_reported_honestly(self):
+        result = answer_question({}, "Which commodity is most risky?")
+        self.assertIn("Commodity-level history is not available", result["answer"])
+
+
+if __name__ == "__main__":
+    unittest.main()
