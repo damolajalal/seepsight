@@ -350,62 +350,6 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                    "A supplier and order-date history is required to identify supplier-specific failure periods.")
         return (finish(message) if finish else {"answer": message, "table": None})
 
-    if not supplier_month.empty and supplier and seasonal_question:
-        frame = supplier_month.copy()
-        supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
-        period_col = _column(frame, ("po_month", "month", "period", "date"))
-        if supplier_col and period_col:
-            named_supplier = _supplier_name(frame, q)
-            if named_supplier:
-                frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
-            if frame.empty:
-                message = f"No supplier-month history was found for {named_supplier or 'the requested suppliers'}."
-                return (finish(message) if finish else {"answer": message, "table": None})
-            frame["_period"] = _period(frame, period_col)
-            frame = frame.dropna(subset=["_period"])
-            values, label, _ = _monthly_metric(frame, _metric(q), q)
-            if values is None:
-                message = "The supplier history does not contain the delivery or issue metric needed for this seasonal comparison."
-                return (finish(message) if finish else {"answer": message, "table": None})
-            frame["_metric"] = values
-            frame = frame.dropna(subset=["_metric"]).copy()
-            if frame.empty:
-                message = "Supplier seasonal metrics are missing; no recurring pattern can be assessed."
-                return (finish(message) if finish else {"answer": message, "table": None})
-            frame["_calendar_month"] = frame["_period"].dt.month
-            if "orders" in frame.columns and ("rate" in label or "days" in label):
-                frame["_weight"] = _number(frame, "orders").fillna(0)
-                frame["_weighted"] = frame["_metric"] * frame["_weight"]
-                grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
-                    weighted_total=("_weighted", "sum"), metric_weight=("_weight", "sum"),
-                    years=("_period", lambda s: s.dt.year.nunique()), orders=("orders", "sum"),
-                ).reset_index()
-                grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
-                grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
-            else:
-                grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
-                    metric=("_metric", "sum"), years=("_period", lambda s: s.dt.year.nunique()),
-                    orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
-                ).reset_index()
-            grouped = grouped.sort_values("metric", ascending=False)
-            table = grouped.rename(columns={
-                supplier_col: "Supplier", "_calendar_month": "Calendar month",
-                "metric": f"Average {label}", "years": "Years observed", "orders": "Orders",
-            }).head(15)
-            top = table.iloc[0]
-            month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
-            metric_value = _format_metric(top[f"Average {label}"], label, currency)
-            supplier_text = f"{top['Supplier']} " if not named_supplier else f"{named_supplier} "
-            if int(top["Years observed"]) < 2:
-                message = (f"{supplier_text}has its highest recorded {label} in {month_name} at {metric_value}, "
-                           f"but this month appears in only {int(top['Years observed'])} year of data. "
-                           "That is an observed peak, not evidence of a recurring seasonal pattern.")
-            else:
-                message = (f"{supplier_text}has the highest average {label} in {month_name} at {metric_value}, "
-                           f"across {int(top['Years observed'])} observed year(s). This supports a recurring pattern "
-                           "in the supplier's saved history, but does not prove scarcity caused it.")
-            return (finish(message, table) if finish else {"answer": message, "table": table})
-
     if not supplier_month.empty and supplier and not seasonal_question:
         frame = supplier_month.copy()
         supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
