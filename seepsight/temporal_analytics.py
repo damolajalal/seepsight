@@ -184,21 +184,13 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     totals = frame.groupby(entity_col, dropna=True)[source].sum()
                     table[target] = table["Commodity / product"].map(totals).fillna(0).values
             top = table.iloc[0]
-            if metric in ("late", "shortfall"):
-                rate = float(top[label.title()]) * 100
-                message = (
-                    f"{top['Commodity / product']} has the highest recorded {label} "
-                    f"at {rate:.1f}% across {int(top['Orders'])} order record(s). "
-                    + (f" The saved records show {float(top['Short units']):,.2f} short unit(s)." if "Short units" in top.index else "")
-                    + (f" Potential exposure to review is {_money(currency, top['Potential exposure'])}." if "Potential exposure" in top.index else "")
-                    + " This ranks the saved commodity records; it does not prove why the problem occurred."
-                )
-            else:
-                message = (
-                    f"{top['Commodity / product']} has the highest recorded {label.lower()} "
-                    f"at {_money(currency, top[label.title()])}. This is a ranking of the saved records, "
-                    "not proof of a supply failure or confirmed loss."
-                )
+            message = (
+                f"{top['Commodity / product']} has the highest recorded {label} "
+                f"at {_format_metric(top[label.title()], label, currency)} across {int(top['Orders'])} order record(s). "
+                + (f" The saved records show {float(top['Short units']):,.2f} short unit(s)." if "Short units" in top.index else "")
+                + (f" Potential exposure to review is {_money(currency, top['Potential exposure'])}." if "Potential exposure" in top.index else "")
+                + " This ranks the saved commodity records; it does not prove why the problem occurred."
+            )
             return (finish(message, table) if finish else {"answer": message, "table": table})
 
     if not supplier_month.empty and (supplier or temporal):
@@ -230,17 +222,11 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         supplier_col: "Supplier", "_month": "Month", "_metric": label.title()
                     })
                     top = table.iloc[0]
-                    if metric in ("late", "shortfall"):
-                        message = (
-                            f"The highest recorded {label} in the saved supplier-month analysis was "
-                            f"{top['Month']} for {top['Supplier']} at {float(top[label.title()]) * 100:.1f}%. "
-                            "This identifies when the recorded delivery problem was highest; it does not establish scarcity as the cause."
-                        )
-                    else:
-                        message = (
-                            f"The highest recorded {label} was for {top['Supplier']} in {top['Month']}, "
-                            f"at {_money(currency, top[label.title()])}."
-                        )
+                    message = (
+                        f"The highest recorded {label} in the saved supplier-month analysis was "
+                        f"{top['Month']} for {top['Supplier']} at {_format_metric(top[label.title()], label, currency)}. "
+                        "This identifies when the recorded supplier issue was highest; it does not establish scarcity as the cause."
+                    )
                     if named_supplier:
                         message = f"For {named_supplier}, " + message[0].lower() + message[1:]
                     return (finish(message, table) if finish else {"answer": message, "table": table})
@@ -275,16 +261,17 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         })
                         top = table.iloc[0]
                         month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+                        observed = _format_metric(top["value"], label, currency)
                         if years < 2:
                             message = (
-                                f"{month_name} has the highest recorded {label} in the available data, "
+                                f"{month_name} has the highest recorded {label} in the available data at {observed}, "
                                 f"but only {years} year of history is available. This is a peak observed month, "
                                 "not enough evidence to establish a recurring seasonal pattern."
                             )
                         else:
                             message = (
                                 f"{month_name} has the highest average {label} across "
-                                f"{int(top['Years observed'])} observed year(s). This supports a recurring "
+                                f"{int(top['Years observed'])} observed year(s), at {observed}. This supports a recurring "
                                 "calendar-month pattern in the available history, but does not prove scarcity caused it."
                             )
                     else:
