@@ -31,7 +31,7 @@ class NvidiaNimTests(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
         self.assertEqual(post.call_args.kwargs["json"]["model"], "nvidia/nemotron-3.5-lightning-30b-a3b")
         self.assertTrue(post.call_args.kwargs["json"]["chat_template_kwargs"]["enable_thinking"])
-        self.assertEqual(post.call_args.kwargs["json"]["thinking_token_budget"], 2048)
+        self.assertEqual(post.call_args.kwargs["json"]["reasoning_budget"], 2048)
 
     def test_replaces_retired_model_override(self):
         response = MagicMock()
