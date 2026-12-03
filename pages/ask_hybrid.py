@@ -44,7 +44,14 @@ if submitted:
             )
             # Give Gemini the same verified calculations and tables used by Ask Seepsight.
             # This is additive context; Gemini does not replace or recalculate the source result.
-            verified = ask_engine.answer_question(w, question.strip())
+            try:
+                verified = ask_engine.answer_question(w, question.strip())
+            except Exception:
+                # Keep Gemini available if an optional deterministic summary cannot be built.
+                verified = {
+                    "answer": "The deterministic summary could not be prepared for this request. Gemini will use the retrieved company evidence and must disclose any missing analysis.",
+                    "table": None,
+                }
             verified_answer = str(verified.get("answer") or "").strip()
             verified_context = ""
             if verified_answer:
