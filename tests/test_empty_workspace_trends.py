@@ -49,7 +49,7 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             [
                 "po_month", "orders", "spend", "avg_days_late",
                 "late_rate", "late_orders", "fill_rate", "avg_approval_days", "short_units",
-                "orders_with_shortage", "shortfall_rate", "price_variance_orders",
+                "orders_with_shortage", "shortfall_rate", "short_delivery_exposure", "price_variance_orders",
                 "price_variance_exposure", "slow_approval_orders",
                 "approval_delay_rate", "potential_exposure",
             ],
@@ -61,7 +61,7 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
                 "supplier", "po_month", "orders", "spend",
                 "avg_days_late", "late_rate", "late_orders", "fill_rate",
                 "avg_approval_days", "short_units", "orders_with_shortage",
-                "shortfall_rate", "price_variance_orders", "price_variance_exposure",
+                "shortfall_rate", "short_delivery_exposure", "price_variance_orders", "price_variance_exposure",
                 "slow_approval_orders", "approval_delay_rate", "potential_exposure",
             ],
         )
