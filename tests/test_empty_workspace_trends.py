@@ -79,5 +79,50 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         )
 
 
+    def test_commodity_month_metrics_are_written_from_validated_orders(self):
+        findings = pd.DataFrame(columns=[
+            "finding_id", "entity", "finding_type", "affected_orders",
+            "leakage", "orders_held",
+        ])
+        ledger = pd.DataFrame([{
+            "po_id": "PO-COM-001",
+            "supplier": "Supplier A",
+            "product": "Rice",
+            "po_month": "2026-01",
+            "po_total": 1000.0,
+            "ordered_qty": 10.0,
+            "received_qty": 8.0,
+            "invoice_qty": 10.0,
+            "po_unit_price": 100.0,
+            "invoice_unit_price": 110.0,
+            "invoice_overprice_exposure": 100.0,
+            "promised_date": pd.Timestamp("2026-01-05"),
+            "received_date": pd.Timestamp("2026-01-08"),
+            "days_late": 3.0,
+            "approval_days": 1.0,
+        }])
+        result = {
+            "config": dict(engine.DEFAULT_CONFIG),
+            "ledger": ledger,
+            "findings": findings,
+            "quality": {"rows_in_file": 1, "rows_used": 1, "dropped": {}, "warnings": [], "detectors": {}},
+            "mapping": {},
+            "trace_all": pd.DataFrame(),
+            "risk": None,
+        }
+
+        with tempfile.TemporaryDirectory() as folder:
+            engine.build_data_pack(result, "Commodity test", out_dir=folder, zip_it=False)
+            commodity = pd.read_csv(Path(folder) / "commodity_month.csv")
+
+        self.assertEqual(len(commodity), 1)
+        self.assertEqual(commodity.iloc[0]["product"], "Rice")
+        self.assertEqual(int(commodity.iloc[0]["orders"]), 1)
+        self.assertEqual(float(commodity.iloc[0]["short_units"]), 2.0)
+        self.assertEqual(int(commodity.iloc[0]["late_orders"]), 1)
+        self.assertEqual(int(commodity.iloc[0]["price_variance_orders"]), 1)
+        self.assertEqual(float(commodity.iloc[0]["potential_exposure"]), 100.0)
+
+
 if __name__ == "__main__":
     unittest.main()
