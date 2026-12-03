@@ -27,7 +27,7 @@ with st.form("hybrid_ai_question_form", clear_on_submit=False):
         key=question_key,
         height=100,
         max_chars=500,
-        placeholder="e.g. Which suppliers have the highest exposure, and what evidence supports that?",
+        placeholder="e.g. When do suppliers fail to deliver most? Which commodity is riskiest? Is there a seasonal pattern in shortages?",
     )
     submitted = st.form_submit_button("Continue to Hybrid AI", type="primary", use_container_width=True)
 
