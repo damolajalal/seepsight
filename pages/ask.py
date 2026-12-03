@@ -1,8 +1,7 @@
-"""Evidence-grounded procurement question and Gemini Hybrid AI workspace."""
-import os
+"""Evidence-grounded procurement question workspace."""
 import streamlit as st
 
-from seepsight import ask_engine, bigquery_enrichment, hybrid_retrieval, nvidia_nim, semantic_retrieval, ui, workspace
+from seepsight import ask_engine, bigquery_enrichment, hybrid_retrieval, nvidia_authorization, nvidia_nim, semantic_retrieval, ui, workspace
 
 w = workspace.current()
 company_id = w.get("company_id")
@@ -11,6 +10,15 @@ ui.page_header(
     "Ask questions grounded in your company's saved procurement analysis and evidence.",
 )
 account = st.session_state.get("seepsight_auth") or {}
+uid = str(account.get("uid") or "").strip()
+nvidia_authorized = False
+if company_id and uid:
+    try:
+        nvidia_authorized = bool(nvidia_authorization.get_authorization(uid, company_id))
+    except Exception:
+        # Fail closed: never send evidence when authorization cannot be verified.
+        nvidia_authorized = False
+
 if account.get("role") == "owner" and company_id:
     with st.expander("BigQuery connection setup", expanded=False):
         st.caption(
@@ -22,10 +30,6 @@ if account.get("role") == "owner" and company_id:
 # ---------------------------------------------------------
 # Grounded question answering
 # ---------------------------------------------------------
-hybrid_ai_url = os.getenv("SEEPSIGHT_HYBRID_AI_URL", "").strip()
-if hybrid_ai_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
-    st.link_button("Open Seepsight Hybrid AI Studio", hybrid_ai_url)
-
 log = w.get("log") or {}
 detectors = log.get("detectors") or {}
 skipped = [name for name, status in detectors.items() if str(status).casefold() != "ready"]
@@ -74,11 +78,6 @@ with st.container(border=True):
             placeholder="e.g. Which supplier has the highest potential exposure, and what evidence supports it?",
             label_visibility="collapsed",
         )
-        nvidia_consent = st.checkbox(
-            "I consent to sending this question and retrieved company evidence to NVIDIA, including its hosted trial API, for semantic retrieval and AI reasoning.",
-            value=False,
-            help="Leave unchecked to keep company evidence inside Seepsight. When checked, relevant evidence is sent to NVIDIA for embedding and Nemotron reasoning. Seepsight does not persist embeddings; NVIDIA trial-service terms and request logging apply.",
-        )
         submitted = st.form_submit_button(
             "Ask Seepsight",
             type="primary",
@@ -91,83 +90,85 @@ if question:
     response = verified_answer
     table = result.get("table")
 
-    # NVIDIA is the primary optional LLM route for this question. Evidence is
-    # retrieved only inside the authenticated company workspace and is sent
-    # only when the user checks the per-request consent box above.
-    if submitted and nvidia_consent:
-        if not nvidia_nim.is_configured():
-            response += (
-                "\n\n**NVIDIA AI was not run.** NVIDIA_API_KEY is not configured. "
-                "Your verified Seepsight answer is shown below; no evidence was sent."
-            )
-        else:
-            try:
-                with st.spinner("Retrieving your company's evidence and asking NVIDIA to reason over it..."):
-                    if not company_id:
-                        raise ValueError(
-                            "The authenticated company workspace could not be verified. "
-                            "External AI processing was blocked."
-                        )
-                    context = hybrid_retrieval.retrieve_workspace_context(
-                        w,
-                        question,
-                        cases=workspace.cases(),
-                        company_id=company_id,
+    # NVIDIA runs automatically only after the verified company owner has
+    # recorded the one-time company-level disclosure acceptance.
+    if not nvidia_authorized:
+        response += (
+            "\n\n**NVIDIA reasoning is not yet authorized for this company.** "
+            "Your verified Seepsight answer is shown above. A company owner can "
+            "enable automatic NVIDIA processing once in Settings."
+        )
+    elif not nvidia_nim.is_configured():
+        response += (
+            "\n\n**NVIDIA AI was not run.** NVIDIA_API_KEY is not configured. "
+            "Your verified Seepsight answer is shown below; no evidence was sent."
+        )
+    else:
+        try:
+            with st.spinner("Retrieving your company's evidence and asking NVIDIA to reason over it..."):
+                if not company_id:
+                    raise ValueError(
+                        "The authenticated company workspace could not be verified. "
+                        "External AI processing was blocked."
                     )
-                    context = str(context or "").strip()
-                    if not context:
-                        raise ValueError("No relevant verified company evidence was retrieved.")
-                    semantic_note = ""
-                    try:
-                        context = semantic_retrieval.semantic_rank_context(question, context)
-                    except Exception:
-                        # Semantic retrieval is an enhancement, not a blocker:
-                        # retain the existing company-scoped lexical evidence.
-                        semantic_note = (
-                            "\n\n*Semantic ranking was unavailable for this request; "
-                            "Nemotron is using Seepsight's existing keyword-retrieved evidence.*"
-                        )
-                    additional_context = (
-                        "\n\nDeterministic Seepsight answer (verified calculation and analysis):\n"
-                        + verified_answer
+                context = hybrid_retrieval.retrieve_workspace_context(
+                    w,
+                    question,
+                    cases=workspace.cases(),
+                    company_id=company_id,
+                )
+                context = str(context or "").strip()
+                if not context:
+                    raise ValueError("No relevant verified company evidence was retrieved.")
+                semantic_note = ""
+                try:
+                    context = semantic_retrieval.semantic_rank_context(question, context)
+                except Exception:
+                    semantic_note = (
+                        "\n\n*Semantic ranking was unavailable for this request; "
+                        "Nemotron is using Seepsight's existing keyword-retrieved evidence.*"
                     )
-                    if table is not None:
-                        try:
-                            table_text = table.to_string(index=False, max_rows=25, max_cols=12)
-                        except (AttributeError, TypeError, ValueError):
-                            table_text = ""
-                        if table_text:
-                            additional_context += "\n\nSupporting result table:\n" + table_text[:12000]
-                    additional_context = additional_context[:39500]
-                    evidence_budget = max(0, 40000 - len(additional_context))
-                    if len(context) > evidence_budget:
-                        marker = (
-                            "\n\n[Some retrieved evidence was omitted to fit the model context. "
-                            "Coverage limitations and final retrieval notes are retained.]\n\n"
-                        )
-                        if evidence_budget <= len(marker):
-                            context = context[:evidence_budget]
-                        else:
-                            tail_budget = min(2500, evidence_budget - len(marker))
-                            head_budget = max(0, evidence_budget - len(marker) - tail_budget)
-                            tail = context[-tail_budget:] if tail_budget else ""
-                            context = context[:head_budget] + marker + tail
-                    context += additional_context
-                    ai_result = nvidia_nim.answer_question(question, context)
-                response = (
-                    "**NVIDIA Nemotron analysis**\n\n"
-                    + ai_result["text"]
-                    + semantic_note
-                    + "\n\n**Seepsight's verified result**\n\n"
+                additional_context = (
+                    "\n\nDeterministic Seepsight answer (verified calculation and analysis):\n"
                     + verified_answer
                 )
-            except Exception as exc:
-                response = (
-                    verified_answer
-                    + "\n\n**NVIDIA AI could not complete this request.** "
-                    + str(exc)[:300]
-                    + " The verified Seepsight answer remains available; no figures were changed."
-                )
+                if table is not None:
+                    try:
+                        table_text = table.to_string(index=False, max_rows=25, max_cols=12)
+                    except (AttributeError, TypeError, ValueError):
+                        table_text = ""
+                    if table_text:
+                        additional_context += "\n\nSupporting result table:\n" + table_text[:12000]
+                additional_context = additional_context[:39500]
+                evidence_budget = max(0, 40000 - len(additional_context))
+                if len(context) > evidence_budget:
+                    marker = (
+                        "\n\n[Some retrieved evidence was omitted to fit the model context. "
+                        "Coverage limitations and final retrieval notes are retained.]\n\n"
+                    )
+                    if evidence_budget <= len(marker):
+                        context = context[:evidence_budget]
+                    else:
+                        tail_budget = min(2500, evidence_budget - len(marker))
+                        head_budget = max(0, evidence_budget - len(marker) - tail_budget)
+                        tail = context[-tail_budget:] if tail_budget else ""
+                        context = context[:head_budget] + marker + tail
+                context += additional_context
+                ai_result = nvidia_nim.answer_question(question, context)
+            response = (
+                "**NVIDIA Nemotron analysis**\n\n"
+                + ai_result["text"]
+                + semantic_note
+                + "\n\n**Seepsight's verified result**\n\n"
+                + verified_answer
+            )
+        except Exception as exc:
+            response = (
+                verified_answer
+                + "\n\n**NVIDIA AI could not complete this request.** "
+                + str(exc)[:300]
+                + " The verified Seepsight answer remains available; no figures were changed."
+            )
 
     # Optional BigQuery context remains supplementary and is not merged into
     # the evidence sent to NVIDIA by this request.
@@ -196,25 +197,13 @@ if question:
             st.dataframe(table, hide_index=True, use_container_width=True)
 
 
-# ---------------------------------------------------------
-# Optional Gemini studio remains available for separate testing.
-# The primary Ask conversation above uses NVIDIA only with per-request consent.
-# ---------------------------------------------------------
-st.divider()
+# NVIDIA semantic retrieval and Nemotron reasoning run automatically after
+# one-time company-owner authorization. Gemini remains a separate navigation page.
 st.caption(
-    "NVIDIA Nemotron is the primary LLM option in the main Ask conversation. "
-    "Gemini Hybrid AI remains available separately for optional testing."
+    "After company-owner authorization, questions are automatically enriched "
+    "with NVIDIA semantic retrieval and Nemotron reasoning. Seepsight's verified "
+    "calculations remain authoritative. Gemini Hybrid AI is available separately."
 )
-
-with st.expander("Standalone Hybrid AI testing"):
-    st.caption(
-        "The standalone studio remains available for separate browser testing. "
-        "The main Ask Seepsight experience above no longer embeds it."
-    )
-    st.link_button(
-        "Open standalone Hybrid AI Studio",
-        os.getenv("SEEPSIGHT_HYBRID_AI_URL", "https://seepsight-hybrid-ai.web.app/"),
-    )
 
 if chat:
     if st.button("Clear conversation", key=f"clear_{workspace_key}"):
