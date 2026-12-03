@@ -283,6 +283,38 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 named_supplier = _supplier_name(frame, q) if supplier else None
                 if named_supplier:
                     frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+                asks_when = any(word in lower for word in ("when", "month", "period", "season", "over time"))
+                if supplier and not named_supplier and not asks_when and not any(word in lower for word in ("deteriorat", "declin", "worsen")):
+                    values, label, _ = _monthly_metric(frame, metric, q)
+                    if values is not None:
+                        frame["_metric"] = values
+                        if frame["_metric"].notna().any():
+                            if "orders" in frame.columns and ("rate" in label or "days" in label):
+                                frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
+                                frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
+                                grouped = frame.groupby(supplier_col).agg(
+                                    weighted_total=("_weighted_metric", "sum"),
+                                    metric_weight=("_metric_weight", "sum"),
+                                    orders=("orders", "sum"),
+                                ).reset_index()
+                                grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                                grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+                            else:
+                                grouped = frame.groupby(supplier_col).agg(
+                                    metric=("_metric", "sum"),
+                                    orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
+                                ).reset_index()
+                            grouped = grouped.sort_values("metric", ascending=False).rename(columns={
+                                supplier_col: "Supplier", "metric": label.title()
+                            })
+                            table = grouped.head(10)
+                            top = table.iloc[0]
+                            message = (
+                                f"{top['Supplier']} has the highest recorded {label} across the saved supplier-month history "
+                                f"at {_format_metric(top[label.title()], label, currency)}. The ranking uses the available order records; "
+                                "it does not establish the cause of the supplier's performance."
+                            )
+                            return (finish(message, table) if finish else {"answer": message, "table": table})
                 if any(word in lower for word in ("deteriorat", "declin", "worsen")):
                     values, label, _ = _monthly_metric(frame, metric, q)
                     if values is not None:
