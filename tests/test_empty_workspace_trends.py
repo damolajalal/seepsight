@@ -130,5 +130,79 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         self.assertEqual(float(supplier_month.iloc[0]["short_delivery_exposure"]), 220.0)
 
 
+    def test_shortfall_exposure_requires_due_confirmed_receipt_and_falls_back_to_po_price(self):
+        today = pd.Timestamp.now().normalize()
+        findings = pd.DataFrame(columns=[
+            "finding_id", "entity", "finding_type", "affected_orders",
+            "leakage", "orders_held",
+        ])
+        ledger = pd.DataFrame([
+            {
+                "po_id": "PO-ELIGIBLE",
+                "supplier": "Supplier A",
+                "product": "Rice",
+                "po_month": "2026-01",
+                "po_total": 1000.0,
+                "ordered_qty": 10.0,
+                "received_qty": 8.0,
+                "po_unit_price": 100.0,
+                "promised_date": today - pd.Timedelta(days=10),
+                "received_date": today - pd.Timedelta(days=2),
+                "days_late": 2.0,
+                "approval_days": 1.0,
+            },
+            {
+                "po_id": "PO-NOT-DUE",
+                "supplier": "Supplier A",
+                "product": "Rice",
+                "po_month": "2026-01",
+                "po_total": 1000.0,
+                "ordered_qty": 10.0,
+                "received_qty": 0.0,
+                "po_unit_price": 100.0,
+                "promised_date": today + pd.Timedelta(days=10),
+                "received_date": pd.NaT,
+                "days_late": 0.0,
+                "approval_days": 1.0,
+            },
+            {
+                "po_id": "PO-UNCONFIRMED",
+                "supplier": "Supplier A",
+                "product": "Rice",
+                "po_month": "2026-01",
+                "po_total": 1000.0,
+                "ordered_qty": 10.0,
+                "received_qty": float("nan"),
+                "po_unit_price": 100.0,
+                "promised_date": today - pd.Timedelta(days=10),
+                "received_date": pd.NaT,
+                "days_late": float("nan"),
+                "approval_days": 1.0,
+            },
+        ])
+        result = {
+            "config": dict(engine.DEFAULT_CONFIG),
+            "ledger": ledger,
+            "findings": findings,
+            "quality": {"rows_in_file": 3, "rows_used": 3, "dropped": {}, "warnings": [], "detectors": {}},
+            "mapping": {},
+            "trace_all": pd.DataFrame(),
+            "risk": None,
+        }
+
+        with tempfile.TemporaryDirectory() as folder:
+            engine.build_data_pack(result, "Receipt eligibility test", out_dir=folder, zip_it=False)
+            monthly = pd.read_csv(Path(folder) / "monthly_trend.csv")
+            supplier_month = pd.read_csv(Path(folder) / "supplier_month.csv")
+            commodity = pd.read_csv(Path(folder) / "commodity_month.csv")
+
+        # Only the overdue, receipt-confirmed PO contributes: 2 units x PO price 100.
+        self.assertEqual(float(monthly.iloc[0]["short_units"]), 2.0)
+        self.assertEqual(float(monthly.iloc[0]["short_delivery_exposure"]), 200.0)
+        self.assertEqual(float(supplier_month.iloc[0]["short_delivery_exposure"]), 200.0)
+        self.assertEqual(float(commodity.iloc[0]["short_units"]), 2.0)
+        self.assertEqual(float(commodity.iloc[0]["short_delivery_exposure"]), 200.0)
+
+
 if __name__ == "__main__":
     unittest.main()
