@@ -29,7 +29,27 @@ class NvidiaNimTests(unittest.TestCase):
                 )
         self.assertEqual(result["text"], "PO-1001 is recorded at NGN 500. Review the receiving note.")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
-        self.assertEqual(post.call_args.kwargs["json"]["model"], nvidia_nim.DEFAULT_MODEL)
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "nvidia/nemotron-3.5-lightning-30b-a3b")
+        self.assertTrue(post.call_args.kwargs["json"]["chat_template_kwargs"]["enable_thinking"])
+        self.assertEqual(post.call_args.kwargs["json"]["reasoning_budget"], 2048)
+
+    def test_replaces_retired_model_override(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "choices": [{"message": {"content": "Review PO-1001 at NGN 500."}}]
+        }
+        response.raise_for_status.return_value = None
+        with patch.object(
+            nvidia_nim, "_setting",
+            side_effect=lambda name, default="": (
+                "test-key" if name == "NVIDIA_API_KEY"
+                else "nvidia/llama-3.3-nemotron-super-49b-v1.5" if name == "NVIDIA_NIM_MODEL"
+                else default
+            ),
+        ):
+            with patch.object(nvidia_nim.requests, "post", return_value=response) as post:
+                nvidia_nim.answer_question("Review this PO", "PO-1001 at NGN 500.")
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "nvidia/nemotron-3.5-lightning-30b-a3b")
 
     def test_withholds_unsupported_numbers(self):
         with self.assertRaisesRegex(ValueError, "number not present"):
@@ -37,6 +57,12 @@ class NvidiaNimTests(unittest.TestCase):
                 "The exposure is NGN 900.",
                 "The exposure is NGN 500.",
             )
+
+    def test_numbered_list_markers_are_not_treated_as_unsupported_figures(self):
+        nvidia_nim._validate_numeric_grounding(
+            "1. Review the supplier record.\n2. Compare the invoice with PO-1001 at NGN 500.",
+            "PO-1001 at NGN 500.",
+        )
 
     def test_build_prompt_requires_evidence(self):
         with self.assertRaisesRegex(ValueError, "No verified company evidence"):
