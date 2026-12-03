@@ -53,7 +53,7 @@ if submitted:
             verified_answer = str(verified.get("answer") or "").strip()
             verified_context = ""
             if verified_answer:
-                verified_context += "\\n\\nVerified Seepsight analytical result for this question:\\n" + verified_answer
+                verified_context += "\n\nVerified Seepsight analytical result for this question:\n" + verified_answer
             verified_table = verified.get("table")
             if verified_table is not None:
                 try:
@@ -61,7 +61,7 @@ if submitted:
                 except (AttributeError, TypeError, ValueError):
                     table_text = ""
                 if table_text:
-                    verified_context += "\\n\\nVerified Seepsight result table:\\n" + table_text[:12000]
+                    verified_context += "\n\nVerified Seepsight result table:\n" + table_text[:12000]
             context = context[:max(0, 40000 - len(verified_context))] + verified_context
             st.session_state["hybrid_ai_pending_request"] = {
                 "company_name": company_name,
