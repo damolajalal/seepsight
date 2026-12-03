@@ -1872,7 +1872,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             errors="coerce",
         ).fillna(0.0)
         short_price = invoice_price.combine_first(po_price)
-        short_delivery_exposure = ((invoice_qty - received).clip(lower=0) * short_price).fillna(0.0)
+        short_delivery_exposure = ((ordered - received).clip(lower=0) * short_price).fillna(0.0)
         potential_exposure = pd.concat([short_delivery_exposure, price_variance_exposure], axis=1).max(axis=1)
         approval_days = pd.to_numeric(g.get("approval_days", pd.Series(np.nan, index=g.index)), errors="coerce")
         known_approvals = approval_days.notna()
@@ -1958,7 +1958,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                     po_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
                     price = invoice_price.combine_first(po_price)
                     short_delivery_exposure = (
-                        (invoice_qty - received).clip(lower=0) * price
+                        (ordered - received).clip(lower=0) * price
                     ).fillna(0.0)
                 price_variance_exposure = pd.to_numeric(
                     group.get("invoice_overprice_exposure", pd.Series(0.0, index=group.index)),
