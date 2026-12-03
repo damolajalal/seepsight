@@ -389,7 +389,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         if fill_col:
                             ranked["_metric"] = 1.0 - _number(ranked, fill_col)
                     table = ranked[[supplier_col, "_month", "_metric"] + [
-                        col for col in ("orders", "spend", "late_rate", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
+                        col for col in ("orders", "spend", "late_rate", "late_orders", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
                         if col in ranked.columns
                     ]].head(18).rename(columns={
                         supplier_col: "Supplier", "_month": "Month", "_metric": label.title()
