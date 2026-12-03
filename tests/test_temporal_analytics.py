@@ -153,6 +153,22 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("July", result["answer"])
         self.assertIn("Supplier A", result["answer"])
 
+    def test_unknown_named_supplier_does_not_fall_back_to_company_seasonality(self):
+        monthly = pd.DataFrame([
+            {"po_month": f"{year}-{month:02d}", "orders": 100, "late_rate": 0.50}
+            for year in (2025, 2026) for month in range(1, 13)
+        ])
+        supplier_month = pd.DataFrame([
+            {"supplier": "Supplier B", "po_month": f"{year}-{month:02d}",
+             "orders": 10, "late_rate": 0.40}
+            for year in (2025, 2026) for month in range(1, 13)
+        ])
+        result = answer_question(
+            {"monthly": monthly, "supplier_month": supplier_month},
+            "Is there a seasonal pattern in Supplier A late deliveries?"
+        )
+        self.assertIn("No supplier-month history was found for Supplier A", result["answer"])
+
     def test_missing_supplier_seasonal_history_does_not_use_company_months(self):
         result = answer_question(
             {"monthly": pd.DataFrame([
