@@ -1923,8 +1923,9 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     commodity_columns = [
         "product", "po_month", "orders", "spend", "ordered_qty", "received_qty",
         "short_units", "orders_with_shortage", "late_orders", "late_rate",
-        "fill_rate", "avg_days_late", "short_delivery_exposure",
-        "price_variance_exposure", "potential_exposure",
+        "fill_rate", "shortfall_rate", "avg_days_late", "short_delivery_exposure",
+        "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
+        "approval_delay_rate", "potential_exposure",
     ]
     commodity_rows = []
     if "product" in led.columns:
@@ -1968,6 +1969,14 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                 known_late = days_late.notna()
                 late_flags = days_late.gt(cfg["late_days"]) & known_late
                 row_short = short_units.gt(0)
+                eligible_count = int((due & receipt_confirmed).sum()) if "promised_date" in group else 0
+                shortfall_rate = float(row_short.sum() / eligible_count) if eligible_count else np.nan
+                invoice_price = pd.to_numeric(group.get("invoice_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                po_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                price_variance_orders = invoice_price.gt(po_price) & invoice_price.notna() & po_price.notna()
+                approval_days = pd.to_numeric(group.get("approval_days", pd.Series(np.nan, index=group.index)), errors="coerce")
+                known_approvals = approval_days.notna()
+                slow_approvals = approval_days.gt(cfg["approval_limit_days"]) & known_approvals
                 short_exp = float(short_delivery_exposure.sum())
                 price_exp = float(price_variance_exposure.sum())
                 # Use the larger per-order exposure component to avoid adding
@@ -1987,9 +1996,13 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                     "late_orders": int(late_flags.sum()),
                     "late_rate": float(late_flags.sum() / known_late.sum()) if known_late.any() else np.nan,
                     "fill_rate": float(received_total / ordered_total) if ordered_total > 0 else np.nan,
+                    "shortfall_rate": shortfall_rate,
                     "avg_days_late": float(days_late[known_late].mean()) if known_late.any() else np.nan,
                     "short_delivery_exposure": short_exp,
+                    "price_variance_orders": int(price_variance_orders.sum()),
                     "price_variance_exposure": price_exp,
+                    "slow_approval_orders": int(slow_approvals.sum()),
+                    "approval_delay_rate": float(slow_approvals.sum() / known_approvals.sum()) if known_approvals.any() else np.nan,
                     "potential_exposure": float(conservative_exposure),
                 })
     pd.DataFrame(commodity_rows, columns=commodity_columns).to_csv(
