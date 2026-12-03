@@ -90,6 +90,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     supplier = any(word in lower for word in ("supplier", "vendor"))
     if not (temporal or commodity):
         return None
+    if not supplier and not commodity and "spend" in lower and any(word in lower for word in ("change", "changed", "trend", "over time")):
+        return None  # Preserve the existing first-to-latest spend comparison.
 
     monthly = _frame(workspace.get("monthly"))
     supplier_month = _frame(workspace.get("supplier_month"))
