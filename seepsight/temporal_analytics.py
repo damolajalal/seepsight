@@ -340,7 +340,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                             grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
                         else:
                             grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
-                                metric=("_metric", "sum"),
+                                metric=("_metric", "mean"),
                                 years=("_period", lambda s: s.dt.year.nunique()),
                                 orders=("orders", "sum") if "orders" in frame.columns else ("_metric", "size"),
                             ).reset_index()
