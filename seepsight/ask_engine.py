@@ -356,8 +356,10 @@ def answer_question(workspace, question):
 
     examples = (
         "Try asking: Which supplier has the highest potential exposure? "
-        "How many invoice discrepancies were found? Which issues are high priority? "
-        "Show me the short deliveries. What should we investigate first?"
+        "When do suppliers fail to deliver most? Which commodity has the highest delivery risk? "
+        "Is there a seasonal pattern in late deliveries? Which months have the most invoice discrepancies? "
+        "How many short units were recorded? When are approvals taking longest? "
+        "What should we investigate first?"
     )
     return finish(
         "I couldn't match that question to a supported analysis in this workspace. "
