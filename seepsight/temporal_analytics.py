@@ -145,6 +145,22 @@ def _format_metric(value, label, currency):
     return f"{float(value):,.0f}"
 
 
+def _recurring_peak_year_counts(frame, entity_col):
+    """Count only years where an entity had one unambiguous highest-risk month."""
+    data = frame.dropna(subset=[entity_col, "_period", "_metric"]).copy()
+    if data.empty:
+        return {}
+    data["_calendar_month"] = data["_period"].dt.month
+    data["_year"] = data["_period"].dt.year
+    annual = data.groupby([entity_col, "_year"])["_metric"].max().rename("_annual_max")
+    data = data.join(annual, on=[entity_col, "_year"])
+    peaks = data.loc[data["_metric"].eq(data["_annual_max"]), [entity_col, "_year", "_calendar_month"]].drop_duplicates()
+    unique_peak_years = peaks.groupby([entity_col, "_year"])["_calendar_month"].nunique()
+    valid = unique_peak_years[unique_peak_years == 1].index
+    peaks = peaks.set_index([entity_col, "_year"]).loc[lambda x: x.index.isin(valid)].reset_index()
+    counts = peaks.groupby([entity_col, "_calendar_month"])["_year"].nunique()
+    return {(entity, int(month)): int(years) for (entity, month), years in counts.items()}
+
 def answer_question(workspace, question, currency="NGN", finish=None):
     """Answer temporal/seasonal/supplier/commodity questions; return None if out of scope."""
     q = str(question or "").strip()
@@ -216,6 +232,11 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         years=("_period", lambda s: s.dt.year.nunique()),
                         orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
                     ).reset_index()
+                peak_year_counts = _recurring_peak_year_counts(frame, entity_col)
+                grouped["years"] = grouped.apply(
+                    lambda row: peak_year_counts.get((row[entity_col], int(row["_calendar_month"])), 0),
+                    axis=1,
+                )
                 grouped = grouped.sort_values("metric", ascending=False)
                 table = grouped.rename(columns={
                     entity_col: "Commodity / product", "_calendar_month": "Calendar month",
@@ -344,7 +365,13 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                                 years=("_period", lambda s: s.dt.year.nunique()),
                                 orders=("orders", "sum") if "orders" in frame.columns else ("_metric", "size"),
                             ).reset_index()
-                        grouped = grouped.dropna(subset=["metric"]).sort_values("metric", ascending=False)
+                        grouped = grouped.dropna(subset=["metric"])
+                        peak_year_counts = _recurring_peak_year_counts(frame, supplier_col)
+                        grouped["years"] = grouped.apply(
+                            lambda row: peak_year_counts.get((row[supplier_col], int(row["_calendar_month"])), 0),
+                            axis=1,
+                        )
+                        grouped = grouped.sort_values("metric", ascending=False)
                         if not grouped.empty:
                             table = grouped.rename(columns={
                                 supplier_col: "Supplier", "_calendar_month": "Calendar month",
