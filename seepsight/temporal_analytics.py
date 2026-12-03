@@ -212,7 +212,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
                 else:
                     grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
-                        metric=("_metric", "sum"),
+                        metric=("_metric", "mean"),
                         years=("_period", lambda s: s.dt.year.nunique()),
                         orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
                     ).reset_index()
@@ -528,7 +528,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                             grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
                         else:
                             grouped = frame.groupby("_calendar_month").agg(
-                                value=("_metric", "sum"),
+                                value=("_metric", "mean"),
                                 years=("_period", lambda s: s.dt.year.nunique()),
                                 orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
                             ).reset_index()
@@ -543,10 +543,10 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         top = table.iloc[0]
                         month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
                         observed = _format_metric(top[value_column], label, currency)
-                        if years < 2:
+                        if int(top["Years observed"]) < 2:
                             message = (
                                 f"{month_name} has the highest recorded {label} in the available data at {observed}, "
-                                f"but only {years} year of history is available. This is a peak observed month, "
+                                f"but this month appears in only {int(top['Years observed'])} year of data. This is a peak observed month, "
                                 "not enough evidence to establish a recurring seasonal pattern."
                             )
                         else:
