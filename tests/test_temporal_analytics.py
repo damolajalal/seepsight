@@ -1,0 +1,73 @@
+"""Tests for evidence-grounded temporal procurement analytics."""
+import unittest
+
+import pandas as pd
+
+from seepsight.temporal_analytics import answer_question
+
+
+class TemporalAnalyticsTests(unittest.TestCase):
+    def test_supplier_shortfall_identifies_worst_month(self):
+        workspace = {
+            "supplier_month": pd.DataFrame([
+                {"supplier": "SUP-026", "po_month": "2026-01", "orders": 10, "fill_rate": 0.98, "late_rate": 0.10},
+                {"supplier": "SUP-026", "po_month": "2026-02", "orders": 12, "fill_rate": 0.80, "late_rate": 0.15},
+                {"supplier": "SUP-026", "po_month": "2026-03", "orders": 8, "fill_rate": 0.70, "late_rate": 0.05},
+            ])
+        }
+        result = answer_question(workspace, "When does SUP-026 fail to supply most?")
+        self.assertIn("2026-03", result["answer"])
+        self.assertIn("SUP-026", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_commodity_risk_uses_late_and_unfilled_quantity_signals(self):
+        workspace = {
+            "commodity_month": pd.DataFrame([
+                {"product": "Rice", "po_month": "2026-01", "orders": 20, "late_rate": 0.20,
+                 "fill_rate": 0.90, "short_units": 50, "potential_exposure": 10000},
+                {"product": "Maize", "po_month": "2026-01", "orders": 12, "late_rate": 0.05,
+                 "fill_rate": 0.60, "short_units": 90, "potential_exposure": 25000},
+            ])
+        }
+        result = answer_question(workspace, "Which commodity is most risky?", currency="NGN")
+        self.assertIn("Maize", result["answer"])
+        self.assertIn("90.00", result["answer"])
+        self.assertIn("NGN 25,000.00", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_seasonal_pattern_requires_multiple_years(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "po_month": f"{year}-{month:02d}",
+                    "orders": 20,
+                    "late_rate": 0.25 if month == 4 else 0.05,
+                    "fill_rate": 0.95,
+                })
+        result = answer_question(
+            {"monthly": pd.DataFrame(rows)},
+            "Is there a seasonal pattern in supplier delivery failures?"
+        )
+        self.assertIn("April", result["answer"])
+        self.assertIn("recurring", result["answer"].lower())
+
+    def test_one_year_peak_is_not_misrepresented_as_seasonality(self):
+        result = answer_question(
+            {"monthly": pd.DataFrame([
+                {"po_month": f"2026-{month:02d}", "orders": 10,
+                 "late_rate": 0.30 if month == 7 else 0.02, "fill_rate": 0.98}
+                for month in range(1, 13)
+            ])},
+            "Which season has the most late deliveries?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("not enough evidence", result["answer"])
+
+    def test_missing_commodity_history_is_reported_honestly(self):
+        result = answer_question({}, "Which commodity is most risky?")
+        self.assertIn("Commodity-level history is not available", result["answer"])
+
+
+if __name__ == "__main__":
+    unittest.main()
