@@ -424,15 +424,16 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                                 orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
                             ).reset_index()
                         grouped = grouped.sort_values("value", ascending=False)
+                        value_column = f"Average {label}"
                         table = grouped.rename(columns={
                             "_calendar_month": "Calendar month",
-                            "value": f"Average {label}",
+                            "value": value_column,
                             "years": "Years observed",
                             "orders": "Orders",
                         })
                         top = table.iloc[0]
                         month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
-                        observed = _format_metric(top["value"], label, currency)
+                        observed = _format_metric(top[value_column], label, currency)
                         if years < 2:
                             message = (
                                 f"{month_name} has the highest recorded {label} in the available data at {observed}, "
