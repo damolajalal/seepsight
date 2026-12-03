@@ -1,8 +1,8 @@
-"""Consent-gated NVIDIA semantic ranking for Ask Seepsight evidence.
+"""NVIDIA semantic ranking for company-authorized Ask Seepsight evidence.
 
-This module is called only from the per-question NVIDIA consent path. It does
-not persist embeddings or evidence. If the embedding endpoint is unavailable,
-the caller can keep using the existing lexical retrieval context.
+The caller must verify one-time company-owner authorization before use. This
+module does not persist embeddings or evidence. If the embedding endpoint is
+unavailable, the caller can keep using the existing lexical retrieval context.
 """
 import math
 import os
