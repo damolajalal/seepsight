@@ -106,6 +106,21 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("April", result["answer"])
         self.assertIn("recurring", result["answer"].lower())
 
+    def test_company_period_question_uses_company_monthly_totals(self):
+        monthly = pd.DataFrame([
+            {"po_month": "2026-04", "orders": 100, "late_rate": 0.30},
+            {"po_month": "2026-07", "orders": 100, "late_rate": 0.10},
+        ])
+        supplier_month = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-04", "orders": 10, "late_rate": 0.05},
+            {"supplier": "Supplier A", "po_month": "2026-07", "orders": 10, "late_rate": 0.80},
+        ])
+        result = answer_question(
+            {"monthly": monthly, "supplier_month": supplier_month},
+            "Which month has the most late deliveries?"
+        )
+        self.assertIn("2026-04", result["answer"])
+
     def test_commodity_seasonality_is_calculated_by_product_and_calendar_month(self):
         rows = []
         for year in (2024, 2025):
