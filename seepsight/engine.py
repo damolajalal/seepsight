@@ -1939,17 +1939,15 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                 known_receipts = received.notna()
                 received_total = float(received[known_receipts].sum()) if known_receipts.any() else 0.0
                 ordered_total = float(ordered[known_receipts].fillna(0).sum()) if known_receipts.any() else 0.0
-                short_units = pd.Series(0.0, index=group.index)
-                if known_receipts.any() and "promised_date" in group:
-                    promised = pd.to_datetime(group["promised_date"], errors="coerce")
-                    due = promised.notna() & (promised < pd.Timestamp.now().normalize())
-                    receipt_confirmed = known_receipts & (
-                        received.fillna(0).gt(0)
-                        | group.get("received_date", pd.Series(pd.NaT, index=group.index)).notna()
-                    )
-                    short_units = (ordered.fillna(0) - received.fillna(0)).clip(lower=0).where(
-                        due & receipt_confirmed, 0.0
-                    )
+                promised = pd.to_datetime(group.get("promised_date", pd.Series(pd.NaT, index=group.index)), errors="coerce")
+                due = promised.notna() & (promised < pd.Timestamp.now().normalize())
+                receipt_confirmed = known_receipts & (
+                    received.fillna(0).gt(0)
+                    | pd.to_datetime(group.get("received_date", pd.Series(pd.NaT, index=group.index)), errors="coerce").notna()
+                )
+                short_units = (ordered.fillna(0) - received.fillna(0)).clip(lower=0).where(
+                    due & receipt_confirmed, 0.0
+                )
                 short_delivery_exposure = pd.Series(0.0, index=group.index)
                 if "invoice_qty" in group:
                     invoice_qty = pd.to_numeric(group["invoice_qty"], errors="coerce")
