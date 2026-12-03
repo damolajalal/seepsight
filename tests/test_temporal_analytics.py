@@ -44,6 +44,23 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("Supplier A", result["answer"])
         self.assertIsNotNone(result["table"])
 
+    def test_short_delivery_questions_distinguish_order_count_units_and_exposure(self):
+        rows = pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+             "short_units": 120, "orders_with_shortage": 6, "shortfall_rate": 0.60,
+             "short_delivery_exposure": 24000},
+            {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10,
+             "short_units": 50, "orders_with_shortage": 3, "shortfall_rate": 0.30,
+             "short_delivery_exposure": 10000},
+        ])
+        count = answer_question({"supplier_month": rows}, "Which supplier has most short deliveries?")
+        units = answer_question({"supplier_month": rows}, "How many units were short for Supplier A?")
+        exposure = answer_question({"supplier_month": rows}, "Which supplier has the highest short delivery exposure?")
+        self.assertIn("Supplier A", count["answer"])
+        self.assertIn("6", count["answer"])
+        self.assertIn("120.00", units["answer"])
+        self.assertIn("NGN 24,000.00", exposure["answer"])
+
     def test_supplier_issue_counts_cover_late_invoice_and_approval_problems(self):
         rows = pd.DataFrame([
             {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
