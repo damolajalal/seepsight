@@ -45,9 +45,12 @@ def _requested_supplier(frame, question):
     matched = _supplier_name(frame, question)
     if matched:
         return matched
-    explicit = re.search(r"\b(?:supplier|vendor)\s+([A-Za-z0-9][A-Za-z0-9_-]*)", str(question or ""), re.I)
+    explicit = re.search(r"\b(supplier|vendor)\s+([A-Za-z0-9][A-Za-z0-9_-]*)", str(question or ""), re.I)
     if explicit:
-        return "Supplier " + explicit.group(1) if explicit.group(0).casefold().startswith("supplier") else "Vendor " + explicit.group(1)
+        candidate = explicit.group(2)
+        stop_words = {"fails", "fail", "failure", "has", "have", "with", "delivery", "deliveries", "late", "short", "seasonal", "performance", "most", "which", "issues", "orders"}
+        if candidate.casefold() not in stop_words:
+            return explicit.group(1).title() + " " + candidate
     return None
 
 
