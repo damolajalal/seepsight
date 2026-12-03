@@ -52,6 +52,23 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("percentage points", result["answer"])
         self.assertIn("2026-04 to 2026-06", result["answer"])
 
+    def test_missing_supplier_month_history_is_not_replaced_by_company_totals(self):
+        result = answer_question(
+            {"monthly": pd.DataFrame([{"po_month": "2026-01", "orders": 10, "late_rate": 0.5}])},
+            "When do suppliers fail to deliver most?"
+        )
+        self.assertIn("Supplier-month history is not available", result["answer"])
+
+    def test_missing_supplier_metrics_are_not_treated_as_zero_risk(self):
+        result = answer_question(
+            {"supplier_month": pd.DataFrame([
+                {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+                 "fill_rate": float("nan"), "late_rate": float("nan")}
+            ])},
+            "When does Supplier A fail to supply most?"
+        )
+        self.assertIn("Missing metrics are not treated as zero", result["answer"])
+
     def test_commodity_risk_uses_late_and_unfilled_quantity_signals(self):
         workspace = {
             "commodity_month": pd.DataFrame([
