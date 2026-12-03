@@ -22,8 +22,12 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
             and isinstance(node.args[0], ast.Constant)
             and isinstance(node.args[0].value, str)
         }
+        # NVIDIA Ask Seepsight and Gemini Hybrid AI must be separate
+        # destinations in the authenticated workspace navigation.
         self.assertIn("pages/ask.py", page_paths)
-        self.assertNotIn("pages/ask_hybrid.py", page_paths)
+        self.assertIn("pages/ask_hybrid.py", page_paths)
+        self.assertIn('title="Ask Seepsight"', source)
+        self.assertIn('title="Ask Gemini Hybrid AI"', source)
 
     def test_nvidia_retrieval_is_scoped_to_active_company(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
