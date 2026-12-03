@@ -20,6 +20,17 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("SUP-026", result["answer"])
         self.assertIsNotNone(result["table"])
 
+    def test_plain_supplier_failure_question_uses_short_delivery_metrics(self):
+        workspace = {
+            "supplier_month": pd.DataFrame([
+                {"supplier": "Supplier A", "po_month": "2026-01", "orders": 10, "shortfall_rate": 0.40, "late_rate": 0.10},
+                {"supplier": "Supplier B", "po_month": "2026-01", "orders": 10, "shortfall_rate": 0.10, "late_rate": 0.30},
+            ])
+        }
+        result = answer_question(workspace, "Which supplier fails most often?")
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("shortfall rate", result["answer"])
+
     def test_supplier_failure_ranking_aggregates_historical_months(self):
         workspace = {
             "supplier_month": pd.DataFrame([
