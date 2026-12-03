@@ -515,6 +515,14 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     years = frame["_period"].dt.year.nunique()
                     if any(word in lower for word in ("season", "seasonal", "same time every year")):
                         frame["_calendar_month"] = frame["_period"].dt.month
+                        frame["_year"] = frame["_period"].dt.year
+                        annual_max = frame.groupby("_year")["_metric"].transform("max")
+                        annual_peak_years = (
+                            frame.loc[frame["_metric"].eq(annual_max), ["_year", "_calendar_month"]]
+                            .drop_duplicates()
+                            .groupby("_calendar_month")["_year"]
+                            .nunique()
+                        )
                         if "orders" in frame.columns and ("rate" in label or "days" in label or "signal" in label):
                             frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
                             frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
@@ -532,6 +540,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                                 years=("_period", lambda s: s.dt.year.nunique()),
                                 orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
                             ).reset_index()
+                        grouped["years"] = grouped["_calendar_month"].map(annual_peak_years).fillna(0).astype(int)
                         grouped = grouped.sort_values("value", ascending=False)
                         value_column = f"Average {label}"
                         table = grouped.rename(columns={
@@ -546,13 +555,13 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         if int(top["Years observed"]) < 2:
                             message = (
                                 f"{month_name} has the highest recorded {label} in the available data at {observed}, "
-                                f"but this month appears in only {int(top['Years observed'])} year of data. This is a peak observed month, "
+                                f"but it was the highest-risk month in only {int(top['Years observed'])} year(s). This is a peak observed month, "
                                 "not enough evidence to establish a recurring seasonal pattern."
                             )
                         else:
                             message = (
-                                f"{month_name} has the highest average {label} across "
-                                f"{int(top['Years observed'])} observed year(s), at {observed}. This supports a recurring "
+                                f"{month_name} was the highest {label} month in "
+                                f"{int(top['Years observed'])} observed year(s), with an overall average of {observed}. This supports a recurring "
                                 "calendar-month pattern in the available history, but does not prove scarcity caused it."
                             )
                     else:
