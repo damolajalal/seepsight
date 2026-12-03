@@ -289,6 +289,36 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("Supplier A", result["answer"])
         self.assertIn("recurring", result["answer"].lower())
 
+    def test_supplier_seasonality_excludes_a_year_with_tied_monthly_peaks(self):
+        rows = [
+            {"supplier": "Supplier A", "po_month": f"{year}-{month:02d}", "orders": 10,
+             "late_rate": 0.50 if (year, month) == (2025, 7) else 0.02}
+            for year in (2024, 2025) for month in range(1, 13)
+        ]
+        result = answer_question(
+            {"supplier_month": pd.DataFrame(rows)},
+            "Is there a seasonal pattern in Supplier A late deliveries?"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("only 1 year", result["answer"])
+        self.assertIn("not evidence of a recurring", result["answer"])
+
+    def test_commodity_seasonality_excludes_a_year_with_tied_monthly_peaks(self):
+        rows = [
+            {"product": "Rice", "po_month": f"{year}-{month:02d}", "orders": 10,
+             "late_rate": 0.50 if (year, month) == (2025, 7) else 0.02,
+             "fill_rate": 0.98}
+            for year in (2024, 2025) for month in range(1, 13)
+        ]
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "Which commodity has a recurring seasonal delivery risk?"
+        )
+        self.assertIn("Rice", result["answer"])
+        self.assertIn("July", result["answer"])
+        self.assertIn("only 1 year", result["answer"])
+        self.assertIn("not evidence of a recurring", result["answer"])
+
 
 if __name__ == "__main__":
     unittest.main()
