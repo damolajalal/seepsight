@@ -137,6 +137,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     monthly = _frame(workspace.get("monthly"))
     supplier_month = _frame(workspace.get("supplier_month"))
     commodity_month = _frame(workspace.get("commodity_month"))
+    seasonal_question = any(word in lower for word in ("season", "seasonal", "same time every year"))
     if commodity and commodity_month.empty:
         message = ("Commodity-level history is not available in this saved analysis. "
                    "Map the product/commodity field in the source data and rerun the analysis; "
@@ -203,7 +204,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             )
             return (finish(message, table) if finish else {"answer": message, "table": table})
 
-    if not supplier_month.empty and (supplier or temporal):
+    if not supplier_month.empty and (supplier or temporal) and not seasonal_question:
         frame = supplier_month.copy()
         supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
         period_col = _column(frame, ("po_month", "month", "period", "date"))
@@ -257,11 +258,21 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     years = frame["_period"].dt.year.nunique()
                     if any(word in lower for word in ("season", "seasonal", "same time every year")):
                         frame["_calendar_month"] = frame["_period"].dt.month
-                        grouped = frame.groupby("_calendar_month").agg(
-                            value=("_metric", "mean"),
-                            years=("_period", lambda s: s.dt.year.nunique()),
-                            orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
-                        ).reset_index()
+                        if "orders" in frame.columns and ("rate" in label or "days" in label or "signal" in label):
+                            frame["_weighted_metric"] = frame["_metric"] * _number(frame, "orders")
+                            grouped = frame.groupby("_calendar_month").agg(
+                                weighted_total=("_weighted_metric", "sum"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum"),
+                            ).reset_index()
+                            grouped["value"] = grouped["weighted_total"] / grouped["orders"].replace(0, float("nan"))
+                            grouped = grouped.drop(columns=["weighted_total"])
+                        else:
+                            grouped = frame.groupby("_calendar_month").agg(
+                                value=("_metric", "sum"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
+                            ).reset_index()
                         grouped = grouped.sort_values("value", ascending=False)
                         table = grouped.rename(columns={
                             "_calendar_month": "Calendar month",
