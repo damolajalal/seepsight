@@ -92,7 +92,7 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             "po_total": 1000.0,
             "ordered_qty": 10.0,
             "received_qty": 8.0,
-            "invoice_qty": 10.0,
+            "invoice_qty": 6.0,
             "po_unit_price": 100.0,
             "invoice_unit_price": 110.0,
             "invoice_overprice_exposure": 100.0,
@@ -121,7 +121,13 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         self.assertEqual(float(commodity.iloc[0]["short_units"]), 2.0)
         self.assertEqual(int(commodity.iloc[0]["late_orders"]), 1)
         self.assertEqual(int(commodity.iloc[0]["price_variance_orders"]), 1)
+        self.assertEqual(float(commodity.iloc[0]["short_delivery_exposure"]), 220.0)
         self.assertEqual(float(commodity.iloc[0]["potential_exposure"]), 220.0)
+
+        monthly = pd.read_csv(Path(folder) / "monthly_trend.csv")
+        supplier_month = pd.read_csv(Path(folder) / "supplier_month.csv")
+        self.assertEqual(float(monthly.iloc[0]["short_delivery_exposure"]), 220.0)
+        self.assertEqual(float(supplier_month.iloc[0]["short_delivery_exposure"]), 220.0)
 
 
 if __name__ == "__main__":
