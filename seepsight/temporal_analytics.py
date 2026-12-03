@@ -345,7 +345,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         message = "Supplier seasonal history is missing a recognised supplier, date or delivery metric."
         return (finish(message) if finish else {"answer": message, "table": None})
 
-    if supplier and supplier_month.empty and not seasonal_question:
+    if supplier and supplier_month.empty:
         message = ("Supplier-month history is not available in this saved analysis. "
                    "A supplier and order-date history is required to identify supplier-specific failure periods.")
         return (finish(message) if finish else {"answer": message, "table": None})
