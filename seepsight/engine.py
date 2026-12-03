@@ -1892,8 +1892,8 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             for (product_name, month_name), group in commodity_source.groupby(
                 ["product", "po_month"], dropna=True
             ):
-                ordered = pd.to_numeric(group.get("ordered_qty"), errors="coerce")
-                received = pd.to_numeric(group.get("received_qty"), errors="coerce")
+                ordered = pd.to_numeric(group.get("ordered_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
+                received = pd.to_numeric(group.get("received_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
                 known_receipts = received.notna()
                 received_total = float(received[known_receipts].sum()) if known_receipts.any() else 0.0
                 ordered_total = float(ordered[known_receipts].fillna(0).sum()) if known_receipts.any() else 0.0
@@ -1911,7 +1911,9 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                 short_delivery_exposure = pd.Series(0.0, index=group.index)
                 if "invoice_qty" in group:
                     invoice_qty = pd.to_numeric(group["invoice_qty"], errors="coerce")
-                    price = pd.to_numeric(group.get("invoice_unit_price", group.get("po_unit_price")), errors="coerce")
+                    invoice_price = pd.to_numeric(group.get("invoice_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                    po_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                    price = invoice_price.combine_first(po_price)
                     short_delivery_exposure = (
                         (invoice_qty - received).clip(lower=0) * price
                     ).fillna(0.0)
