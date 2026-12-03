@@ -171,7 +171,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     orders=("orders", "sum"),
                 ).reset_index()
                 if "rate" in label or "signal" in label or "days" in label:
-                    grouped["metric"] = grouped["weighted_total"] / grouped["orders"].replace(0, pd.NA)
+                    grouped["metric"] = grouped["weighted_total"] / grouped["orders"].replace(0, float("nan"))
                 else:
                     grouped["metric"] = grouped["weighted_total"]
                 grouped = grouped.drop(columns=["weighted_total"])
