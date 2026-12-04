@@ -213,3 +213,26 @@ def test_repeated_supplier_returns_skips_missing_supplier_or_return_ids():
         {"return_id": None, "supplier_id": "SUP-1"},
     ])
     assert detect_repeated_supplier_returns(data).empty
+
+from seepsight.control_detectors import detect_rejected_or_poor_quality_receipts
+
+
+def test_rejected_receipt_detector_requires_explicit_quality_status():
+    data = pd.DataFrame([
+        {"receipt_id": "R1", "po_id": "PO-1", "quality_status": "Rejected",
+         "rejected_qty": 4, "accepted_qty": 6},
+        {"receipt_id": "R2", "po_id": "PO-2", "quality_status": "Accepted",
+         "rejected_qty": 0, "accepted_qty": 10},
+        {"receipt_id": "R3", "po_id": "PO-3", "quality_status": None,
+         "rejected_qty": 5, "accepted_qty": 5},
+    ])
+    findings = detect_rejected_or_poor_quality_receipts(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["receipt_id"] == "R1"
+    assert findings.iloc[0]["rejected_qty"] == 4
+
+
+def test_rejected_receipt_detector_skips_when_quality_status_is_missing():
+    assert detect_rejected_or_poor_quality_receipts(
+        pd.DataFrame([{"receipt_id": "R1", "rejected_qty": 5}])
+    ).empty
