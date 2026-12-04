@@ -1675,6 +1675,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
         "Purchases against expired contracts": "ready" if "contracts" in typed_tables and "orders" in typed_tables and "contract_end_date" in typed_tables.get("contracts", pd.DataFrame()).columns and "contract_id" in typed_tables.get("orders", pd.DataFrame()).columns and "contract_id" in typed_tables.get("contracts", pd.DataFrame()).columns and "po_date" in typed_tables.get("orders", pd.DataFrame()).columns else "skipped - needs orders, contract ID and contract expiry date",
         "Repeated supplier returns or disputes": "ready" if "returns" in typed_tables and "supplier_id" in typed_tables.get("returns", pd.DataFrame()).columns else "skipped - needs returns with return IDs and supplier linkage",
+        "Rejected or poor-quality receipts": "ready" if "receipts" in typed_tables and "quality_status" in typed_tables.get("receipts", pd.DataFrame()).columns else "skipped - needs receipts with an explicit quality status",
         "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
         "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
         "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
@@ -2140,6 +2141,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_inventory_reorder_risks, detect_duplicate_payments,
         detect_invoice_payment_overages, detect_payments_without_matching_invoice,
         detect_repeated_supplier_returns,
+        detect_rejected_or_poor_quality_receipts,
     )
 
     rows, warnings = [], []
@@ -2148,6 +2150,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     invoices = typed_tables.get("invoices", pd.DataFrame()).copy()
     contracts = typed_tables.get("contracts", pd.DataFrame()).copy()
     inventory = typed_tables.get("inventory", pd.DataFrame()).copy()
+    receipts = typed_tables.get("receipts", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None):
         rows.append({
@@ -2247,6 +2250,20 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                     add("Purchase against expired contract", item.supplier,
                         item.evidence + f"; PO {item.po_id}, contract {item.contract_id}, PO date {item.po_date}, contract expiry {item.contract_end_date}.",
                         po_id=item.po_id or None, first_seen=item.po_date)
+    if not receipts.empty:
+        quality_findings = detect_rejected_or_poor_quality_receipts(receipts)
+        for item in quality_findings.itertuples():
+            entity = item.supplier_id or item.product_id or "Unlinked receipt"
+            details = (
+                f"Receipt {item.receipt_id or 'unknown'} is explicitly marked "
+                f"{item.quality_status!r}; rejected quantity "
+                f"{item.rejected_qty if pd.notna(item.rejected_qty) else 'not recorded'}, "
+                f"accepted quantity {item.accepted_qty if pd.notna(item.accepted_qty) else 'not recorded'}. "
+                "Verify the inspection report, acceptance criteria and any replacement or credit note."
+            )
+            add("Rejected or poor-quality receipt", entity, details,
+                po_id=item.po_id or None)
+
     returns = typed_tables.get("returns", pd.DataFrame()).copy()
     if not returns.empty:
         if "supplier_id" not in returns.columns and "po_id" in returns.columns and {"po_id", "supplier_id"} <= set(orders.columns):
