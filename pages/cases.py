@@ -22,6 +22,8 @@ for _, row in f.iterrows():
         "Priority": priority,
         "Status": case.get("status", "Open"),
         "Assigned to": case.get("owner") or "Nobody yet",
+        "Target date": case.get("due_date") or "Not set",
+        "Resolution outcome": case.get("resolution_outcome") or "Not recorded",
         "Last update": history[-1] if history else "No activity yet",
     })
 

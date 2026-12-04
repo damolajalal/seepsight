@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from seepsight import firestore_db, ui, workspace
+from seepsight import firestore_db, nvidia_authorization, ui, workspace
 
 ui.page_header(
     "Settings",
@@ -36,6 +36,54 @@ if st.button("Clear this session only", key="clear_seepsight_session"):
     st.success("This session has been cleared. Saved company data is unchanged.")
 
 st.divider()
+
+uid = str(account.get("uid") or "").strip()
+nvidia_authorization_record = None
+if company_id and uid:
+    try:
+        nvidia_authorization_record = nvidia_authorization.get_authorization(uid, company_id)
+    except Exception:
+        st.warning("NVIDIA authorization status could not be verified. External AI processing remains blocked.")
+
+if company_id:
+    st.divider()
+    st.markdown("### Ask Seepsight — NVIDIA processing")
+    st.write(
+        "Ask Seepsight can automatically use NVIDIA semantic retrieval and Nemotron "
+        "reasoning after the company owner authorizes this external processing once. "
+        "For each question, the question and relevant company-scoped procurement evidence "
+        "may be sent to NVIDIA's hosted service. NVIDIA's own service terms and request "
+        "handling apply. Seepsight does not persist the generated embeddings. The "
+        "deterministic Seepsight result remains the source of truth for figures."
+    )
+    if nvidia_authorization_record:
+        st.success("This company has authorized automatic NVIDIA processing for Ask Seepsight.")
+        st.caption("The authorization is recorded against this company workspace and the accepting owner.")
+    elif is_owner and uid:
+        accept_nvidia = st.checkbox(
+            "I am the company owner and authorize Seepsight to send relevant company evidence "
+            "and questions to NVIDIA for semantic retrieval and Nemotron reasoning.",
+            key="settings_nvidia_processing_accept",
+        )
+        if st.button(
+            "Authorize automatic NVIDIA processing",
+            disabled=not accept_nvidia,
+            key="settings_nvidia_processing_authorize",
+        ):
+            try:
+                nvidia_authorization.authorize(uid, company_id)
+                st.success("NVIDIA processing authorization has been recorded for this company.")
+                st.rerun()
+            except Exception as exc:
+                st.error(
+                    "Authorization could not be recorded. External AI processing remains blocked. "
+                    f"Reason: {type(exc).__name__}."
+                )
+    else:
+        st.info(
+            "Automatic NVIDIA processing is not yet authorized. Ask your verified company "
+            "owner to review and accept this disclosure in Settings."
+        )
 
 if company_id and is_owner:
     st.markdown("### Delete a saved analysis")

@@ -33,6 +33,8 @@ def get_company_cases(company_id, dataset_group_id=None):
             "status": data.get("status", "Open"),
             "owner": data.get("owner", ""),
             "note": data.get("note", ""),
+            "due_date": data.get("due_date", ""),
+            "resolution_outcome": data.get("resolution_outcome", ""),
             "history": history,
         }
     firestore_db.write_company_audit_event(
@@ -53,11 +55,20 @@ def save_company_case(company_id, case_id, case, dataset_group_id=None):
         raise ValueError("Invalid case status.")
     owner = case.get("owner", "")
     note = case.get("note", "")
+    due_date = case.get("due_date", "")
+    resolution_outcome = case.get("resolution_outcome", "")
     history = case.get("history", [])
     if not isinstance(owner, str) or not isinstance(note, str):
         raise TypeError("Case owner and note must be strings.")
-    if len(owner) > 256 or len(note) > 10_000:
-        raise ValueError("Case owner or note exceeds the safe length limit.")
+    if not isinstance(due_date, str) or not isinstance(resolution_outcome, str):
+        raise TypeError("Case due date and resolution outcome must be strings.")
+    if len(owner) > 256 or len(note) > 10_000 or len(resolution_outcome) > 256:
+        raise ValueError("Case fields exceed the safe length limit.")
+    if due_date:
+        try:
+            datetime.strptime(due_date, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError("Case due date must use YYYY-MM-DD format.") from exc
     if not isinstance(history, list) or not all(
         isinstance(item, str) for item in history
     ):
@@ -102,6 +113,8 @@ def save_company_case(company_id, case_id, case, dataset_group_id=None):
             "status": status,
             "owner": owner,
             "note": note,
+            "due_date": due_date,
+            "resolution_outcome": resolution_outcome,
             "history_count": len(history),
             "updated_at": datetime.now(timezone.utc),
         }, merge=True)

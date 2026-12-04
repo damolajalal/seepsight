@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Phase8AssistantIntegrationTests(unittest.TestCase):
-    def test_hybrid_assistant_is_part_of_ask_seepsight_navigation(self):
+    def test_assistant_is_part_of_ask_seepsight_navigation(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         page_paths = {
@@ -22,10 +22,14 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
             and isinstance(node.args[0], ast.Constant)
             and isinstance(node.args[0].value, str)
         }
+        # NVIDIA Ask Seepsight and Gemini Hybrid AI must be separate
+        # destinations in the authenticated workspace navigation.
         self.assertIn("pages/ask.py", page_paths)
-        self.assertNotIn("pages/ask_hybrid.py", page_paths)
+        self.assertIn("pages/ask_hybrid.py", page_paths)
+        self.assertIn('title="Ask Seepsight"', source)
+        self.assertIn('title="Ask Gemini Hybrid AI"', source)
 
-    def test_integrated_assistant_uses_active_company_retrieval(self):
+    def test_nvidia_retrieval_is_scoped_to_active_company(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         retrieval_calls = [
@@ -34,32 +38,38 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == "retrieve_workspace_context"
         ]
-        # The standard Hybrid AI and optional NVIDIA review each retrieve
-        # question-specific evidence independently, only after their own submit action.
-        self.assertEqual(len(retrieval_calls), 2)
-        for call in retrieval_calls:
-            keywords = {item.arg: item.value for item in call.keywords}
-            self.assertIn("company_id", keywords)
-            self.assertIn("cases", keywords)
-            self.assertIsInstance(keywords["company_id"], ast.Name)
-            self.assertEqual(keywords["company_id"].id, "company_id")
-
-    def test_retrieved_context_is_reviewable_before_hybrid_handoff(self):
-        source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
-        self.assertIn('st.expander("Review retrieved evidence before sending"', source)
-        self.assertIn("hybrid_ai.build_native_prompt(", source)
-        self.assertIn('"context": evidence[:40000]', source)
-        self.assertIn("ask_hybrid_pending_{workspace_key}", source)
-        self.assertIn("ask_hybrid_review_{workspace_key}", source)
+        # The primary Ask flow retrieves evidence once, only after the
+        # persisted company-owner authorization gate; deterministic answering
+        # itself remains local and needs no external retrieval.
+        self.assertEqual(len(retrieval_calls), 1)
+        call = retrieval_calls[0]
+        keywords = {item.arg: item.value for item in call.keywords}
+        self.assertIn("company_id", keywords)
+        self.assertIn("cases", keywords)
+        self.assertIsInstance(keywords["company_id"], ast.Name)
+        self.assertEqual(keywords["company_id"].id, "company_id")
+        self.assertIn("if not nvidia_authorized:", source)
+        self.assertIn("nvidia_authorization.get_authorization(uid, company_id)", source)
         self.assertIn('company_id = w.get("company_id")', source)
+
+    def test_nvidia_handoff_requires_one_time_company_owner_authorization(self):
+        source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
+        self.assertNotIn("nvidia_consent", source)
+        self.assertIn("nvidia_authorization.get_authorization(uid, company_id)", source)
+        self.assertIn("if not nvidia_authorized:", source)
+        self.assertIn("def authorize(uid, company_id):", (ROOT / "seepsight/nvidia_authorization.py").read_text(encoding="utf-8"))
+        settings = (ROOT / "pages/settings.py").read_text(encoding="utf-8")
+        self.assertIn("Authorize automatic NVIDIA processing", settings)
+        self.assertIn("nvidia_authorization.authorize(uid, company_id)", settings)
+        self.assertIn("semantic_retrieval.semantic_rank_context(question, context)", source)
+        self.assertIn("nvidia_nim.answer_question(question, context)", source)
+        self.assertIn("Deterministic Seepsight answer (verified calculation and analysis)", source)
+        self.assertIn("Seepsight's verified result", source)
+        self.assertIn("External AI processing was blocked.", source)
 
     def test_ask_session_state_is_scoped_to_active_dataset(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
         self.assertIn("w.get('dataset_group_id') or w.get('analysis_id')", source)
-        workspace_source = (ROOT / "seepsight/workspace.py").read_text(encoding="utf-8")
-        self.assertIn("ask_hybrid_pending_{company_id}", workspace_source)
-        self.assertIn("ask_hybrid_review_{company_id}", workspace_source)
-        self.assertIn("ask_hybrid_response_{company_id}", workspace_source)
 
     def test_hybrid_handoff_uses_existing_secure_bridge(self):
         source = (ROOT / "seepsight/hybrid_ai.py").read_text(encoding="utf-8")

@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/company-auth
+      - feature/ask-seepsight-nvidia-primary
       - feature/phase8-unified-hybrid-assistant
       - feature/dataset-management-and-connectors
   pull_request:
@@ -16,9 +17,13 @@ on:
       - feature/hybrid-ai-native-ask
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   detection-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@v4
