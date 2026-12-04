@@ -253,7 +253,7 @@ CONTRACT = {
 REQUIRED = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price"]
 # Preserve the flat-file contract so new optional entities do not appear as missing
 # fields in the existing single-file onboarding screen.
-FLAT_FIELDS = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "branch", "department", "product",
+FLAT_FIELDS = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "branch", "department", "product", "unit_of_measure",
                "promised_date", "received_date", "received_qty", "invoice_qty", "invoice_unit_price", "invoice_date",
                "approval_requested_at", "approval_completed_at"]
 TABLE_FIELDS = {
@@ -1925,7 +1925,8 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     # order ledger, not only from flagged findings, so rates have a meaningful
     # order denominator. Missing product mappings produce an empty, readable table.
     commodity_columns = [
-        "product", "po_month", "orders", "spend", "ordered_qty", "received_qty",
+        "product", "po_month", "unit_of_measure", "orders", "spend", "ordered_qty", "received_qty",
+        "avg_po_unit_price", "price_observations",
         "short_units", "orders_with_shortage", "late_orders", "late_rate",
         "fill_rate", "shortfall_rate", "avg_days_late", "short_delivery_exposure",
         "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
@@ -1939,6 +1940,23 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                 ["product", "po_month"], dropna=True
             ):
                 ordered = pd.to_numeric(group.get("ordered_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
+                po_unit_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                valid_price = po_unit_price.notna() & ordered.gt(0) & po_unit_price.gt(0)
+                priced_quantity = float(ordered[valid_price].sum())
+                avg_po_unit_price = (
+                    float((po_unit_price[valid_price] * ordered[valid_price]).sum() / priced_quantity)
+                    if priced_quantity > 0 else np.nan
+                )
+                uom_values = (
+                    group["unit_of_measure"].dropna().astype(str).str.strip().unique().tolist()
+                    if "unit_of_measure" in group else []
+                )
+                # Never blend prices recorded in different units of measure.
+                if len(uom_values) > 1:
+                    avg_po_unit_price = np.nan
+                unit_of_measure = uom_values[0] if len(uom_values) == 1 else (
+                    "Mixed units" if len(uom_values) > 1 else "Not recorded"
+                )
                 received = pd.to_numeric(group.get("received_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
                 known_receipts = received.notna()
                 received_total = float(received[known_receipts].sum()) if known_receipts.any() else 0.0
@@ -1986,7 +2004,10 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                 commodity_rows.append({
                     "product": str(product_name),
                     "po_month": str(month_name),
+                    "unit_of_measure": unit_of_measure,
                     "orders": int(len(group)),
+                    "avg_po_unit_price": avg_po_unit_price,
+                    "price_observations": int(valid_price.sum()),
                     "spend": float(pd.to_numeric(group.get("po_total", pd.Series(0.0, index=group.index)), errors="coerce").fillna(0).sum()),
                     "ordered_qty": float(ordered.fillna(0).sum()),
                     "received_qty": received_total,
