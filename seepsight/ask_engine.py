@@ -7,7 +7,7 @@ import re
 
 import pandas as pd
 
-from seepsight import plain
+from seepsight import plain, temporal_analytics
 
 
 def _frame(value):
@@ -55,6 +55,12 @@ def answer_question(workspace, question):
                 + ". Treat the results as incomplete until those checks are resolved."
             )
         return {"answer": message, "table": table}
+
+    temporal_result = temporal_analytics.answer_question(
+        workspace, q, currency=currency, finish=finish
+    )
+    if temporal_result is not None:
+        return temporal_result
 
     if findings.empty:
         if skipped:
