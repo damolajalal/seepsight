@@ -72,6 +72,11 @@ def authenticated_pages():
                 title="Reports",
                 icon=":material/analytics:",
             ),
+            st.Page(
+                "pages/integrations.py",
+                title="Integrations",
+                icon=":material/extension:",
+            ),
         ],
         "Account": [
             st.Page(
