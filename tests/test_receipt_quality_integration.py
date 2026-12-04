@@ -71,6 +71,7 @@ def test_rejected_requisition_purchase_control_integrates_into_findings():
     assert matches.iloc[0]["po_id"] == "PO-R-1"
     assert "verify status chronology" in matches.iloc[0]["evidence"]
     assert matches.iloc[0]["leakage"] == 0
+    assert result["quality"]["detectors"]["Purchases against rejected requisitions"] == "ready"
 
 
 def test_ambiguous_requisition_status_does_not_create_finding():
