@@ -976,6 +976,7 @@ def to_trace(findings, config=None):
         "Inventory at or below reorder level": "Inventory control: recorded stock is at or below the supplied reorder threshold; review demand and replenishment lead time",
         "Duplicate payment reference": "Payment-ledger control: repeated payment references with matching transaction context require bank-record verification",
         "Payments exceed invoice amount": "Payment reconciliation: aggregated non-void payments exceed the matched invoice total",
+        "Payment without matching invoice": "Payment reconciliation: payment reference is missing or cannot be matched to the supplied invoice register",
     }
     return pd.DataFrame({
         "trace_id": [f"TR-{i + 1:05d}" for i in range(len(findings))],
@@ -1676,6 +1677,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
         "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
         "Payments exceed invoice amount": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
+        "Payment without matching invoice": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
     })
     result["supplemental_tables"] = supplemental
     result["normalized_tables"] = {
@@ -2133,7 +2135,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_duplicate_invoices, detect_duplicate_purchase_orders,
         detect_contract_price_violations, detect_unapproved_supplier_purchases,
         detect_inventory_reorder_risks, detect_duplicate_payments,
-        detect_invoice_payment_overages,
+        detect_invoice_payment_overages, detect_payments_without_matching_invoice,
     )
 
     rows, warnings = [], []
@@ -2237,6 +2239,11 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         if invoices.empty:
             warnings.append("Payment-to-invoice reconciliation skipped: an invoices dataset is required.")
         else:
+            unmatched = detect_payments_without_matching_invoice(payments, invoices)
+            for item in unmatched.itertuples():
+                add("Payment without matching invoice", item.supplier_id or "Unlinked supplier",
+                    item.evidence + f"; payment {item.payment_id or item.payment_reference}, invoice reference {item.invoice_id or 'missing'}, amount {item.payment_amount if pd.notna(item.payment_amount) else 'unknown'} {item.currency}.",
+                    first_seen=None)
             overages = detect_invoice_payment_overages(payments, invoices)
             for item in overages.itertuples():
                 add("Payments exceed invoice amount", item.supplier_id or "Unlinked supplier",
