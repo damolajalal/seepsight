@@ -236,3 +236,79 @@ def detect_inventory_reorder_risks(frame: pd.DataFrame) -> pd.DataFrame:
             "evidence": "Recorded stock is at or below the supplied reorder threshold; verify snapshot date, reservations, lead time and demand before action",
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_duplicate_payments(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag repeated payment references within supplier/currency context."""
+    columns = ["control", "source_rows", "payment_reference", "supplier_id",
+               "currency", "payment_amount", "record_count", "evidence"]
+    key = "payment_reference" if "payment_reference" in frame.columns else "payment_id"
+    if key not in frame.columns or frame.empty:
+        return pd.DataFrame(columns=columns)
+    work = frame.copy()
+    work["_reference"] = work[key].astype("string").str.strip()
+    work = work[work["_reference"].notna() & work["_reference"].ne("")]
+    context = [c for c in ("supplier_id", "currency", "payment_amount") if c in work.columns]
+    groups = work.groupby(["_reference"] + context, dropna=False, sort=False)
+    rows = []
+    for values, group in groups:
+        if len(group) < 2:
+            continue
+        rows.append({
+            "control": "Duplicate payment reference",
+            "source_rows": [int(i) for i in group.index],
+            "payment_reference": str(group["_reference"].iloc[0]),
+            "supplier_id": str(group["supplier_id"].iloc[0]) if "supplier_id" in group else "",
+            "currency": str(group["currency"].iloc[0]) if "currency" in group else "",
+            "payment_amount": float(pd.to_numeric(group["payment_amount"], errors="coerce").iloc[0]) if "payment_amount" in group and pd.notna(pd.to_numeric(group["payment_amount"], errors="coerce").iloc[0]) else None,
+            "record_count": int(len(group)),
+            "evidence": "The same payment reference and available transaction context occur in multiple source rows; verify bank reference and transaction status before treating as duplicate",
+        })
+    return pd.DataFrame(rows, columns=columns)
+
+
+def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFrame,
+                                     tolerance: float = 0.0) -> pd.DataFrame:
+    """Compare valid aggregated payments with invoice totals; partial payments are summed."""
+    columns = ["control", "invoice_id", "supplier_id", "currency", "invoice_amount",
+               "paid_amount", "overpayment_amount", "evidence"]
+    required_p = {"invoice_id", "payment_amount"}
+    required_i = {"invoice_id", "invoice_amount"}
+    if payments.empty or invoices.empty or not required_p.issubset(payments.columns) or not required_i.issubset(invoices.columns):
+        return pd.DataFrame(columns=columns)
+    p = payments.copy()
+    p["_paid"] = pd.to_numeric(p["payment_amount"], errors="coerce")
+    if "payment_status" in p.columns:
+        status = p["payment_status"].astype("string").str.strip().str.casefold()
+        excluded = {"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"}
+        p = p[~status.isin(excluded)]
+    p = p[p["invoice_id"].notna() & p["_paid"].notna() & (p["_paid"] >= 0)]
+    i = invoices.copy()
+    i["_invoice_total"] = pd.to_numeric(i["invoice_amount"], errors="coerce")
+    i = i[i["invoice_id"].notna() & i["_invoice_total"].notna() & (i["_invoice_total"] >= 0)]
+    keys = ["invoice_id"]
+    for col in ("supplier_id", "currency"):
+        if col in p.columns and col in i.columns:
+            keys.append(col)
+    paid = p.groupby(keys, dropna=False)["_paid"].sum().reset_index(name="paid_amount")
+    # Do not collapse multiple invoice records with the same reconciliation key.
+    inv = i[keys + ["_invoice_total"]].drop_duplicates()
+    if inv.duplicated(keys).any():
+        return pd.DataFrame(columns=columns)
+    joined = inv.merge(paid, on=keys, how="inner")
+    rows = []
+    for row in joined.itertuples(index=False):
+        values = dict(zip(joined.columns, row))
+        difference = float(values["paid_amount"] - values["_invoice_total"])
+        if difference > tolerance:
+            rows.append({
+                "control": "Payments exceed invoice amount",
+                "invoice_id": str(values["invoice_id"]),
+                "supplier_id": str(values.get("supplier_id", "")),
+                "currency": str(values.get("currency", "")),
+                "invoice_amount": float(values["_invoice_total"]),
+                "paid_amount": float(values["paid_amount"]),
+                "overpayment_amount": difference,
+                "evidence": "Aggregated non-void payment records exceed the matched invoice total; confirm credit notes, refunds, withholding and currency before recovery action",
+            })
+    return pd.DataFrame(rows, columns=columns)
