@@ -973,6 +973,7 @@ def to_trace(findings, config=None):
         "Duplicate purchase order": "Document control: repeated purchase-order identifier and matching available material fields; review candidate only",
         "Contract price violation": "Contract control: purchase-order unit price exceeds the matched contract rate within its supplied validity period",
         "Purchase from unapproved supplier": "Supplier-master control: purchase order is linked to a supplier explicitly recorded as non-approved",
+        "Inventory at or below reorder level": "Inventory control: recorded stock is at or below the supplied reorder threshold; review demand and replenishment lead time",
     }
     return pd.DataFrame({
         "trace_id": [f"TR-{i + 1:05d}" for i in range(len(findings))],
@@ -1670,6 +1671,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Duplicate purchase orders": "ready" if "orders" in control_source_tables else "skipped - needs orders dataset",
         "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
         "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
+        "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
     })
     result["supplemental_tables"] = supplemental
     result["normalized_tables"] = {
@@ -2126,6 +2128,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     from seepsight.control_detectors import (
         detect_duplicate_invoices, detect_duplicate_purchase_orders,
         detect_contract_price_violations, detect_unapproved_supplier_purchases,
+        detect_inventory_reorder_risks,
     )
 
     rows, warnings = [], []
@@ -2133,6 +2136,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     suppliers = typed_tables.get("suppliers", pd.DataFrame()).copy()
     invoices = typed_tables.get("invoices", pd.DataFrame()).copy()
     contracts = typed_tables.get("contracts", pd.DataFrame()).copy()
+    inventory = typed_tables.get("inventory", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None):
         rows.append({
@@ -2215,6 +2219,15 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                             po_id=item.po_id or None)
         else:
             warnings.append("Contract price control skipped: orders and contracts do not share a mapped contract_id.")
+    if not inventory.empty:
+        stock_findings = detect_inventory_reorder_risks(inventory)
+        for item in stock_findings.itertuples():
+            product_label = item.product_id or item.sku or "Unidentified product"
+            location = f" at {item.warehouse}" if item.warehouse else ""
+            add("Inventory at or below reorder level", product_label,
+                item.evidence + f"; stock {item.stock_on_hand:g}, reorder level {item.reorder_level:g}{location}.",
+                first_seen=getattr(item, "as_of_date", None))
+
     if not rows:
         return pd.DataFrame(columns=[
             "finding_id", "finding_type", "entity", "severity", "affected_orders",
