@@ -5,6 +5,7 @@ from seepsight.control_detectors import (
     detect_duplicate_purchase_orders,
     detect_contract_price_violations,
     detect_purchases_against_expired_contracts,
+    detect_repeated_supplier_returns,
     detect_unapproved_supplier_purchases,
 )
 
@@ -188,3 +189,27 @@ def test_expired_contract_control_flags_only_orders_after_expiry():
 def test_expired_contract_control_skips_missing_required_fields():
     data = pd.DataFrame([{"po_id": "PO-1", "contract_id": "C-1", "po_date": "2026-06-03"}])
     assert detect_purchases_against_expired_contracts(data).empty
+
+
+
+def test_repeated_supplier_returns_counts_distinct_return_ids_only():
+    data = pd.DataFrame([
+        {"return_id": "RET-1", "supplier_id": "SUP-1", "return_qty": 2, "return_reason": "Damaged"},
+        {"return_id": "RET-1", "supplier_id": "SUP-1", "return_qty": 2, "return_reason": "Damaged"},
+        {"return_id": "RET-2", "supplier_id": "SUP-1", "return_qty": 3, "return_reason": "Short quantity"},
+        {"return_id": "RET-3", "supplier_id": "SUP-2", "return_qty": 1, "return_reason": "Other"},
+    ])
+    findings = detect_repeated_supplier_returns(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["supplier_id"] == "SUP-1"
+    assert findings.iloc[0]["return_count"] == 2
+    assert findings.iloc[0]["return_qty"] == 5
+    assert set(findings.iloc[0]["reasons"]) == {"Damaged", "Short quantity"}
+
+
+def test_repeated_supplier_returns_skips_missing_supplier_or_return_ids():
+    data = pd.DataFrame([
+        {"return_id": "RET-1", "supplier_id": None},
+        {"return_id": None, "supplier_id": "SUP-1"},
+    ])
+    assert detect_repeated_supplier_returns(data).empty
