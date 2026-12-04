@@ -465,3 +465,64 @@ def detect_rejected_or_poor_quality_receipts(frame: pd.DataFrame) -> pd.DataFram
             "evidence": "Receipt record explicitly marks quality as rejected or unsatisfactory; verify inspection report, acceptance criteria and any replacement or credit note",
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_purchases_against_rejected_requisitions(
+    orders: pd.DataFrame, requisitions: pd.DataFrame
+) -> pd.DataFrame:
+    """Flag POs linked to requisitions explicitly marked rejected or declined.
+
+    A stable requisition ID and an explicit rejection status are required.
+    Repeated requisition lines are allowed when their status is consistent;
+    conflicting statuses for one requisition ID are excluded as ambiguous.
+    """
+    columns = [
+        "control", "source_row", "po_id", "requisition_id", "supplier",
+        "requisition_status", "evidence",
+    ]
+    required_orders = {"requisition_id"}
+    required_requisitions = {"requisition_id", "requisition_status"}
+    if (
+        orders.empty or requisitions.empty
+        or not required_orders.issubset(orders.columns)
+        or not required_requisitions.issubset(requisitions.columns)
+    ):
+        return pd.DataFrame(columns=columns)
+
+    req = requisitions[["requisition_id", "requisition_status"]].copy()
+    req["_req_key"] = req["requisition_id"].astype("string").str.strip().str.casefold()
+    req["_status"] = req["requisition_status"].astype("string").str.strip().str.casefold()
+    req = req[
+        req["_req_key"].notna() & req["_req_key"].ne("")
+        & req["_status"].notna() & req["_status"].ne("")
+    ]
+    rejected_statuses = {"rejected", "declined", "denied"}
+    status_sets = req.groupby("_req_key")["_status"].agg(lambda values: set(values))
+    unambiguous = {
+        key: next(iter(statuses))
+        for key, statuses in status_sets.items()
+        if len(statuses) == 1 and next(iter(statuses)) in rejected_statuses
+    }
+    if not unambiguous:
+        return pd.DataFrame(columns=columns)
+
+    work = orders.copy()
+    work["_req_key"] = work["requisition_id"].astype("string").str.strip().str.casefold()
+    work["_matched_status"] = work["_req_key"].map(unambiguous)
+    matched = work[work["_matched_status"].notna()]
+    rows = []
+    for idx, row in matched.iterrows():
+        rows.append({
+            "control": "Purchase against rejected requisition",
+            "source_row": int(idx) if str(idx).lstrip("-").isdigit() else str(idx),
+            "po_id": str(row.get("po_id", "")),
+            "requisition_id": str(row.get("requisition_id", "")),
+            "supplier": str(row.get("supplier", "")),
+            "requisition_status": str(row["_matched_status"]),
+            "evidence": (
+                "The purchase order references a requisition explicitly marked "
+                "rejected, declined or denied in the supplied requisitions dataset; "
+                "verify status chronology, any later approval or authorised override."
+            ),
+        })
+    return pd.DataFrame(rows, columns=columns)
