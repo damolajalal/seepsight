@@ -4,6 +4,7 @@ from seepsight.control_detectors import (
     detect_duplicate_invoices,
     detect_duplicate_purchase_orders,
     detect_contract_price_violations,
+    detect_purchases_against_expired_contracts,
     detect_unapproved_supplier_purchases,
 )
 
@@ -164,3 +165,26 @@ def test_payments_without_matching_invoice_skips_without_invoice_key():
         pd.DataFrame([{"payment_id": "P1", "payment_amount": 10}]),
         pd.DataFrame()
     ).empty
+
+
+
+def test_expired_contract_control_flags_only_orders_after_expiry():
+    data = pd.DataFrame([
+        {"po_id": "PO-1", "contract_id": "C-1", "supplier": "Acme",
+         "po_date": "2026-06-02", "contract_end_date": "2026-06-01"},
+        {"po_id": "PO-2", "contract_id": "C-2", "supplier": "Beta",
+         "po_date": "2026-06-01", "contract_end_date": "2026-06-01"},
+        {"po_id": "PO-3", "contract_id": "C-3", "supplier": "Gamma",
+         "po_date": "2026-06-03", "contract_end_date": None},
+        {"po_id": "PO-4", "contract_id": None, "supplier": "Delta",
+         "po_date": "2026-06-03", "contract_end_date": "2026-06-01"},
+    ])
+    findings = detect_purchases_against_expired_contracts(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["po_id"] == "PO-1"
+    assert findings.iloc[0]["contract_id"] == "C-1"
+
+
+def test_expired_contract_control_skips_missing_required_fields():
+    data = pd.DataFrame([{"po_id": "PO-1", "contract_id": "C-1", "po_date": "2026-06-03"}])
+    assert detect_purchases_against_expired_contracts(data).empty
