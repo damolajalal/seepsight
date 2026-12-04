@@ -423,3 +423,45 @@ def detect_repeated_supplier_returns(frame: pd.DataFrame) -> pd.DataFrame:
             "evidence": f"{count} distinct return/dispute records are linked to this supplier; review return reasons, accepted quantities, quality inspection records and credit notes",
         })
     return pd.DataFrame(rows, columns=columns)
+
+def detect_rejected_or_poor_quality_receipts(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag receipt records explicitly marked rejected or poor quality.
+
+    Requires an explicit quality_status. Quantity fields are included as
+    supporting context only; absence of a status never implies rejection.
+    """
+    columns = [
+        "control", "source_row", "receipt_id", "po_id", "supplier_id",
+        "product_id", "quality_status", "rejected_qty", "accepted_qty",
+        "evidence",
+    ]
+    if frame.empty or "quality_status" not in frame.columns:
+        return pd.DataFrame(columns=columns)
+    status = frame["quality_status"].astype("string").str.strip().str.casefold()
+    rejected_statuses = {
+        "rejected", "poor", "poor quality", "failed", "damaged",
+        "defective", "unsatisfactory", "not accepted",
+    }
+    mask = status.isin(rejected_statuses)
+    rows = []
+    for idx in frame.index[mask]:
+        row = frame.loc[idx]
+        rejected_qty = pd.to_numeric(
+            pd.Series([row.get("rejected_qty")]), errors="coerce"
+        ).iloc[0]
+        accepted_qty = pd.to_numeric(
+            pd.Series([row.get("accepted_qty")]), errors="coerce"
+        ).iloc[0]
+        rows.append({
+            "control": "Rejected or poor-quality receipt",
+            "source_row": int(idx) if str(idx).lstrip("-").isdigit() else str(idx),
+            "receipt_id": str(row.get("receipt_id", "")),
+            "po_id": str(row.get("po_id", "")),
+            "supplier_id": str(row.get("supplier_id", "")),
+            "product_id": str(row.get("product_id", "")),
+            "quality_status": str(row["quality_status"]),
+            "rejected_qty": float(rejected_qty) if pd.notna(rejected_qty) else None,
+            "accepted_qty": float(accepted_qty) if pd.notna(accepted_qty) else None,
+            "evidence": "Receipt record explicitly marks quality as rejected or unsatisfactory; verify inspection report, acceptance criteria and any replacement or credit note",
+        })
+    return pd.DataFrame(rows, columns=columns)
