@@ -2178,19 +2178,22 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
 
     if not orders.empty and not suppliers.empty:
         supplier_orders = orders.copy()
-        if "supplier_id" in supplier_orders.columns and "supplier_id" in suppliers.columns:
-            master = suppliers.dropna(subset=["supplier_id"]).drop_duplicates("supplier_id")
-            supplier_orders = supplier_orders.merge(
-                master[["supplier_id", "supplier_status"]].dropna(subset=["supplier_status"])
-                if "supplier_status" in master.columns else master[["supplier_id"]],
-                on="supplier_id", how="left", suffixes=("", "_master"),
+        if "supplier_id" in supplier_orders.columns and "supplier_id" in suppliers.columns and "supplier_status" in suppliers.columns:
+            master = suppliers.dropna(subset=["supplier_id"]).dropna(subset=["supplier_status"])
+            master = master.drop_duplicates("supplier_id")[["supplier_id", "supplier_status"]].rename(
+                columns={"supplier_status": "_supplier_master_status"}
             )
+            supplier_orders = supplier_orders.drop(columns=["supplier_status"], errors="ignore").merge(
+                master, on="supplier_id", how="left",
+            ).rename(columns={"_supplier_master_status": "supplier_status"})
         elif "supplier" in supplier_orders.columns and {"supplier", "supplier_status"} <= set(suppliers.columns):
-            master = suppliers.dropna(subset=["supplier"]).drop_duplicates("supplier")
-            supplier_orders = supplier_orders.merge(
-                master[["supplier", "supplier_status"]], on="supplier", how="left",
-                suffixes=("", "_master"),
+            master = suppliers.dropna(subset=["supplier", "supplier_status"])
+            master = master.drop_duplicates("supplier")[["supplier", "supplier_status"]].rename(
+                columns={"supplier_status": "_supplier_master_status"}
             )
+            supplier_orders = supplier_orders.drop(columns=["supplier_status"], errors="ignore").merge(
+                master, on="supplier", how="left",
+            ).rename(columns={"_supplier_master_status": "supplier_status"})
         if "supplier_status" in supplier_orders.columns:
             findings = detect_unapproved_supplier_purchases(supplier_orders)
             for item in findings.itertuples():
