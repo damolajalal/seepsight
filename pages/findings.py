@@ -206,7 +206,7 @@ ev = (
     if "finding_id" in evidence_frame.columns
     else pd.DataFrame()
 )
-case = workspace.cases().setdefault(fid, {"status": "Open", "owner": "", "note": "", "history": []})
+case = workspace.cases().setdefault(fid, {"status": "Open", "owner": "", "note": "", "due_date": "", "resolution_outcome": "", "history": []})
 
 st.markdown(f"## {plain.title(r)}")
 st.markdown(f"{ui.chip(ui.SEV_LABEL[r['severity']], ui.SEV_KIND[r['severity']])} &nbsp; "
@@ -252,6 +252,26 @@ st.markdown("#### Investigation status")
 with st.form(f"case_{fid}"):
     status = st.selectbox("Status", ["Open", "Investigating", "Resolved"], index=["Open", "Investigating", "Resolved"].index(case["status"]))
     owner = st.text_input("Assigned to", case["owner"])
+    due_value = None
+    if case.get("due_date"):
+        try:
+            due_value = datetime.strptime(case["due_date"], "%Y-%m-%d").date()
+        except ValueError:
+            due_value = None
+    due_date = st.date_input("Target completion date", value=due_value)
+    outcome_options = [
+        "Not recorded", "Issue confirmed and corrected",
+        "Supplier credit or recovery confirmed", "No issue confirmed",
+        "Process or control improved", "Other outcome",
+    ]
+    saved_outcome = case.get("resolution_outcome") or "Not recorded"
+    if saved_outcome not in outcome_options:
+        outcome_options.append(saved_outcome)
+    resolution_outcome = st.selectbox(
+        "Resolution outcome", outcome_options,
+        index=outcome_options.index(saved_outcome),
+        help="Choose the verified outcome. Record any recovered amount separately in the supporting finance records.",
+    )
     note = st.text_area("Investigation notes", case["note"])
     if st.form_submit_button("Save"):
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -259,9 +279,18 @@ with st.form(f"case_{fid}"):
             case["history"].append(f"{stamp}: status changed from {case['status']} to {status}")
         if owner != case["owner"]:
             case["history"].append(f"{stamp}: assigned to {owner or 'nobody'}")
+        due_date_text = due_date.isoformat() if due_date else ""
+        outcome_text = "" if resolution_outcome == "Not recorded" else resolution_outcome
         if note != case["note"]:
             case["history"].append(f"{stamp}: notes updated")
-        case.update(status=status, owner=owner, note=note)
+        if due_date_text != case.get("due_date", ""):
+            case["history"].append(f"{stamp}: target completion date set to {due_date_text or 'not set'}")
+        if outcome_text != case.get("resolution_outcome", ""):
+            case["history"].append(f"{stamp}: resolution outcome updated to {outcome_text or 'not recorded'}")
+        case.update(
+            status=status, owner=owner, note=note,
+            due_date=due_date_text, resolution_outcome=outcome_text,
+        )
         workspace.save_case(fid, case)
         st.rerun()
 if case["history"]:
