@@ -55,6 +55,8 @@ class CaseStoreTests(unittest.TestCase):
                 "status": "Investigating",
                 "owner": "Analyst",
                 "note": "Checking invoice",
+                "due_date": "2026-12-12",
+                "resolution_outcome": "Issue confirmed and corrected",
                 "history": ["Case opened", "Invoice requested", "Invoice received"],
             },
         )
@@ -73,6 +75,10 @@ class CaseStoreTests(unittest.TestCase):
         saved_state = self.transaction.set.call_args_list[-1].args[1]
         self.assertEqual(saved_state["history_count"], 3)
         self.assertEqual(saved_state["status"], "Investigating")
+        self.assertEqual(saved_state["due_date"], "2026-12-12")
+        self.assertEqual(
+            saved_state["resolution_outcome"], "Issue confirmed and corrected"
+        )
 
     def test_save_rejects_shortened_history(self):
         self.case_ref.get.return_value.to_dict.return_value = {"history_count": 2}
@@ -88,6 +94,13 @@ class CaseStoreTests(unittest.TestCase):
             case_store.save_company_case(
                 "company-a", "finding-1",
                 {"note": "x" * 10_001, "history": []},
+            )
+
+    def test_save_rejects_invalid_due_date(self):
+        with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
+            case_store.save_company_case(
+                "company-a", "finding-1",
+                {"due_date": "12/12/2026", "history": []},
             )
 
     def test_save_rejects_invalid_status(self):
