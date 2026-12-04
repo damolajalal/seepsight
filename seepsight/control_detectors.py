@@ -379,3 +379,47 @@ def detect_purchases_against_expired_contracts(frame: pd.DataFrame) -> pd.DataFr
             "evidence": "Purchase-order date is later than the matched contract expiry date; verify approved extensions, amendments, grace periods and contract scope before escalation",
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_repeated_supplier_returns(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag suppliers with at least two distinct recorded return/dispute IDs.
+
+    This is a repeat-activity signal only. It does not infer poor quality,
+    supplier fault or financial loss from a return record.
+    """
+    columns = ["supplier_id", "supplier", "return_count", "return_qty",
+               "return_ids", "reasons", "evidence"]
+    if frame.empty or not {"supplier_id", "return_id"}.issubset(frame.columns):
+        return pd.DataFrame(columns=columns)
+    work = frame.copy()
+    work["_supplier_key"] = work["supplier_id"].astype("string").str.strip()
+    work["_return_key"] = work["return_id"].astype("string").str.strip()
+    work = work[
+        work["_supplier_key"].notna() & work["_supplier_key"].ne("")
+        & work["_return_key"].notna() & work["_return_key"].ne("")
+    ].copy()
+    if work.empty:
+        return pd.DataFrame(columns=columns)
+    rows = []
+    for supplier_id, group in work.groupby("_supplier_key", sort=True):
+        unique = group.drop_duplicates("_return_key")
+        count = unique["_return_key"].nunique()
+        if count < 2:
+            continue
+        qty = pd.to_numeric(unique.get("return_qty", pd.Series(index=unique.index, dtype=float)), errors="coerce").sum(min_count=1)
+        reasons = []
+        if "return_reason" in unique.columns:
+            reasons = sorted({str(v).strip() for v in unique["return_reason"].dropna() if str(v).strip()})
+        supplier_name = ""
+        if "supplier" in unique.columns:
+            names = sorted({str(v).strip() for v in unique["supplier"].dropna() if str(v).strip()})
+            if len(names) == 1:
+                supplier_name = names[0]
+        ids = sorted(unique["_return_key"].astype(str).unique().tolist())
+        rows.append({
+            "supplier_id": supplier_id, "supplier": supplier_name or supplier_id,
+            "return_count": count, "return_qty": qty,
+            "return_ids": ids, "reasons": reasons,
+            "evidence": f"{count} distinct return/dispute records are linked to this supplier; review return reasons, accepted quantities, quality inspection records and credit notes",
+        })
+    return pd.DataFrame(rows, columns=columns)
