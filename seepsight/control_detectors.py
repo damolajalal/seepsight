@@ -179,3 +179,33 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
         "control", "source_row", "po_id", "supplier", "po_unit_price",
         "contract_unit_price", "difference_per_unit", "evidence",
     ])
+
+
+def detect_unapproved_supplier_purchases(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag orders linked to suppliers explicitly marked as not approved.
+
+    Unknown or blank supplier statuses are not treated as proof of approval or
+    disapproval; they are skipped pending supplier-master evidence.
+    """
+    required = {"supplier", "supplier_status"}
+    columns = ["control", "source_row", "po_id", "supplier", "supplier_status", "evidence"]
+    if not required.issubset(frame.columns) or frame.empty:
+        return pd.DataFrame(columns=columns)
+    status = frame["supplier_status"].astype("string").str.strip().str.casefold()
+    not_approved = {
+        "unapproved", "not approved", "inactive", "suspended", "blocked",
+        "blacklisted", "rejected", "terminated", "disabled",
+    }
+    mask = status.isin(not_approved) & frame["supplier"].notna()
+    rows = []
+    for idx in frame.index[mask]:
+        row = frame.loc[idx]
+        rows.append({
+            "control": "Purchase from unapproved supplier",
+            "source_row": int(idx),
+            "po_id": str(row.get("po_id", "")),
+            "supplier": str(row["supplier"]),
+            "supplier_status": str(row["supplier_status"]),
+            "evidence": "Supplier master explicitly records a non-approved status; verify status effective date and purchase authorisation",
+        })
+    return pd.DataFrame(rows, columns=columns)
