@@ -375,7 +375,7 @@ class TemporalAnalyticsTests(unittest.TestCase):
             ])},
             "When is maize cheapest?"
         )
-        self.assertIn("No usable commodity purchase-price observations", result["answer"])
+        self.assertIn("mixed units of measure", result["answer"])
 
 
 
