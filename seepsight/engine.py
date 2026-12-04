@@ -2142,6 +2142,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_invoice_payment_overages, detect_payments_without_matching_invoice,
         detect_repeated_supplier_returns,
         detect_rejected_or_poor_quality_receipts,
+        detect_purchases_against_rejected_requisitions,
     )
 
     rows, warnings = [], []
@@ -2263,6 +2264,29 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             )
             add("Rejected or poor-quality receipt", entity, details,
                 po_id=item.po_id or None)
+
+    requisitions = typed_tables.get("requisitions", pd.DataFrame()).copy()
+    if not orders.empty and not requisitions.empty:
+        rejected_requisition_findings = detect_purchases_against_rejected_requisitions(
+            orders, requisitions
+        )
+        for item in rejected_requisition_findings.itertuples():
+            add(
+                "Purchase against rejected requisition",
+                item.supplier or "Unassigned supplier",
+                item.evidence
+                + f"; PO {item.po_id or 'unknown'} references requisition "
+                + f"{item.requisition_id} with status {item.requisition_status!r}.",
+                po_id=item.po_id or None,
+            )
+        if (
+            "requisition_id" not in orders.columns
+            or not {"requisition_id", "requisition_status"}.issubset(requisitions.columns)
+        ):
+            warnings.append(
+                "Rejected-requisition control skipped: purchase orders need a requisition ID "
+                "and the requisitions dataset needs requisition ID and status."
+            )
 
     returns = typed_tables.get("returns", pd.DataFrame()).copy()
     if not returns.empty:
