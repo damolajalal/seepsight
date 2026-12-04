@@ -320,5 +320,64 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("not evidence of a recurring", result["answer"])
 
 
+    def test_named_commodity_cheapest_month_uses_quantity_weighted_purchase_prices(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "product": "Maize", "po_month": f"{year}-{month:02d}",
+                    "unit_of_measure": "kg", "orders": 10, "ordered_qty": 100,
+                    "avg_po_unit_price": 100 if month == 8 else 200,
+                    "price_observations": 10,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "When is maize cheapest?", currency="NGN"
+        )
+        self.assertIn("August", result["answer"])
+        self.assertIn("recurring", result["answer"].lower())
+        self.assertIn("NGN 100.00", result["answer"])
+        self.assertEqual(result["table"].iloc[0]["Unit of measure"], "kg")
+
+    def test_commodity_seasonal_high_price_uses_purchase_price_not_invoice_variance(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "product": "Rice", "po_month": f"{year}-{month:02d}",
+                    "unit_of_measure": "tonne", "orders": 5, "ordered_qty": 20,
+                    "avg_po_unit_price": 500 if month == 7 else 300,
+                    "price_observations": 5,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "Which commodity has the highest seasonal purchase price?", currency="NGN"
+        )
+        self.assertIn("July", result["answer"])
+        self.assertIn("NGN 500.00", result["answer"])
+        self.assertIn("tonne", result["answer"])
+
+    def test_commodity_price_question_reports_missing_purchase_price_history(self):
+        result = answer_question(
+            {"commodity_month": pd.DataFrame([
+                {"product": "Maize", "po_month": "2025-08", "orders": 10,
+                 "ordered_qty": 100, "spend": 20000}
+            ])},
+            "When is maize cheapest?"
+        )
+        self.assertIn("purchase-price history is incomplete", result["answer"])
+
+    def test_commodity_price_question_does_not_treat_mixed_units_as_comparable(self):
+        result = answer_question(
+            {"commodity_month": pd.DataFrame([
+                {"product": "Maize", "po_month": "2025-08", "orders": 10,
+                 "ordered_qty": 100, "avg_po_unit_price": 200, "unit_of_measure": "Mixed units"}
+            ])},
+            "When is maize cheapest?"
+        )
+        self.assertIn("No usable commodity purchase-price observations", result["answer"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
