@@ -271,3 +271,34 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_multi_table_controls_add_supplier_contract_and_invoice_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-100", "supplier": "Acme", "supplier_id": "SUP-1",
+                "po_date": "2026-01-10", "ordered_qty": 10, "po_unit_price": 120,
+                "contract_id": "CON-1", "product_id": "ITEM-1",
+            }]),
+            "suppliers": pd.DataFrame([{
+                "supplier_id": "SUP-1", "supplier": "Acme",
+                "supplier_status": "Suspended",
+            }]),
+            "contracts": pd.DataFrame([{
+                "contract_id": "CON-1", "supplier_id": "SUP-1",
+                "product_id": "ITEM-1", "contract_unit_price": 100,
+                "contract_start_date": "2026-01-01", "contract_end_date": "2026-12-31",
+            }]),
+            "invoices": pd.DataFrame([
+                {"invoice_id": "INV-1", "po_id": "PO-100", "supplier_id": "SUP-1",
+                 "invoice_date": "2026-01-12", "invoice_amount": 1200, "currency": "NGN"},
+                {"invoice_id": "INV-1", "po_id": "PO-100", "supplier_id": "SUP-1",
+                 "invoice_date": "2026-01-12", "invoice_amount": 1200, "currency": "NGN"},
+            ]),
+        }, verbose=False, with_ml=False)
+
+        types = set(result["findings"]["finding_type"])
+        self.assertIn("Purchase from unapproved supplier", types)
+        self.assertIn("Contract price violation", types)
+        self.assertIn("Duplicate invoice", types)
+        self.assertEqual(result["findings"]["finding_id"].is_unique, True)
