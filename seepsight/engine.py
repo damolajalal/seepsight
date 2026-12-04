@@ -2198,10 +2198,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 "contract_start_date", "contract_end_date",
             ) if c in contracts.columns]
             contract_master = contracts[contract_fields].copy()
-            if "product_id" in join_keys:
-                contract_master = contract_master.drop_duplicates(join_keys)
-            else:
-                contract_master = contract_master.drop_duplicates("contract_id")
+            contract_master = contract_master.drop_duplicates()
             if contract_master.duplicated(join_keys).any():
                 warnings.append("Contract price control skipped: multiple contract records match the same contract/product key; resolve contract versions before comparison.")
             else:
