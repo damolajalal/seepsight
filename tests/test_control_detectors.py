@@ -106,3 +106,42 @@ def test_inventory_reorder_control_skips_when_threshold_missing():
     assert detect_inventory_reorder_risks(
         pd.DataFrame([{"product_id": "ITEM-1", "stock_on_hand": 1}])
     ).empty
+
+
+import pandas as pd
+from seepsight.control_detectors import detect_duplicate_payments, detect_invoice_payment_overages
+
+
+def test_duplicate_payment_reference_uses_supplier_currency_and_amount_context():
+    data = pd.DataFrame([
+        {"payment_reference": "BANK-1", "supplier_id": "S1", "currency": "NGN", "payment_amount": 100},
+        {"payment_reference": "BANK-1", "supplier_id": "S1", "currency": "NGN", "payment_amount": 100},
+        {"payment_reference": "BANK-1", "supplier_id": "S2", "currency": "NGN", "payment_amount": 100},
+    ])
+    findings = detect_duplicate_payments(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["record_count"] == 2
+
+
+def test_payment_overage_sums_partial_payments_and_ignores_reversed():
+    payments = pd.DataFrame([
+        {"invoice_id": "INV-1", "supplier_id": "S1", "currency": "NGN", "payment_amount": 70, "payment_status": "Paid"},
+        {"invoice_id": "INV-1", "supplier_id": "S1", "currency": "NGN", "payment_amount": 50, "payment_status": "Paid"},
+        {"invoice_id": "INV-1", "supplier_id": "S1", "currency": "NGN", "payment_amount": 100, "payment_status": "Reversed"},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-1", "supplier_id": "S1", "currency": "NGN", "invoice_amount": 100},
+    ])
+    findings = detect_invoice_payment_overages(payments, invoices)
+    assert len(findings) == 1
+    assert findings.iloc[0]["paid_amount"] == 120
+    assert findings.iloc[0]["overpayment_amount"] == 20
+
+
+def test_payment_overage_skips_ambiguous_duplicate_invoice_keys():
+    payments = pd.DataFrame([{"invoice_id": "INV-1", "payment_amount": 150}])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-1", "invoice_amount": 100},
+        {"invoice_id": "INV-1", "invoice_amount": 120},
+    ])
+    assert detect_invoice_payment_overages(payments, invoices).empty
