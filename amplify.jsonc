@@ -1,0 +1,13 @@
+{
+  "name": "seepsight",
+  "routes": {
+    "/": {
+      "status": 302,
+      "to": "https://seepsight.streamlit.app/"
+    },
+    "/*": {
+      "status": 302,
+      "to": "https://seepsight.streamlit.app/"
+    }
+  }
+}

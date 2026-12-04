@@ -1,0 +1,729 @@
+"""Evidence-grounded temporal, seasonal, supplier and commodity analytics.
+
+All metrics are calculated from the active company's saved analysis tables.
+The module never infers a cause (such as scarcity) from correlation alone.
+"""
+import re
+
+import pandas as pd
+
+
+def _frame(value):
+    return value if isinstance(value, pd.DataFrame) else pd.DataFrame()
+
+
+def _column(frame, names):
+    return next((name for name in names if name in frame.columns), None)
+
+
+def _number(frame, name):
+    if not name or name not in frame:
+        return pd.Series(float("nan"), index=frame.index)
+    return pd.to_numeric(frame[name], errors="coerce")
+
+
+def _period(frame, column):
+    values = pd.to_datetime(frame[column], errors="coerce")
+    return values
+
+
+def _money(currency, value):
+    return f"{currency} {float(value):,.2f}"
+
+
+def _supplier_name(frame, question):
+    names = []
+    for column in ("supplier", "supplier_name", "vendor", "entity"):
+        if column in frame:
+            names.extend(str(v) for v in frame[column].dropna().unique())
+    names = sorted(set(names), key=len, reverse=True)
+    return next((name for name in names if name.casefold() in question.casefold()), None)
+
+
+def _requested_supplier(frame, question):
+    """Match a saved supplier name, or retain an explicitly named unknown supplier."""
+    matched = _supplier_name(frame, question)
+    if matched:
+        return matched
+    explicit = re.search(r"\b(supplier|vendor)\s+([A-Za-z0-9][A-Za-z0-9_-]*)", str(question or ""), re.I)
+    if explicit:
+        candidate = explicit.group(2)
+        stop_words = {"fails", "fail", "failure", "has", "have", "with", "delivery", "deliveries", "late", "short", "seasonal", "performance", "most", "which", "issues", "orders"}
+        if candidate.casefold() not in stop_words:
+            return explicit.group(1).title() + " " + candidate
+    return None
+
+
+def _metric(question):
+    q = question.casefold()
+    if any(word in q for word in ("invoice", "overbill", "overprice", "overcharge", "overcharged", "price", "price variance", "price discrepancy")):
+        return "price"
+    if any(word in q for word in ("short", "shortage", "scarce", "not supply", "fail to supply", "under-deliver", "underdeliver", "fill rate", "quantity")):
+        return "shortfall"
+    if any(word in q for word in ("fail", "failure")) and "delivery" not in q and "late" not in q and "delay" not in q:
+        return "shortfall"
+    if any(word in q for word in ("approval", "approver", "sign-off")):
+        return "approval"
+    if any(word in q for word in ("exposure", "potential cost", "financial impact", "money at risk")):
+        return "exposure"
+    if any(word in q for word in ("spend", "value", "amount", "cost", "financial", "money")):
+        return "spend"
+    return "late"
+
+
+def _monthly_metric(frame, metric, question=""):
+    q = str(question or "").casefold()
+    if metric == "price":
+        if any(word in q for word in ("exposure", "amount", "cost", "value", "money")):
+            col = _column(frame, ("price_variance_exposure", "invoice_price_exposure"))
+            if col:
+                return _number(frame, col), "invoice price-variance exposure", "highest"
+        col = _column(frame, ("price_variance_orders", "overpriced_orders"))
+        if col:
+            return _number(frame, col), "orders with invoice price discrepancies", "highest"
+    if metric == "shortfall":
+        if any(word in q for word in ("exposure", "amount at risk", "financial impact", "cost", "money")):
+            col = _column(frame, ("short_delivery_exposure", "potential_exposure"))
+            if col:
+                return _number(frame, col), "short-delivery exposure", "highest"
+        if any(word in q for word in ("unit", "quantity", "how many units")):
+            col = _column(frame, ("short_units", "units_short"))
+            if col:
+                return _number(frame, col), "short units", "highest"
+        if any(word in q for word in ("how many", "count", "number of", "most short", "most shortage")):
+            col = _column(frame, ("orders_with_shortage", "shortage_orders"))
+            if col:
+                return _number(frame, col), "orders with short delivery", "highest"
+        col = _column(frame, ("shortfall_rate", "short_rate"))
+        if col:
+            return _number(frame, col), "shortfall rate", "highest"
+        fill = _column(frame, ("fill_rate", "delivery_fill_rate"))
+        if fill:
+            return 1.0 - _number(frame, fill), "estimated unfilled quantity rate (1 - fill rate)", "highest"
+    if metric == "approval":
+        if any(word in q for word in ("how many", "count", "number of", "most slow", "most approval")):
+            col = _column(frame, ("slow_approval_orders", "approval_delay_orders"))
+            if col:
+                return _number(frame, col), "orders with slow approvals", "highest"
+        if any(word in q for word in ("rate", "share", "percentage")):
+            col = _column(frame, ("approval_delay_rate",))
+            if col:
+                return _number(frame, col), "slow-approval rate", "highest"
+        col = _column(frame, ("avg_approval_days", "approval_days"))
+        if col:
+            return _number(frame, col), "average approval days", "highest"
+    if metric == "exposure":
+        col = _column(frame, ("potential_exposure", "identified_exposure"))
+        if col:
+            return _number(frame, col), "potential exposure", "highest"
+    if metric == "spend":
+        col = _column(frame, ("spend", "total_spend", "po_total", "amount"))
+        if col:
+            return _number(frame, col), "purchasing spend", "highest"
+    if any(word in q for word in ("how many", "count", "number of", "most late", "most delays")):
+        col = _column(frame, ("late_orders", "late_delivery_orders"))
+        if col:
+            return _number(frame, col), "late-delivery orders", "highest"
+    col = _column(frame, ("late_rate", "late_delivery_rate"))
+    if col:
+        return _number(frame, col), "late-delivery rate", "highest"
+    col = _column(frame, ("avg_days_late", "days_late"))
+    if col:
+        return _number(frame, col), "average days late", "highest"
+    return None, None, None
+
+
+def _format_metric(value, label, currency):
+    if "rate" in label or "percentage" in label:
+        return f"{float(value) * 100:.1f}%"
+    if "exposure" in label or "spend" in label:
+        return _money(currency, value)
+    if "days" in label:
+        return f"{float(value):.2f} day(s)"
+    if "unit" in label:
+        return f"{float(value):,.2f} unit(s)"
+    return f"{float(value):,.0f}"
+
+
+def _recurring_peak_year_counts(frame, entity_col):
+    """Count only years where an entity had one unambiguous highest-risk month."""
+    data = frame.dropna(subset=[entity_col, "_period", "_metric"]).copy()
+    if data.empty:
+        return {}
+    data["_calendar_month"] = data["_period"].dt.month
+    data["_year"] = data["_period"].dt.year
+    annual = data.groupby([entity_col, "_year"])["_metric"].max().rename("_annual_max")
+    data = data.join(annual, on=[entity_col, "_year"])
+    peaks = data.loc[data["_metric"].eq(data["_annual_max"]), [entity_col, "_year", "_calendar_month"]].drop_duplicates()
+    unique_peak_years = peaks.groupby([entity_col, "_year"])["_calendar_month"].nunique()
+    valid = unique_peak_years[unique_peak_years == 1].index
+    peaks = peaks.set_index([entity_col, "_year"]).loc[lambda x: x.index.isin(valid)].reset_index()
+    counts = peaks.groupby([entity_col, "_calendar_month"])["_year"].nunique()
+    return {(entity, int(month)): int(years) for (entity, month), years in counts.items()}
+
+def answer_question(workspace, question, currency="NGN", finish=None):
+    """Answer temporal/seasonal/supplier/commodity questions; return None if out of scope."""
+    q = str(question or "").strip()
+    lower = q.casefold()
+    temporal = any(word in lower for word in (
+        "when", "which month", "what month", "which period", "what period",
+        "over time", "trend", "season", "seasonal", "month", "quarter",
+        "deteriorat", "declin", "worsen", "most risky period", "fail",
+        "failure", "supply", "shortage", "underperform", "delivery pattern",
+    ))
+    commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
+    supplier = any(word in lower for word in ("supplier", "vendor"))
+    if supplier and any(word in lower for word in ("short", "late", "approval", "invoice", "price", "overcharge", "overprice", "price discrepancy", "delivery failure", "failure")):
+        temporal = True
+    if not (temporal or commodity):
+        return None
+    if not supplier and not commodity and "spend" in lower and any(word in lower for word in ("change", "changed", "trend", "over time")):
+        return None  # Preserve the existing first-to-latest spend comparison.
+
+    monthly = _frame(workspace.get("monthly"))
+    supplier_month = _frame(workspace.get("supplier_month"))
+    if not supplier and _supplier_name(supplier_month, q):
+        supplier = True
+    commodity_month = _frame(workspace.get("commodity_month"))
+    seasonal_question = any(word in lower for word in ("season", "seasonal", "same time every year"))
+    commodity_price_question = any(word in lower for word in (
+        "price", "unit cost", "purchase cost", "buying cost", "buying price",
+        "purchase timing", "best time to buy", "cheapest", "cheaper", "cheap",
+        "expensive", "harvest", "market benchmark",
+    ))
+    # Allow a user to ask about a named product (for example, "When is maize cheapest?")
+    # without requiring the words commodity/product in the question.
+    if not commodity and not supplier and not commodity_month.empty:
+        known_product_col = _column(commodity_month, ("product", "commodity", "item", "sku"))
+        if known_product_col:
+            commodity = any(
+                str(name).strip() and str(name).casefold() in lower
+                for name in commodity_month[known_product_col].dropna().unique()
+            )
+    if commodity and commodity_month.empty:
+        message = ("Commodity-level history is not available in this saved analysis. "
+                   "Map the product/commodity field in the source data and rerun the analysis; "
+                   "I will not guess which commodity is riskiest from supplier totals alone.")
+        return (finish(message) if finish else {"answer": message, "table": None})
+
+    if commodity and commodity_price_question and not commodity_month.empty:
+        frame = commodity_month.copy()
+        entity_col = _column(frame, ("product", "commodity", "item", "sku"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        price_col = _column(frame, ("avg_po_unit_price", "average_po_unit_price", "avg_unit_price"))
+        quantity_col = _column(frame, ("ordered_qty", "quantity", "ordered_quantity"))
+        if not all((entity_col, period_col, price_col, quantity_col)):
+            message = (
+                "Commodity purchase-price history is incomplete. Seepsight needs a product, "
+                "purchase date, agreed unit price and ordered quantity to compare historical buying prices."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        frame["_period"] = _period(frame, period_col)
+        frame["_price"] = _number(frame, price_col)
+        frame["_quantity"] = _number(frame, quantity_col)
+        frame = frame.dropna(subset=["_period", entity_col, "_price", "_quantity"])
+        frame = frame[frame["_price"].gt(0) & frame["_quantity"].gt(0)].copy()
+        if frame.empty:
+            message = (
+                "No usable commodity purchase-price observations are available. "
+                "Check that positive purchase prices, quantities and order dates were mapped."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        unit_col = _column(frame, ("unit_of_measure", "uom", "unit"))
+        frame["_unit"] = (
+            frame[unit_col].fillna("Not recorded").astype(str).str.strip()
+            if unit_col else "Not recorded"
+        )
+        named_product = next(
+            (str(name) for name in frame[entity_col].dropna().unique()
+             if str(name).casefold() in lower),
+            None,
+        )
+        if named_product:
+            frame = frame[frame[entity_col].astype(str).str.casefold() == named_product.casefold()].copy()
+        # A row marked as mixed units cannot support a valid per-unit price comparison.
+        frame = frame[~frame["_unit"].str.casefold().eq("mixed units")].copy()
+        if frame.empty:
+            message = "The selected commodity has mixed units of measure, so Seepsight cannot safely compare its unit prices."
+            return (finish(message) if finish else {"answer": message, "table": None})
+        prefer_low = any(word in lower for word in (
+            "cheapest", "cheaper", "cheap", "lowest", "best time to buy",
+            "favourable", "favorable", "lower price",
+        ))
+        frame["_calendar_month"] = frame["_period"].dt.month
+        frame["_season_entity"] = frame[entity_col].astype(str) + " [" + frame["_unit"].astype(str) + "]"
+        frame["_metric"] = -frame["_price"] if prefer_low else frame["_price"]
+        frame["_weighted_price"] = frame["_price"] * frame["_quantity"]
+        grouped = frame.groupby(
+            ["_season_entity", entity_col, "_unit", "_calendar_month"], dropna=True
+        ).agg(
+            weighted_price=("_weighted_price", "sum"),
+            quantity=("_quantity", "sum"),
+            years=("_period", lambda values: values.dt.year.nunique()),
+            orders=("orders", "sum") if "orders" in frame.columns else ("_price", "size"),
+            price_observations=("price_observations", "sum") if "price_observations" in frame.columns else ("_price", "size"),
+        ).reset_index()
+        grouped["average_purchase_price"] = grouped["weighted_price"] / grouped["quantity"].replace(0, float("nan"))
+        recurring = _recurring_peak_year_counts(frame, "_season_entity")
+        grouped["recurring_peak_years"] = grouped.apply(
+            lambda row: recurring.get((row["_season_entity"], int(row["_calendar_month"])), 0),
+            axis=1,
+        )
+        grouped = grouped.sort_values("average_purchase_price", ascending=prefer_low)
+        table = grouped.rename(columns={
+            entity_col: "Commodity / product",
+            "_unit": "Unit of measure",
+            "_calendar_month": "Calendar month",
+            "average_purchase_price": "Average purchase price",
+            "recurring_peak_years": "Years with same seasonal price extreme",
+            "quantity": "Ordered quantity",
+            "orders": "Orders",
+            "price_observations": "Price observations",
+        })[[
+            "Commodity / product", "Unit of measure", "Calendar month",
+            "Average purchase price", "Years with same seasonal price extreme",
+            "Orders", "Ordered quantity", "Price observations",
+        ]].head(15)
+        top = table.iloc[0]
+        month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+        price_text = _money(currency, top["Average purchase price"])
+        extreme = "lowest" if prefer_low else "highest"
+        unit_note = (
+            " The source did not record a unit of measure; confirm that quantities use a consistent unit before acting."
+            if str(top["Unit of measure"]).casefold() == "not recorded" else ""
+        )
+        if int(top["Years with same seasonal price extreme"]) < 2:
+            message = (
+                f"{top['Commodity / product']} has its {extreme} recorded average purchase price in {month_name} "
+                f"at {price_text} per {top['Unit of measure']}, but this extreme recurs in only "
+                f"{int(top['Years with same seasonal price extreme'])} year(s). "
+                "This is an observed price point, not evidence of a recurring seasonal buying window."
+                + unit_note
+            )
+        else:
+            message = (
+                f"{top['Commodity / product']} has its {extreme} historical average purchase price in {month_name} "
+                f"at {price_text} per {top['Unit of measure']}; the same calendar-month extreme appears in "
+                f"{int(top['Years with same seasonal price extreme'])} observed year(s). "
+                "This is a recurring historical buying-price pattern, not proof that harvest, scarcity or any single factor caused it. "
+                "Compare quality, location, delivery terms, storage and financing costs before changing purchase timing."
+                + unit_note
+            )
+        return (finish(message, table) if finish else {"answer": message, "table": table})
+
+    if commodity and seasonal_question and not commodity_month.empty:
+        frame = commodity_month.copy()
+        entity_col = _column(frame, ("product", "commodity", "item", "sku"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if entity_col and period_col:
+            frame["_period"] = _period(frame, period_col)
+            frame = frame.dropna(subset=["_period", entity_col])
+            if not frame.empty:
+                metric = _metric(q)
+                if "risk" in lower or "risky" in lower:
+                    late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(float("nan"), index=frame.index)
+                    fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(float("nan"), index=frame.index)
+                    frame["_metric"] = pd.concat([late, 1.0 - fill], axis=1).max(axis=1)
+                    label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
+                else:
+                    values, label, _ = _monthly_metric(frame, metric, q)
+                    if values is None:
+                        return None
+                    frame["_metric"] = values
+                if not frame["_metric"].notna().any():
+                    message = "Commodity seasonal metrics are missing; the source needs dated product records and delivery/issue measures."
+                    return (finish(message) if finish else {"answer": message, "table": None})
+                frame["_calendar_month"] = frame["_period"].dt.month
+                if "orders" in frame.columns and ("rate" in label or "signal" in label or "days" in label):
+                    frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
+                    frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
+                    grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
+                        weighted_total=("_weighted_metric", "sum"),
+                        metric_weight=("_metric_weight", "sum"),
+                        years=("_period", lambda s: s.dt.year.nunique()),
+                        orders=("orders", "sum"),
+                    ).reset_index()
+                    grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                    grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+                else:
+                    grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
+                        metric=("_metric", "mean"),
+                        years=("_period", lambda s: s.dt.year.nunique()),
+                        orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
+                    ).reset_index()
+                peak_year_counts = _recurring_peak_year_counts(frame, entity_col)
+                grouped["years"] = grouped.apply(
+                    lambda row: peak_year_counts.get((row[entity_col], int(row["_calendar_month"])), 0),
+                    axis=1,
+                )
+                grouped = grouped.sort_values("metric", ascending=False)
+                table = grouped.rename(columns={
+                    entity_col: "Commodity / product", "_calendar_month": "Calendar month",
+                    "metric": label.title(), "years": "Years observed", "orders": "Orders",
+                }).head(15)
+                top = table.iloc[0]
+                month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+                observed = _format_metric(top[label.title()], label, currency)
+                if int(top["Years observed"]) < 2:
+                    message = (
+                        f"{top['Commodity / product']} has its highest recorded {label} in {month_name} "
+                        f"at {observed}, but this month appears in only {int(top['Years observed'])} year of data. "
+                        "That is an observed peak, not evidence of a recurring seasonal pattern."
+                    )
+                else:
+                    message = (
+                        f"{top['Commodity / product']} has the highest average {label} in {month_name} "
+                        f"at {observed}, across {int(top['Years observed'])} observed year(s). "
+                        "This supports a recurring pattern in the available records, but does not prove scarcity caused it."
+                    )
+                return (finish(message, table) if finish else {"answer": message, "table": table})
+
+    if commodity and not commodity_month.empty and not seasonal_question:
+        frame = commodity_month.copy()
+        entity_col = _column(frame, ("product", "commodity", "item", "sku"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if entity_col:
+            frame = frame[frame[entity_col].notna()].copy()
+            if frame.empty:
+                return None
+            metric = _metric(q)
+            if "risk" in lower or "risky" in lower:
+                late = _number(frame, "late_rate") if "late_rate" in frame else pd.Series(float("nan"), index=frame.index)
+                fill = _number(frame, "fill_rate") if "fill_rate" in frame else pd.Series(float("nan"), index=frame.index)
+                shortfall = 1.0 - fill
+                frame["_metric"] = pd.concat([late, shortfall], axis=1).max(axis=1)
+                label = "combined delivery-risk signal (higher of late rate or unfilled quantity rate)"
+            else:
+                value, label, order = _monthly_metric(frame, metric, q)
+                if value is None:
+                    return None
+                frame["_metric"] = value
+            if not frame["_metric"].notna().any():
+                message = "Commodity delivery-risk metrics are missing. Seepsight needs recorded late-delivery rates or receipt quantities before it can rank commodity risk."
+                return (finish(message) if finish else {"answer": message, "table": None})
+            if "orders" in frame.columns:
+                frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
+                frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
+                grouped = frame.groupby(entity_col, dropna=True).agg(
+                    periods=(period_col, "nunique") if period_col else ("_metric", "size"),
+                    weighted_total=("_weighted_metric", "sum"),
+                    metric_weight=("_metric_weight", "sum"),
+                    orders=("orders", "sum"),
+                ).reset_index()
+                if "rate" in label or "signal" in label or "days" in label:
+                    grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                else:
+                    grouped["metric"] = grouped["weighted_total"]
+                grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+            else:
+                grouped = frame.groupby(entity_col, dropna=True).agg(
+                    periods=(period_col, "nunique") if period_col else ("_metric", "size"),
+                    metric=("_metric", "mean" if ("rate" in label or "signal" in label or "days" in label) else "sum"),
+                    orders=("_metric", "size"),
+                ).reset_index()
+            grouped = grouped.sort_values("metric", ascending=False)
+            table = grouped.head(10).rename(columns={
+                entity_col: "Commodity / product",
+                "metric": label.title(),
+                "periods": "Periods observed",
+                "orders": "Orders",
+            })
+            for source, target in (("short_units", "Short units"), ("potential_exposure", "Potential exposure"),
+                                   ("orders_with_shortage", "Orders with shortage"), ("late_orders", "Late orders")):
+                if source in frame.columns and source not in grouped.columns:
+                    totals = frame.groupby(entity_col, dropna=True)[source].sum()
+                    table[target] = table["Commodity / product"].map(totals).fillna(0).values
+            top = table.iloc[0]
+            message = (
+                f"{top['Commodity / product']} has the highest recorded {label} "
+                f"at {_format_metric(top[label.title()], label, currency)} across {int(top['Orders'])} order record(s). "
+                + (f" The saved records show {float(top['Short units']):,.2f} short unit(s)." if "Short units" in top.index else "")
+                + (f" Potential exposure to review is {_money(currency, top['Potential exposure'])}." if "Potential exposure" in top.index else "")
+                + " This ranks the saved commodity records; it does not prove why the problem occurred."
+            )
+            return (finish(message, table) if finish else {"answer": message, "table": table})
+
+    if supplier and seasonal_question and not supplier_month.empty:
+        frame = supplier_month.copy()
+        supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if supplier_col and period_col:
+            frame["_period"] = _period(frame, period_col)
+            frame = frame.dropna(subset=["_period", supplier_col])
+            named_supplier = _requested_supplier(frame, q)
+            if named_supplier:
+                frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+                if frame.empty:
+                    message = f"No supplier-month history was found for {named_supplier} in the active analysis."
+                    return (finish(message) if finish else {"answer": message, "table": None})
+            if frame.empty:
+                message = "No usable supplier-month history is available for this seasonal comparison."
+                return (finish(message) if finish else {"answer": message, "table": None})
+            if not frame.empty:
+                metric = _metric(q)
+                values, label, _ = _monthly_metric(frame, metric, q)
+                if values is not None:
+                    frame["_metric"] = values
+                    frame = frame.dropna(subset=["_metric"])
+                    if not frame.empty:
+                        frame["_calendar_month"] = frame["_period"].dt.month
+                        if "orders" in frame.columns and ("rate" in label or "days" in label):
+                            frame["_metric_weight"] = _number(frame, "orders").fillna(0).clip(lower=0)
+                            frame["_weighted_metric"] = frame["_metric"] * frame["_metric_weight"]
+                            grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
+                                weighted_total=("_weighted_metric", "sum"),
+                                metric_weight=("_metric_weight", "sum"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum"),
+                            ).reset_index()
+                            grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                            grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+                        else:
+                            grouped = frame.groupby([supplier_col, "_calendar_month"]).agg(
+                                metric=("_metric", "mean"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum") if "orders" in frame.columns else ("_metric", "size"),
+                            ).reset_index()
+                        grouped = grouped.dropna(subset=["metric"])
+                        peak_year_counts = _recurring_peak_year_counts(frame, supplier_col)
+                        grouped["years"] = grouped.apply(
+                            lambda row: peak_year_counts.get((row[supplier_col], int(row["_calendar_month"])), 0),
+                            axis=1,
+                        )
+                        grouped = grouped.sort_values("metric", ascending=False)
+                        if not grouped.empty:
+                            table = grouped.rename(columns={
+                                supplier_col: "Supplier", "_calendar_month": "Calendar month",
+                                "metric": label.title(), "years": "Years observed", "orders": "Orders",
+                            }).head(15)
+                            top = table.iloc[0]
+                            month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+                            observed = _format_metric(top[label.title()], label, currency)
+                            qualifier = "For " + str(top["Supplier"]) + ", " if named_supplier else ""
+                            if int(top["Years observed"]) < 2:
+                                message = (
+                                    f"{qualifier}{month_name} has the highest recorded {label} at {observed}, "
+                                    f"but this month appears in only {int(top['Years observed'])} year of data. "
+                                    "This is an observed peak, not evidence of a recurring seasonal pattern."
+                                )
+                            else:
+                                message = (
+                                    f"{qualifier}{top['Supplier']} has the highest average {label} in {month_name} "
+                                    f"at {observed}, across {int(top['Years observed'])} observed year(s). "
+                                    "This supports a recurring supplier-level calendar pattern in the available records, "
+                                    "but does not prove scarcity caused it."
+                                )
+                            return (finish(message, table) if finish else {"answer": message, "table": table})
+                        message = "There are no usable supplier seasonal metrics in the saved history."
+                        return (finish(message) if finish else {"answer": message, "table": None})
+        message = "Supplier seasonal history is missing a recognised supplier, date or delivery metric."
+        return (finish(message) if finish else {"answer": message, "table": None})
+
+    if supplier and supplier_month.empty:
+        message = ("Supplier-month history is not available in this saved analysis. "
+                   "A supplier and order-date history is required to identify supplier-specific failure periods.")
+        return (finish(message) if finish else {"answer": message, "table": None})
+
+    if not supplier_month.empty and supplier and not seasonal_question:
+        frame = supplier_month.copy()
+        supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if supplier_col and period_col:
+            frame["_period"] = _period(frame, period_col)
+            frame = frame.dropna(subset=["_period"])
+            named_supplier = _requested_supplier(frame, q) if supplier else None
+            if named_supplier:
+                frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+                if frame.empty:
+                    message = f"No supplier-month records were found for {named_supplier} in the active analysis."
+                    return (finish(message) if finish else {"answer": message, "table": None})
+            if not frame.empty:
+                metric = _metric(q)
+                named_supplier = _supplier_name(frame, q) if supplier else None
+                if named_supplier:
+                    frame = frame[frame[supplier_col].astype(str).str.casefold() == named_supplier.casefold()]
+                asks_when = any(word in lower for word in ("when", "month", "period", "season", "over time"))
+                if supplier and not named_supplier and not asks_when and not any(word in lower for word in ("deteriorat", "declin", "worsen")):
+                    values, label, _ = _monthly_metric(frame, metric, q)
+                    if values is not None:
+                        frame["_metric"] = values
+                        if frame["_metric"].notna().any():
+                            valid_frame = frame[frame["_metric"].notna()].copy()
+                            if "orders" in valid_frame.columns and ("rate" in label or "days" in label):
+                                valid_frame["_metric_weight"] = _number(valid_frame, "orders").where(valid_frame["_metric"].notna(), 0).fillna(0)
+                                valid_frame["_weighted_metric"] = valid_frame["_metric"].fillna(0) * valid_frame["_metric_weight"]
+                                grouped = valid_frame.groupby(supplier_col).agg(
+                                    weighted_total=("_weighted_metric", "sum"),
+                                    metric_weight=("_metric_weight", "sum"),
+                                    orders=("orders", "sum"),
+                                ).reset_index()
+                                grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                                grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+                            else:
+                                grouped = valid_frame.groupby(supplier_col).agg(
+                                    metric=("_metric", "sum"),
+                                    orders=("orders", "sum") if "orders" in valid_frame else ("_metric", "size"),
+                                ).reset_index()
+                            grouped = grouped.sort_values("metric", ascending=False).rename(columns={
+                                supplier_col: "Supplier", "metric": label.title()
+                            })
+                            table = grouped.head(10)
+                            top = table.iloc[0]
+                            message = (
+                                f"{top['Supplier']} has the highest recorded {label} across the saved supplier-month history "
+                                f"at {_format_metric(top[label.title()], label, currency)}. The ranking uses the available order records; "
+                                "it does not establish the cause of the supplier's performance."
+                            )
+                            return (finish(message, table) if finish else {"answer": message, "table": table})
+                if any(word in lower for word in ("deteriorat", "declin", "worsen")):
+                    values, label, _ = _monthly_metric(frame, metric, q)
+                    if values is not None:
+                        frame["_metric"] = values
+                        trend_rows = []
+                        for supplier_name, supplier_rows in frame.groupby(supplier_col):
+                            supplier_rows = supplier_rows.dropna(subset=["_metric"]).sort_values("_period")
+                            if len(supplier_rows) < 6:
+                                continue
+                            early = float(supplier_rows["_metric"].iloc[:3].mean())
+                            recent = float(supplier_rows["_metric"].iloc[-3:].mean())
+                            trend_rows.append({
+                                "Supplier": supplier_name,
+                                "Early-period average": early,
+                                "Recent-period average": recent,
+                                "Change": recent - early,
+                                "Early window": f"{supplier_rows['_period'].iloc[0]:%Y-%m} to {supplier_rows['_period'].iloc[2]:%Y-%m}",
+                                "Recent window": f"{supplier_rows['_period'].iloc[-3]:%Y-%m} to {supplier_rows['_period'].iloc[-1]:%Y-%m}",
+                            })
+                        if trend_rows:
+                            trend_table = pd.DataFrame(trend_rows).sort_values("Change", ascending=False)
+                            top = trend_table.iloc[0]
+                            delta = float(top["Change"])
+                            if "rate" in label:
+                                change_text = f"{delta * 100:.1f} percentage points"
+                            elif "days" in label:
+                                change_text = f"{delta:.2f} day(s)"
+                            else:
+                                change_text = _format_metric(abs(delta), label, currency)
+                            message = (
+                                f"{top['Supplier']}'s {label} worsened by {change_text} between "
+                                f"{top['Early window']} and {top['Recent window']}, comparing the first and latest "
+                                "three-month windows in the saved supplier history. This is a performance trend, "
+                                "not evidence of the cause."
+                            )
+                            return (finish(message, trend_table.head(10)) if finish else {"answer": message, "table": trend_table.head(10)})
+                        message = "There are not at least six months of supplier history for a reliable early-versus-recent trend comparison."
+                        return (finish(message) if finish else {"answer": message, "table": None})
+                values, label, order = _monthly_metric(frame, metric, q)
+                if values is not None:
+                    frame["_metric"] = values
+                    if not frame["_metric"].notna().any():
+                        message = "The saved supplier-month table does not contain the fields needed for this trend. Missing metrics are not treated as zero."
+                        return (finish(message) if finish else {"answer": message, "table": None})
+                    frame["_month"] = frame["_period"].dt.strftime("%Y-%m")
+                    ranked = frame.sort_values("_metric", ascending=False).copy()
+                    # For fill-rate questions, a lower fill rate means a larger shortfall.
+                    if metric == "shortfall" and "shortfall_rate" not in frame:
+                        fill_col = _column(frame, ("fill_rate", "delivery_fill_rate"))
+                        if fill_col:
+                            ranked["_metric"] = 1.0 - _number(ranked, fill_col)
+                    table = ranked[[supplier_col, "_month", "_metric"] + [
+                        col for col in ("orders", "spend", "late_rate", "late_orders", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
+                        if col in ranked.columns
+                    ]].head(18).rename(columns={
+                        supplier_col: "Supplier", "_month": "Month", "_metric": label.title()
+                    })
+                    top = table.iloc[0]
+                    message = (
+                        f"The highest recorded {label} in the saved supplier-month analysis was "
+                        f"{top['Month']} for {top['Supplier']} at {_format_metric(top[label.title()], label, currency)}. "
+                        "This identifies when the recorded supplier issue was highest; it does not establish scarcity as the cause."
+                    )
+                    if named_supplier:
+                        message = f"For {named_supplier}, " + message[0].lower() + message[1:]
+                    return (finish(message, table) if finish else {"answer": message, "table": table})
+
+    if not monthly.empty and temporal:
+        frame = monthly.copy()
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if period_col:
+            frame["_period"] = _period(frame, period_col)
+            frame = frame.dropna(subset=["_period"])
+            if not frame.empty:
+                metric = _metric(q)
+                values, label, order = _monthly_metric(frame, metric, q)
+                if values is not None:
+                    frame["_metric"] = values
+                    if not frame["_metric"].notna().any():
+                        message = "The saved monthly table does not contain the fields needed for this trend. Missing metrics are not treated as zero."
+                        return (finish(message) if finish else {"answer": message, "table": None})
+                    frame["_month_name"] = frame["_period"].dt.month_name()
+                    # A seasonal claim requires at least two years of observations.
+                    years = frame["_period"].dt.year.nunique()
+                    if any(word in lower for word in ("season", "seasonal", "same time every year")):
+                        frame["_calendar_month"] = frame["_period"].dt.month
+                        frame["_year"] = frame["_period"].dt.year
+                        annual_max = frame.groupby("_year")["_metric"].transform("max")
+                        annual_peaks = frame.loc[
+                            frame["_metric"].eq(annual_max), ["_year", "_calendar_month"]
+                        ].drop_duplicates()
+                        unique_peak_years = annual_peaks.groupby("_year")["_calendar_month"].nunique()
+                        annual_peaks = annual_peaks[
+                            annual_peaks["_year"].isin(unique_peak_years[unique_peak_years == 1].index)
+                        ]
+                        annual_peak_years = annual_peaks.groupby("_calendar_month")["_year"].nunique()
+                        if "orders" in frame.columns and ("rate" in label or "days" in label or "signal" in label):
+                            frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
+                            frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
+                            grouped = frame.groupby("_calendar_month").agg(
+                                weighted_total=("_weighted_metric", "sum"),
+                                metric_weight=("_metric_weight", "sum"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum"),
+                            ).reset_index()
+                            grouped["value"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
+                            grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
+                        else:
+                            grouped = frame.groupby("_calendar_month").agg(
+                                value=("_metric", "mean"),
+                                years=("_period", lambda s: s.dt.year.nunique()),
+                                orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
+                            ).reset_index()
+                        grouped["years"] = grouped["_calendar_month"].map(annual_peak_years).fillna(0).astype(int)
+                        grouped = grouped.sort_values("value", ascending=False)
+                        value_column = f"Average {label}"
+                        table = grouped.rename(columns={
+                            "_calendar_month": "Calendar month",
+                            "value": value_column,
+                            "years": "Years observed",
+                            "orders": "Orders",
+                        })
+                        top = table.iloc[0]
+                        month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+                        observed = _format_metric(top[value_column], label, currency)
+                        if int(top["Years observed"]) < 2:
+                            message = (
+                                f"{month_name} has the highest recorded {label} in the available data at {observed}, "
+                                f"but it was the highest-risk month in only {int(top['Years observed'])} year(s). This is a peak observed month, "
+                                "not enough evidence to establish a recurring seasonal pattern."
+                            )
+                        else:
+                            message = (
+                                f"{month_name} was the highest {label} month in "
+                                f"{int(top['Years observed'])} observed year(s), with an overall average of {observed}. This supports a recurring "
+                                "calendar-month pattern in the available history, but does not prove scarcity caused it."
+                            )
+                    else:
+                        ranked = frame.sort_values("_metric", ascending=False)
+                        table = ranked[[period_col, "_metric"] + [
+                            col for col in ("orders", "spend", "late_rate", "late_orders", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
+                            if col in ranked.columns
+                        ]].rename(columns={period_col: "Period", "_metric": label.title()})
+                        top = ranked.iloc[0]
+                        message = (
+                            f"{top['_period'].strftime('%Y-%m')} has the highest recorded {label} "
+                            f"in the available monthly analysis."
+                        )
+                        if years < 2 and any(word in lower for word in ("season", "seasonal")):
+                            message += " Only one year is available, so this is not proof of seasonality."
+                    return (finish(message, table) if finish else {"answer": message, "table": table})
+    return None

@@ -113,5 +113,31 @@ class AskEngineTests(unittest.TestCase):
         self.assertIn("Late delivery", result["answer"])
 
 
+    def test_action_plan_ranks_severity_before_potential_exposure(self):
+        self.workspace["findings"] = pd.DataFrame([
+            {
+                "finding_type": "Invoice price above PO price",
+                "severity": "High",
+                "identified_exposure": 1000.0,
+                "affected_orders": 1,
+            },
+            {
+                "finding_type": "Late delivery",
+                "severity": "Low",
+                "identified_exposure": 9000000.0,
+                "affected_orders": 12,
+            },
+        ])
+
+        result = answer_question(self.workspace, "What should we investigate first?")
+
+        self.assertIsNotNone(result["table"])
+        self.assertEqual(result["table"].iloc[0]["Issue type"], "Invoice price above PO price")
+        self.assertEqual(result["table"].iloc[0]["Severity"], "High")
+        self.assertEqual(result["table"].iloc[1]["Issue type"], "Late delivery")
+        self.assertEqual(result["table"].iloc[1]["Severity"], "Low")
+        self.assertIn("severity", result["answer"].lower())
+
+
 if __name__ == "__main__":
     unittest.main()
