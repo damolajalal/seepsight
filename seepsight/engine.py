@@ -1673,6 +1673,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Duplicate invoices": "ready" if "invoices" in typed_tables else "skipped - needs invoices dataset",
         "Duplicate purchase orders": "ready" if "orders" in control_source_tables else "skipped - needs orders dataset",
         "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
+        "Purchases against expired contracts": "ready" if "contracts" in typed_tables and "orders" in typed_tables and "contract_end_date" in typed_tables.get("contracts", pd.DataFrame()).columns and "contract_id" in typed_tables.get("orders", pd.DataFrame()).columns and "contract_id" in typed_tables.get("contracts", pd.DataFrame()).columns and "po_date" in typed_tables.get("orders", pd.DataFrame()).columns else "skipped - needs orders, contract ID and contract expiry date",
         "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
         "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
         "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
@@ -2133,7 +2134,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     """Run document/master-data controls only when their source tables are supplied."""
     from seepsight.control_detectors import (
         detect_duplicate_invoices, detect_duplicate_purchase_orders,
-        detect_contract_price_violations, detect_unapproved_supplier_purchases,
+        detect_contract_price_violations, detect_purchases_against_expired_contracts,
+        detect_unapproved_supplier_purchases,
         detect_inventory_reorder_risks, detect_duplicate_payments,
         detect_invoice_payment_overages, detect_payments_without_matching_invoice,
     )
@@ -2229,6 +2231,20 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                             po_id=item.po_id or None)
         else:
             warnings.append("Contract price control skipped: orders and contracts do not share a mapped contract_id.")
+        if "contract_id" in join_keys:
+            expiry_fields = [c for c in ("contract_id", "product_id", "contract_end_date") if c in contracts.columns]
+            expiry_master = contracts[expiry_fields].drop_duplicates()
+            if expiry_master.duplicated(join_keys).any():
+                warnings.append("Expired-contract control skipped: multiple contract records match the same contract/product key; resolve contract versions before assessing expiry.")
+            elif "contract_end_date" not in expiry_master.columns:
+                warnings.append("Expired-contract control skipped: the contracts dataset has no mapped contract expiry date.")
+            else:
+                expiry_comparison = orders.merge(expiry_master, on=join_keys, how="left", suffixes=("", "_contract"))
+                expiry_findings = detect_purchases_against_expired_contracts(expiry_comparison)
+                for item in expiry_findings.itertuples():
+                    add("Purchase against expired contract", item.supplier,
+                        item.evidence + f"; PO {item.po_id}, contract {item.contract_id}, PO date {item.po_date}, contract expiry {item.contract_end_date}.",
+                        po_id=item.po_id or None, first_seen=item.po_date)
     payments = typed_tables.get("payments", pd.DataFrame()).copy()
     if not payments.empty:
         duplicate_payments = detect_duplicate_payments(payments)
