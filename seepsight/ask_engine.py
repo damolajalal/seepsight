@@ -330,17 +330,52 @@ def answer_question(workspace, question):
             table,
         )
 
-    # General recommendations grounded in the findings actually present.
+    # Ranked investigation plan grounded in current findings and recorded evidence.
     if _contains(text, [r"recommend", r"what should", r"next step", r"how can.*(?:improv|reduce|prevent)", r"action plan", r"fix this"]):
-        types = set(findings.get("finding_type", pd.Series(dtype=str)).dropna().astype(str))
-        actions = []
-        for kind in sorted(types):
-            if kind in plain.ACTION:
-                actions.append(f"• {kind}: {plain.ACTION[kind]}")
+        if "finding_type" not in findings.columns:
+            return finish("The saved findings do not contain issue types, so I cannot prepare an evidence-based action plan.")
+        plan = findings.copy()
+        plan["_exposure"] = pd.to_numeric(
+            plan.get("identified_exposure", pd.Series(0, index=plan.index)),
+            errors="coerce",
+        ).fillna(0)
+        plan["_severity"] = (
+            plan.get("severity", pd.Series("Unrated", index=plan.index))
+            .fillna("Unrated").astype(str).str.strip()
+        )
+        severity_order = {"critical": 0, "high": 1, "medium": 2, "moderate": 2, "low": 3}
+        plan["_severity_rank"] = plan["_severity"].str.casefold().map(severity_order).fillna(4)
+        ranked = (
+            plan.groupby("finding_type", dropna=False)
+            .agg(
+                Severity=("_severity_rank", "min"),
+                **{"Potential exposure": ("_exposure", "sum")},
+                **{"Affected orders": ("affected_orders", "sum")} if "affected_orders" in plan.columns else {"Affected orders": ("_exposure", "size")},
+            )
+            .reset_index()
+            .sort_values(["Severity", "Potential exposure"], ascending=[True, False])
+        )
+        ranked["Priority"] = range(1, len(ranked) + 1)
+        ranked["Severity"] = ranked["Severity"].map(
+            {0: "Critical", 1: "High", 2: "Medium", 3: "Low"}
+        ).fillna("Unrated")
+        ranked["Recommended next step"] = ranked["finding_type"].map(plain.ACTION).fillna(
+            "Review the source records, confirm the issue and document the decision."
+        )
+        ranked = ranked.rename(columns={"finding_type": "Issue type"})
+        ranked = ranked[[
+            "Priority", "Issue type", "Severity", "Affected orders",
+            "Potential exposure", "Recommended next step",
+        ]]
+        actions = [
+            f"• {row['Priority']}. {row['Issue type']} ({row['Severity']}): {row['Recommended next step']}"
+            for _, row in ranked.iterrows()
+        ]
         return finish(
-            "Recommended investigation steps based on the current findings:\n"
+            "Recommended investigation order, ranked first by recorded severity and then by potential exposure:\n"
             + "\n".join(actions)
-            + "\n\nAssign an owner and record the outcome in Cases and actions. Do not classify an amount as recovered until finance confirms it."
+            + "\n\nExposure is an investigation amount, not confirmed loss or savings. Assign an owner and deadline in Cases and actions, then record the outcome; finance must confirm any recovered amount.",
+            ranked,
         )
 
     # Explicit confidence / model reliability questions.
