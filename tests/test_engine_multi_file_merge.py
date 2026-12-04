@@ -268,11 +268,6 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertEqual(combined.loc[0, "supplier_id"], "S-1")
         self.assertTrue(pd.isna(combined.loc[1, "supplier_id"]))
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_multi_table_controls_add_supplier_contract_and_invoice_findings(self):
         result = engine.onboard_tables({
             "orders": pd.DataFrame([{
@@ -296,9 +291,29 @@ if __name__ == "__main__":
                  "invoice_date": "2026-01-12", "invoice_amount": 1200, "currency": "NGN"},
             ]),
         }, verbose=False, with_ml=False)
-
         types = set(result["findings"]["finding_type"])
         self.assertIn("Purchase from unapproved supplier", types)
         self.assertIn("Contract price violation", types)
         self.assertIn("Duplicate invoice", types)
         self.assertEqual(result["findings"]["finding_id"].is_unique, True)
+
+    def test_inventory_reorder_control_is_added_to_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-200", "supplier": "Acme", "po_date": "2026-01-10",
+                "ordered_qty": 10, "po_unit_price": 20,
+            }]),
+            "inventory": pd.DataFrame([{
+                "inventory_id": "ST-1", "product_id": "ITEM-2",
+                "stock_on_hand": 3, "reorder_level": 8,
+                "warehouse": "Kano depot", "as_of_date": "2026-01-15",
+            }]),
+        }, verbose=False, with_ml=False)
+        findings = result["findings"]
+        self.assertIn("Inventory at or below reorder level", set(findings["finding_type"]))
+        inventory_row = findings[findings["finding_type"] == "Inventory at or below reorder level"].iloc[0]
+        self.assertIn("stock 3", inventory_row["evidence"])
+
+
+if __name__ == "__main__":
+    unittest.main()
