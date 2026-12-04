@@ -69,8 +69,9 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         self.assertEqual(
             list(commodity_month.columns),
             [
-                "product", "po_month", "orders", "spend", "ordered_qty",
-                "received_qty", "short_units", "orders_with_shortage",
+                "product", "po_month", "unit_of_measure", "orders", "spend", "ordered_qty",
+                "received_qty", "avg_po_unit_price", "price_observations",
+                "short_units", "orders_with_shortage",
                 "late_orders", "late_rate", "fill_rate", "shortfall_rate",
                 "avg_days_late", "short_delivery_exposure",
                 "price_variance_orders", "price_variance_exposure",
