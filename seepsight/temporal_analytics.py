@@ -186,11 +186,130 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         supplier = True
     commodity_month = _frame(workspace.get("commodity_month"))
     seasonal_question = any(word in lower for word in ("season", "seasonal", "same time every year"))
+    commodity_price_question = any(word in lower for word in (
+        "price", "unit cost", "purchase cost", "buying cost", "buying price",
+        "purchase timing", "best time to buy", "cheapest", "cheaper", "cheap",
+        "expensive", "harvest", "market benchmark",
+    ))
+    # Allow a user to ask about a named product (for example, "When is maize cheapest?")
+    # without requiring the words commodity/product in the question.
+    if not commodity and not supplier and not commodity_month.empty:
+        known_product_col = _column(commodity_month, ("product", "commodity", "item", "sku"))
+        if known_product_col:
+            commodity = any(
+                str(name).strip() and str(name).casefold() in lower
+                for name in commodity_month[known_product_col].dropna().unique()
+            )
     if commodity and commodity_month.empty:
         message = ("Commodity-level history is not available in this saved analysis. "
                    "Map the product/commodity field in the source data and rerun the analysis; "
                    "I will not guess which commodity is riskiest from supplier totals alone.")
         return (finish(message) if finish else {"answer": message, "table": None})
+
+    if commodity and commodity_price_question and not commodity_month.empty:
+        frame = commodity_month.copy()
+        entity_col = _column(frame, ("product", "commodity", "item", "sku"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        price_col = _column(frame, ("avg_po_unit_price", "average_po_unit_price", "avg_unit_price"))
+        quantity_col = _column(frame, ("ordered_qty", "quantity", "ordered_quantity"))
+        if not all((entity_col, period_col, price_col, quantity_col)):
+            message = (
+                "Commodity purchase-price history is incomplete. Seepsight needs a product, "
+                "purchase date, agreed unit price and ordered quantity to compare historical buying prices."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        frame["_period"] = _period(frame, period_col)
+        frame["_price"] = _number(frame, price_col)
+        frame["_quantity"] = _number(frame, quantity_col)
+        frame = frame.dropna(subset=["_period", entity_col, "_price", "_quantity"])
+        frame = frame[frame["_price"].gt(0) & frame["_quantity"].gt(0)].copy()
+        if frame.empty:
+            message = (
+                "No usable commodity purchase-price observations are available. "
+                "Check that positive purchase prices, quantities and order dates were mapped."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        unit_col = _column(frame, ("unit_of_measure", "uom", "unit"))
+        frame["_unit"] = (
+            frame[unit_col].fillna("Not recorded").astype(str).str.strip()
+            if unit_col else "Not recorded"
+        )
+        named_product = next(
+            (str(name) for name in frame[entity_col].dropna().unique()
+             if str(name).casefold() in lower),
+            None,
+        )
+        if named_product:
+            frame = frame[frame[entity_col].astype(str).str.casefold() == named_product.casefold()].copy()
+        # A row marked as mixed units cannot support a valid per-unit price comparison.
+        frame = frame[~frame["_unit"].str.casefold().eq("mixed units")].copy()
+        if frame.empty:
+            message = "The selected commodity has mixed units of measure, so Seepsight cannot safely compare its unit prices."
+            return (finish(message) if finish else {"answer": message, "table": None})
+        prefer_low = any(word in lower for word in (
+            "cheapest", "cheaper", "cheap", "lowest", "best time to buy",
+            "favourable", "favorable", "lower price",
+        ))
+        frame["_calendar_month"] = frame["_period"].dt.month
+        frame["_season_entity"] = frame[entity_col].astype(str) + " [" + frame["_unit"].astype(str) + "]"
+        frame["_metric"] = -frame["_price"] if prefer_low else frame["_price"]
+        frame["_weighted_price"] = frame["_price"] * frame["_quantity"]
+        grouped = frame.groupby(
+            ["_season_entity", entity_col, "_unit", "_calendar_month"], dropna=True
+        ).agg(
+            weighted_price=("_weighted_price", "sum"),
+            quantity=("_quantity", "sum"),
+            years=("_period", lambda values: values.dt.year.nunique()),
+            orders=("orders", "sum") if "orders" in frame.columns else ("_price", "size"),
+            price_observations=("price_observations", "sum") if "price_observations" in frame.columns else ("_price", "size"),
+        ).reset_index()
+        grouped["average_purchase_price"] = grouped["weighted_price"] / grouped["quantity"].replace(0, float("nan"))
+        recurring = _recurring_peak_year_counts(frame, "_season_entity")
+        grouped["recurring_peak_years"] = grouped.apply(
+            lambda row: recurring.get((row["_season_entity"], int(row["_calendar_month"])), 0),
+            axis=1,
+        )
+        grouped = grouped.sort_values("average_purchase_price", ascending=prefer_low)
+        table = grouped.rename(columns={
+            entity_col: "Commodity / product",
+            "_unit": "Unit of measure",
+            "_calendar_month": "Calendar month",
+            "average_purchase_price": "Average purchase price",
+            "recurring_peak_years": "Years with same seasonal price extreme",
+            "quantity": "Ordered quantity",
+            "orders": "Orders",
+            "price_observations": "Price observations",
+        })[[
+            "Commodity / product", "Unit of measure", "Calendar month",
+            "Average purchase price", "Years with same seasonal price extreme",
+            "Orders", "Ordered quantity", "Price observations",
+        ]].head(15)
+        top = table.iloc[0]
+        month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
+        price_text = _money(currency, top["Average purchase price"])
+        extreme = "lowest" if prefer_low else "highest"
+        unit_note = (
+            " The source did not record a unit of measure; confirm that quantities use a consistent unit before acting."
+            if str(top["Unit of measure"]).casefold() == "not recorded" else ""
+        )
+        if int(top["Years with same seasonal price extreme"]) < 2:
+            message = (
+                f"{top['Commodity / product']} has its {extreme} recorded average purchase price in {month_name} "
+                f"at {price_text} per {top['Unit of measure']}, but this extreme recurs in only "
+                f"{int(top['Years with same seasonal price extreme'])} year(s). "
+                "This is an observed price point, not evidence of a recurring seasonal buying window."
+                + unit_note
+            )
+        else:
+            message = (
+                f"{top['Commodity / product']} has its {extreme} historical average purchase price in {month_name} "
+                f"at {price_text} per {top['Unit of measure']}; the same calendar-month extreme appears in "
+                f"{int(top['Years with same seasonal price extreme'])} observed year(s). "
+                "This is a historical buying-price pattern, not proof that harvest, scarcity or any single factor caused it. "
+                "Compare quality, location, delivery terms, storage and financing costs before changing purchase timing."
+                + unit_note
+            )
+        return (finish(message, table) if finish else {"answer": message, "table": table})
 
     if commodity and seasonal_question and not commodity_month.empty:
         frame = commodity_month.copy()
