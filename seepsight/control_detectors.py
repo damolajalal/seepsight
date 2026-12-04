@@ -131,3 +131,51 @@ def detect_duplicate_purchase_orders(frame: pd.DataFrame) -> pd.DataFrame:
     return _duplicate_groups(
         frame, ["po_id", "supplier"], material, "Duplicate purchase order",
     )
+
+
+def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0) -> pd.DataFrame:
+    """Flag order unit prices above the matched contracted unit price.
+
+    Requires both PO and contract unit prices. If contract validity dates and
+    PO dates are supplied, only orders within the contract period are assessed.
+    The result is a review candidate, not proof of overpayment.
+    """
+    required = {"po_unit_price", "contract_unit_price"}
+    if not required.issubset(frame.columns) or frame.empty:
+        return pd.DataFrame(columns=[
+            "control", "source_row", "po_id", "supplier", "po_unit_price",
+            "contract_unit_price", "difference_per_unit", "evidence",
+        ])
+    work = frame.copy()
+    work["_po_price"] = pd.to_numeric(work["po_unit_price"], errors="coerce")
+    work["_contract_price"] = pd.to_numeric(work["contract_unit_price"], errors="coerce")
+    valid = work["_po_price"].notna() & work["_contract_price"].notna()
+    valid &= work["_po_price"] >= 0
+    valid &= work["_contract_price"] >= 0
+    if "contract_start_date" in work.columns and "po_date" in work.columns:
+        start = pd.to_datetime(work["contract_start_date"], errors="coerce")
+        order_date = pd.to_datetime(work["po_date"], errors="coerce")
+        valid &= start.isna() | order_date.isna() | (order_date >= start)
+    if "contract_end_date" in work.columns and "po_date" in work.columns:
+        end = pd.to_datetime(work["contract_end_date"], errors="coerce")
+        order_date = pd.to_datetime(work["po_date"], errors="coerce")
+        valid &= end.isna() | order_date.isna() | (order_date <= end)
+    difference = work["_po_price"] - work["_contract_price"]
+    valid &= difference > float(tolerance)
+    rows = []
+    for idx in work.index[valid]:
+        row = work.loc[idx]
+        rows.append({
+            "control": "Contract price violation",
+            "source_row": int(idx),
+            "po_id": str(row.get("po_id", "")),
+            "supplier": str(row.get("supplier", "")),
+            "po_unit_price": float(row["_po_price"]),
+            "contract_unit_price": float(row["_contract_price"]),
+            "difference_per_unit": float(row["_po_price"] - row["_contract_price"]),
+            "evidence": "PO unit price exceeds the supplied contract unit price; verify product, grade, unit, currency and contract applicability",
+        })
+    return pd.DataFrame(rows, columns=[
+        "control", "source_row", "po_id", "supplier", "po_unit_price",
+        "contract_unit_price", "difference_per_unit", "evidence",
+    ])
