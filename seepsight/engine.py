@@ -1493,6 +1493,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
 
     shown, unmapped_all, warnings, dropped = {}, [], [], {}
     typed_tables, raw_tables, dataset_quality = {}, {}, {}
+    control_source_tables = {}
     for name in TABLE_FIELDS:
         if name not in files:
             continue
@@ -1507,6 +1508,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         unmapped_all.extend([f"{name}: {c}" for c in raw.columns if c not in {i["column"] for i in mp.values()}])
         warnings.extend(_ambiguous_date_warnings(raw, mp, name))
         typed = apply_mapping(raw, mp)
+        control_source_tables[name] = typed.copy()
         if name == "orders" and "po_id" in typed:
             typed = typed[typed["po_id"].notna()].copy().reset_index(drop=True)
             # Enforce the same PO identity rules for direct multi-table
@@ -1646,6 +1648,25 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
     o = o.drop(columns=["_key"], errors="ignore")
     needs = [f for f in TABLE_FIELDS["orders"] if f in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price") and f not in shown]
     result = _analyze(o, shown, unmapped_all, needs, len(raw_tables["orders"]), dropped, cfg, verbose, with_ml, warnings)
+    control_findings, control_warnings = _multi_table_control_findings(
+        typed_tables, control_source_tables, cfg
+    )
+    if control_warnings:
+        result["quality"]["warnings"].extend(control_warnings)
+    if len(control_findings):
+        existing = result.get("findings", pd.DataFrame())
+        result["findings"] = pd.concat([existing, control_findings], ignore_index=True, sort=False)
+        result["findings"] = result["findings"].reset_index(drop=True)
+        result["findings"]["finding_id"] = [
+            f"TRQ-{i + 1:05d}" for i in range(len(result["findings"]))
+        ]
+        result["trace_all"] = to_trace(result["findings"], cfg)
+    result["quality"].setdefault("detectors", {}).update({
+        "Duplicate invoices": "ready" if "invoices" in typed_tables else "skipped - needs invoices dataset",
+        "Duplicate purchase orders": "ready" if "orders" in control_source_tables else "skipped - needs orders dataset",
+        "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
+        "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
+    })
     result["supplemental_tables"] = supplemental
     result["normalized_tables"] = {
         name: table.drop(columns=["_key"], errors="ignore").copy()
@@ -2094,3 +2115,111 @@ __all__ = [
     "onboard", "onboard_tables", "apply_mapping", "quality_report",
     "detect", "to_trace", "build_data_pack", "build_evidence",
 ]
+
+
+def _multi_table_control_findings(typed_tables, control_source_tables, config):
+    """Run document/master-data controls only when their source tables are supplied."""
+    from seepsight.control_detectors import (
+        detect_duplicate_invoices, detect_duplicate_purchase_orders,
+        detect_contract_price_violations, detect_unapproved_supplier_purchases,
+    )
+
+    rows, warnings = [], []
+    orders = typed_tables.get("orders", pd.DataFrame()).copy()
+    suppliers = typed_tables.get("suppliers", pd.DataFrame()).copy()
+    invoices = typed_tables.get("invoices", pd.DataFrame()).copy()
+    contracts = typed_tables.get("contracts", pd.DataFrame()).copy()
+
+    def add(control, entity, evidence, po_id=None, first_seen=None):
+        rows.append({
+            "finding_type": control, "entity": str(entity or "Unassigned"),
+            "severity": "Low", "affected_orders": 1 if po_id else 0,
+            "leakage": 0.0, "orders_held": 0.0,
+            "first_seen": first_seen, "last_seen": first_seen,
+            "po_id": po_id, "po_ids": [po_id] if po_id else [],
+            "supplier_count": 1 if entity else 0,
+            "supplier_names": [str(entity)] if entity else [],
+            "evidence": str(evidence),
+        })
+
+    raw_orders = control_source_tables.get("orders", pd.DataFrame())
+    if not raw_orders.empty:
+        duplicates = detect_duplicate_purchase_orders(raw_orders)
+        for item in duplicates.itertuples():
+            add("Duplicate purchase order", item.supplier,
+                f"{item.evidence}; document {item.document_id} appears in {item.record_count} matching source rows.",
+                first_seen=None)
+
+    if not invoices.empty:
+        if "supplier" not in invoices.columns and not suppliers.empty:
+            if {"supplier_id", "supplier"} <= set(suppliers.columns) and "supplier_id" in invoices.columns:
+                lookup = suppliers.dropna(subset=["supplier_id"]).drop_duplicates("supplier_id")
+                invoices = invoices.merge(lookup[["supplier_id", "supplier"]], on="supplier_id", how="left")
+        if "supplier" not in invoices.columns and "po_id" in invoices.columns and "supplier" in orders.columns:
+            lookup = orders.dropna(subset=["po_id"]).drop_duplicates("po_id")
+            if not lookup["po_id"].duplicated().any():
+                invoices = invoices.merge(lookup[["po_id", "supplier"]], on="po_id", how="left")
+        if "supplier" in invoices.columns:
+            duplicates = detect_duplicate_invoices(invoices)
+            for item in duplicates.itertuples():
+                add("Duplicate invoice", item.supplier,
+                    f"{item.evidence}; invoice {item.document_id} appears in {item.record_count} matching source rows.",
+                    first_seen=None)
+        else:
+            warnings.append("Duplicate invoice control skipped: invoice supplier could not be reliably linked to a supplier master or purchase order.")
+
+    if not orders.empty and not suppliers.empty:
+        supplier_orders = orders.copy()
+        if "supplier_id" in supplier_orders.columns and "supplier_id" in suppliers.columns:
+            master = suppliers.dropna(subset=["supplier_id"]).drop_duplicates("supplier_id")
+            supplier_orders = supplier_orders.merge(
+                master[["supplier_id", "supplier_status"]].dropna(subset=["supplier_status"])
+                if "supplier_status" in master.columns else master[["supplier_id"]],
+                on="supplier_id", how="left", suffixes=("", "_master"),
+            )
+        elif "supplier" in supplier_orders.columns and {"supplier", "supplier_status"} <= set(suppliers.columns):
+            master = suppliers.dropna(subset=["supplier"]).drop_duplicates("supplier")
+            supplier_orders = supplier_orders.merge(
+                master[["supplier", "supplier_status"]], on="supplier", how="left",
+                suffixes=("", "_master"),
+            )
+        if "supplier_status" in supplier_orders.columns:
+            findings = detect_unapproved_supplier_purchases(supplier_orders)
+            for item in findings.itertuples():
+                add("Purchase from unapproved supplier", item.supplier,
+                    item.evidence + f"; recorded status: {item.supplier_status}.",
+                    po_id=item.po_id or None)
+
+    if not orders.empty and not contracts.empty:
+        join_keys = [key for key in ("contract_id", "product_id") if key in orders.columns and key in contracts.columns]
+        if "contract_id" in join_keys:
+            contract_fields = [c for c in (
+                "contract_id", "product_id", "contract_unit_price",
+                "contract_start_date", "contract_end_date",
+            ) if c in contracts.columns]
+            contract_master = contracts[contract_fields].copy()
+            if "product_id" in join_keys:
+                contract_master = contract_master.drop_duplicates(join_keys)
+            else:
+                contract_master = contract_master.drop_duplicates("contract_id")
+            if contract_master.duplicated(join_keys).any():
+                warnings.append("Contract price control skipped: multiple contract records match the same contract/product key; resolve contract versions before comparison.")
+            else:
+                comparison = orders.merge(contract_master, on=join_keys, how="left", suffixes=("", "_contract"))
+                if "contract_unit_price" in comparison.columns:
+                    findings = detect_contract_price_violations(comparison)
+                    for item in findings.itertuples():
+                        add("Contract price violation", item.supplier,
+                            item.evidence + f"; PO unit price {item.po_unit_price:g}, contract unit price {item.contract_unit_price:g}, difference {item.difference_per_unit:g} per unit.",
+                            po_id=item.po_id or None)
+        else:
+            warnings.append("Contract price control skipped: orders and contracts do not share a mapped contract_id.")
+    if not rows:
+        return pd.DataFrame(columns=[
+            "finding_id", "finding_type", "entity", "severity", "affected_orders",
+            "leakage", "orders_held", "first_seen", "last_seen", "po_id",
+            "po_ids", "supplier_count", "supplier_names", "evidence",
+        ]), warnings
+    findings = pd.DataFrame(rows)
+    findings.insert(0, "finding_id", [f"CTRL-{i + 1:05d}" for i in range(len(findings))])
+    return findings, warnings
