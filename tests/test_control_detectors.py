@@ -145,3 +145,22 @@ def test_payment_overage_skips_ambiguous_duplicate_invoice_keys():
         {"invoice_id": "INV-1", "invoice_amount": 120},
     ])
     assert detect_invoice_payment_overages(payments, invoices).empty
+
+
+def test_payments_without_matching_invoice_flags_missing_and_unmatched_ids():
+    payments = pd.DataFrame([
+        {"payment_id": "P1", "invoice_id": "INV-1", "payment_amount": 100, "payment_status": "Paid"},
+        {"payment_id": "P2", "invoice_id": "INV-X", "payment_amount": 50, "payment_status": "Paid"},
+        {"payment_id": "P3", "invoice_id": None, "payment_amount": 20, "payment_status": "Paid"},
+        {"payment_id": "P4", "invoice_id": "INV-X", "payment_amount": 20, "payment_status": "Reversed"},
+    ])
+    invoices = pd.DataFrame([{"invoice_id": "INV-1", "invoice_amount": 100}])
+    findings = detect_payments_without_matching_invoice(payments, invoices)
+    assert set(findings["payment_id"]) == {"P2", "P3"}
+
+
+def test_payments_without_matching_invoice_skips_without_invoice_key():
+    assert detect_payments_without_matching_invoice(
+        pd.DataFrame([{"payment_id": "P1", "payment_amount": 10}]),
+        pd.DataFrame()
+    ).empty
