@@ -1948,8 +1948,9 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                     if priced_quantity > 0 else np.nan
                 )
                 uom_values = (
-                    group["unit_of_measure"].dropna().astype(str).str.strip().unique().tolist()
-                    if "unit_of_measure" in group else []
+                    group["unit_of_measure"].fillna("").astype(str).str.strip()
+                    .map(lambda value: value if value else "Not recorded").unique().tolist()
+                    if "unit_of_measure" in group else ["Not recorded"]
                 )
                 # Never blend prices recorded in different units of measure.
                 if len(uom_values) > 1:
