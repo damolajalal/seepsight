@@ -974,6 +974,8 @@ def to_trace(findings, config=None):
         "Contract price violation": "Contract control: purchase-order unit price exceeds the matched contract rate within its supplied validity period",
         "Purchase from unapproved supplier": "Supplier-master control: purchase order is linked to a supplier explicitly recorded as non-approved",
         "Inventory at or below reorder level": "Inventory control: recorded stock is at or below the supplied reorder threshold; review demand and replenishment lead time",
+        "Duplicate payment reference": "Payment-ledger control: repeated payment references with matching transaction context require bank-record verification",
+        "Payments exceed invoice amount": "Payment reconciliation: aggregated non-void payments exceed the matched invoice total",
     }
     return pd.DataFrame({
         "trace_id": [f"TR-{i + 1:05d}" for i in range(len(findings))],
@@ -1672,6 +1674,8 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
         "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
         "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
+        "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
+        "Payments exceed invoice amount": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
     })
     result["supplemental_tables"] = supplemental
     result["normalized_tables"] = {
@@ -2128,7 +2132,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     from seepsight.control_detectors import (
         detect_duplicate_invoices, detect_duplicate_purchase_orders,
         detect_contract_price_violations, detect_unapproved_supplier_purchases,
-        detect_inventory_reorder_risks,
+        detect_inventory_reorder_risks, detect_duplicate_payments,
+        detect_invoice_payment_overages,
     )
 
     rows, warnings = [], []
@@ -2222,6 +2227,24 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                             po_id=item.po_id or None)
         else:
             warnings.append("Contract price control skipped: orders and contracts do not share a mapped contract_id.")
+    payments = typed_tables.get("payments", pd.DataFrame()).copy()
+    if not payments.empty:
+        duplicate_payments = detect_duplicate_payments(payments)
+        for item in duplicate_payments.itertuples():
+            add("Duplicate payment reference", item.supplier_id or "Unlinked supplier",
+                item.evidence + f"; reference {item.payment_reference} appears in {item.record_count} matching transaction rows.",
+                first_seen=None)
+        if invoices.empty:
+            warnings.append("Payment-to-invoice reconciliation skipped: an invoices dataset is required.")
+        else:
+            overages = detect_invoice_payment_overages(payments, invoices)
+            for item in overages.itertuples():
+                add("Payments exceed invoice amount", item.supplier_id or "Unlinked supplier",
+                    item.evidence + f"; invoice {item.invoice_id}: invoice amount {item.invoice_amount:g} {item.currency}, paid {item.paid_amount:g}, difference {item.overpayment_amount:g}.",
+                    first_seen=None)
+            if not overages.empty and overages["invoice_id"].duplicated().any():
+                warnings.append("Payment reconciliation found repeated invoice identifiers; verify supplier and currency keys before acting.")
+
     if not inventory.empty:
         stock_findings = detect_inventory_reorder_risks(inventory)
         for item in stock_findings.itertuples():
