@@ -63,6 +63,11 @@ def authenticated_pages():
                 icon=":material/chat:",
             ),
             st.Page(
+                "pages/ask_hybrid.py",
+                title="Ask Gemini Hybrid AI",
+                icon=":material/auto_awesome:",
+            ),
+            st.Page(
                 "pages/reports.py",
                 title="Reports",
                 icon=":material/analytics:",
