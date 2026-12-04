@@ -1674,6 +1674,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Duplicate purchase orders": "ready" if "orders" in control_source_tables else "skipped - needs orders dataset",
         "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
         "Purchases against expired contracts": "ready" if "contracts" in typed_tables and "orders" in typed_tables and "contract_end_date" in typed_tables.get("contracts", pd.DataFrame()).columns and "contract_id" in typed_tables.get("orders", pd.DataFrame()).columns and "contract_id" in typed_tables.get("contracts", pd.DataFrame()).columns and "po_date" in typed_tables.get("orders", pd.DataFrame()).columns else "skipped - needs orders, contract ID and contract expiry date",
+        "Repeated supplier returns or disputes": "ready" if "returns" in typed_tables and "supplier_id" in typed_tables.get("returns", pd.DataFrame()).columns else "skipped - needs returns with return IDs and supplier linkage",
         "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
         "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
         "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
@@ -2138,6 +2139,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_unapproved_supplier_purchases,
         detect_inventory_reorder_risks, detect_duplicate_payments,
         detect_invoice_payment_overages, detect_payments_without_matching_invoice,
+        detect_repeated_supplier_returns,
     )
 
     rows, warnings = [], []
@@ -2245,6 +2247,31 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                     add("Purchase against expired contract", item.supplier,
                         item.evidence + f"; PO {item.po_id}, contract {item.contract_id}, PO date {item.po_date}, contract expiry {item.contract_end_date}.",
                         po_id=item.po_id or None, first_seen=item.po_date)
+    returns = typed_tables.get("returns", pd.DataFrame()).copy()
+    if not returns.empty:
+        if "supplier_id" not in returns.columns and "po_id" in returns.columns and {"po_id", "supplier_id"} <= set(orders.columns):
+            supplier_links = orders[["po_id", "supplier_id"]].dropna().drop_duplicates()
+            if supplier_links.duplicated("po_id").any():
+                warnings.append("Repeated-return control skipped for PO-linked rows: purchase orders map to conflicting supplier IDs.")
+            else:
+                returns = returns.merge(supplier_links, on="po_id", how="left")
+        if "supplier_id" in returns.columns:
+            if "supplier" not in returns.columns and {"supplier_id", "supplier"} <= set(suppliers.columns):
+                supplier_names = suppliers[["supplier_id", "supplier"]].dropna().drop_duplicates()
+                if supplier_names.duplicated("supplier_id").any():
+                    warnings.append("Repeated-return control will use supplier IDs because supplier master names are ambiguous.")
+                else:
+                    returns = returns.merge(supplier_names, on="supplier_id", how="left")
+            repeated_returns = detect_repeated_supplier_returns(returns)
+            for item in repeated_returns.itertuples():
+                qty_text = f", recorded returned quantity {item.return_qty:g}" if pd.notna(item.return_qty) else ""
+                reasons_text = f"; recorded reasons: {', '.join(item.reasons)}" if item.reasons else ""
+                add("Repeated supplier returns or disputes", item.supplier,
+                    item.evidence + f"; return IDs: {', '.join(item.return_ids)}{qty_text}{reasons_text}.",
+                    first_seen=None)
+        else:
+            warnings.append("Repeated-return control skipped: supplier IDs could not be mapped from the returns or purchase-order dataset.")
+
     payments = typed_tables.get("payments", pd.DataFrame()).copy()
     if not payments.empty:
         duplicate_payments = detect_duplicate_payments(payments)
