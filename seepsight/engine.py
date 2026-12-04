@@ -1848,15 +1848,60 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     # 4. trends
     def agg(g):
         known = g["received_qty"].notna() if "received_qty" in g else pd.Series(False, index=g.index)
+        ordered = pd.to_numeric(g.get("ordered_qty", pd.Series(np.nan, index=g.index)), errors="coerce")
+        received = pd.to_numeric(g.get("received_qty", pd.Series(np.nan, index=g.index)), errors="coerce")
+        today = pd.Timestamp.now().normalize()
+        if "promised_date" in g:
+            promised = pd.to_datetime(g["promised_date"], errors="coerce")
+            due = promised.notna() & (promised < today)
+        else:
+            due = pd.Series(False, index=g.index)
+        received_date = pd.to_datetime(g.get("received_date", pd.Series(pd.NaT, index=g.index)), errors="coerce")
+        receipt_confirmed = known & (received.fillna(0).gt(0) | received_date.notna())
+        eligible_receipts = due & receipt_confirmed
+        short_units = (ordered.fillna(0) - received.fillna(0)).clip(lower=0).where(eligible_receipts, 0.0)
+        days_late = pd.to_numeric(g.get("days_late", pd.Series(np.nan, index=g.index)), errors="coerce")
+        known_late = days_late.notna()
+        late_orders = days_late.gt(cfg["late_days"]) & known_late
+        invoice_price = pd.to_numeric(g.get("invoice_unit_price", pd.Series(np.nan, index=g.index)), errors="coerce")
+        po_price = pd.to_numeric(g.get("po_unit_price", pd.Series(np.nan, index=g.index)), errors="coerce")
+        invoice_qty = pd.to_numeric(g.get("invoice_qty", pd.Series(np.nan, index=g.index)), errors="coerce")
+        price_variance_orders = invoice_price.gt(po_price) & invoice_price.notna() & po_price.notna()
+        price_variance_exposure = pd.to_numeric(
+            g.get("invoice_overprice_exposure", (invoice_price - po_price).clip(lower=0) * invoice_qty),
+            errors="coerce",
+        ).fillna(0.0)
+        short_price = invoice_price.combine_first(po_price)
+        # Exposure follows the same due-and-confirmed receipt eligibility as short_units.
+        short_delivery_exposure = (short_units * short_price).fillna(0.0)
+        potential_exposure = pd.concat([short_delivery_exposure, price_variance_exposure], axis=1).max(axis=1)
+        approval_days = pd.to_numeric(g.get("approval_days", pd.Series(np.nan, index=g.index)), errors="coerce")
+        known_approvals = approval_days.notna()
+        slow_approvals = approval_days.gt(cfg["approval_limit_days"]) & known_approvals
+        ordered_known = ordered[known]
+        received_known = received[known]
+        fill_rate = (float(received_known.sum()) / float(ordered_known.sum())) if known.any() and ordered_known.sum() > 0 else np.nan
         return pd.Series(dict(
-            orders=len(g), spend=g["po_total"].sum(),
-            avg_days_late=g["days_late"].mean() if "days_late" in g else np.nan,
-            late_rate=(g["days_late"] > cfg["late_days"]).mean() if "days_late" in g else np.nan,
-            fill_rate=(g.loc[known, "received_qty"].sum() / g.loc[known, "ordered_qty"].sum()) if known.any() else np.nan,
-            avg_approval_days=g["approval_days"].mean() if "approval_days" in g else np.nan))
+            orders=len(g), spend=pd.to_numeric(g.get("po_total", pd.Series(0.0, index=g.index)), errors="coerce").fillna(0).sum(),
+            avg_days_late=days_late[known_late].mean() if known_late.any() else np.nan,
+            late_rate=float(late_orders.sum() / known_late.sum()) if known_late.any() else np.nan,
+            late_orders=int(late_orders.sum()),
+            fill_rate=fill_rate,
+            avg_approval_days=approval_days[known_approvals].mean() if known_approvals.any() else np.nan,
+            short_units=float(short_units.sum()), orders_with_shortage=int(short_units.gt(0).sum()),
+            shortfall_rate=float(short_units.gt(0).sum() / eligible_receipts.sum()) if eligible_receipts.any() else np.nan,
+            short_delivery_exposure=float(short_delivery_exposure.sum()),
+            price_variance_orders=int(price_variance_orders.sum()),
+            price_variance_exposure=float(price_variance_exposure.sum()),
+            slow_approval_orders=int(slow_approvals.sum()),
+            approval_delay_rate=float(slow_approvals.sum() / known_approvals.sum()) if known_approvals.any() else np.nan,
+            potential_exposure=float(potential_exposure.sum()),
+        ))
     trend_metrics = [
-        "orders", "spend", "avg_days_late", "late_rate",
-        "fill_rate", "avg_approval_days",
+        "orders", "spend", "avg_days_late", "late_rate", "late_orders", "fill_rate",
+        "avg_approval_days", "short_units", "orders_with_shortage", "shortfall_rate", "short_delivery_exposure",
+        "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
+        "approval_delay_rate", "potential_exposure",
     ]
     monthly_rows = [
         dict(po_month=k, **agg(g).to_dict())
@@ -1875,6 +1920,93 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     pd.DataFrame(
         supplier_month_rows, columns=["supplier", "po_month", *trend_metrics]
     ).to_csv(os.path.join(out_dir, "supplier_month.csv"), index=False)
+
+    # 4b. commodity/product trends. These are calculated from the full validated
+    # order ledger, not only from flagged findings, so rates have a meaningful
+    # order denominator. Missing product mappings produce an empty, readable table.
+    commodity_columns = [
+        "product", "po_month", "orders", "spend", "ordered_qty", "received_qty",
+        "short_units", "orders_with_shortage", "late_orders", "late_rate",
+        "fill_rate", "shortfall_rate", "avg_days_late", "short_delivery_exposure",
+        "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
+        "approval_delay_rate", "potential_exposure",
+    ]
+    commodity_rows = []
+    if "product" in led.columns:
+        commodity_source = led[led["product"].notna()].copy()
+        if not commodity_source.empty:
+            for (product_name, month_name), group in commodity_source.groupby(
+                ["product", "po_month"], dropna=True
+            ):
+                ordered = pd.to_numeric(group.get("ordered_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
+                received = pd.to_numeric(group.get("received_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
+                known_receipts = received.notna()
+                received_total = float(received[known_receipts].sum()) if known_receipts.any() else 0.0
+                ordered_total = float(ordered[known_receipts].fillna(0).sum()) if known_receipts.any() else 0.0
+                promised = pd.to_datetime(group.get("promised_date", pd.Series(pd.NaT, index=group.index)), errors="coerce")
+                due = promised.notna() & (promised < pd.Timestamp.now().normalize())
+                receipt_confirmed = known_receipts & (
+                    received.fillna(0).gt(0)
+                    | pd.to_datetime(group.get("received_date", pd.Series(pd.NaT, index=group.index)), errors="coerce").notna()
+                )
+                short_units = (ordered.fillna(0) - received.fillna(0)).clip(lower=0).where(
+                    due & receipt_confirmed, 0.0
+                )
+                invoice_price = pd.to_numeric(group.get("invoice_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                po_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                price = invoice_price.combine_first(po_price)
+                # Do not estimate exposure for undelivered orders that are not yet due
+                # or whose receipt quantity has not been confirmed.
+                short_delivery_exposure = (short_units * price).fillna(0.0)
+                price_variance_exposure = pd.to_numeric(
+                    group.get("invoice_overprice_exposure", pd.Series(0.0, index=group.index)),
+                    errors="coerce",
+                ).fillna(0.0)
+                days_late = pd.to_numeric(
+                    group.get("days_late", pd.Series(dtype=float)), errors="coerce"
+                )
+                known_late = days_late.notna()
+                late_flags = days_late.gt(cfg["late_days"]) & known_late
+                row_short = short_units.gt(0)
+                eligible_count = int((due & receipt_confirmed).sum()) if "promised_date" in group else 0
+                shortfall_rate = float(row_short.sum() / eligible_count) if eligible_count else np.nan
+                invoice_price = pd.to_numeric(group.get("invoice_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                po_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
+                price_variance_orders = invoice_price.gt(po_price) & invoice_price.notna() & po_price.notna()
+                approval_days = pd.to_numeric(group.get("approval_days", pd.Series(np.nan, index=group.index)), errors="coerce")
+                known_approvals = approval_days.notna()
+                slow_approvals = approval_days.gt(cfg["approval_limit_days"]) & known_approvals
+                short_exp = float(short_delivery_exposure.sum())
+                price_exp = float(price_variance_exposure.sum())
+                # Use the larger per-order exposure component to avoid adding
+                # overlapping quantity and price exceptions for the same PO.
+                conservative_exposure = pd.concat(
+                    [short_delivery_exposure, price_variance_exposure], axis=1
+                ).max(axis=1).sum()
+                commodity_rows.append({
+                    "product": str(product_name),
+                    "po_month": str(month_name),
+                    "orders": int(len(group)),
+                    "spend": float(pd.to_numeric(group.get("po_total", pd.Series(0.0, index=group.index)), errors="coerce").fillna(0).sum()),
+                    "ordered_qty": float(ordered.fillna(0).sum()),
+                    "received_qty": received_total,
+                    "short_units": float(short_units.sum()),
+                    "orders_with_shortage": int(row_short.sum()),
+                    "late_orders": int(late_flags.sum()),
+                    "late_rate": float(late_flags.sum() / known_late.sum()) if known_late.any() else np.nan,
+                    "fill_rate": float(received_total / ordered_total) if ordered_total > 0 else np.nan,
+                    "shortfall_rate": shortfall_rate,
+                    "avg_days_late": float(days_late[known_late].mean()) if known_late.any() else np.nan,
+                    "short_delivery_exposure": short_exp,
+                    "price_variance_orders": int(price_variance_orders.sum()),
+                    "price_variance_exposure": price_exp,
+                    "slow_approval_orders": int(slow_approvals.sum()),
+                    "approval_delay_rate": float(slow_approvals.sum() / known_approvals.sum()) if known_approvals.any() else np.nan,
+                    "potential_exposure": float(conservative_exposure),
+                })
+    pd.DataFrame(commodity_rows, columns=commodity_columns).to_csv(
+        os.path.join(out_dir, "commodity_month.csv"), index=False
+    )
 
     # 5. predicted risk (kept separate from confirmed findings)
     tr = result.get("trace_all")
