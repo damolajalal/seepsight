@@ -340,5 +340,25 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertIn("Payments exceed invoice amount", types)
 
 
+    def test_payment_without_matching_invoice_integrates(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-301", "supplier": "Acme", "po_date": "2026-01-10",
+                "ordered_qty": 10, "po_unit_price": 10,
+            }]),
+            "invoices": pd.DataFrame([{
+                "invoice_id": "INV-301", "po_id": "PO-301",
+                "invoice_amount": 100, "currency": "NGN",
+            }]),
+            "payments": pd.DataFrame([{
+                "payment_id": "PAY-301", "payment_reference": "BANK-301",
+                "invoice_id": "INV-MISSING", "payment_amount": 50,
+                "payment_status": "Paid", "currency": "NGN",
+            }]),
+        }, verbose=False, with_ml=False)
+        findings = result["findings"]
+        self.assertIn("Payment without matching invoice", set(findings["finding_type"]))
+
+
 if __name__ == "__main__":
     unittest.main()
