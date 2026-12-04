@@ -362,3 +362,22 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+    def test_expired_contract_purchase_control_integrates(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-400", "supplier": "Acme", "po_date": "2026-06-02",
+                "ordered_qty": 10, "po_unit_price": 20, "contract_id": "CON-400",
+                "product_id": "ITEM-400",
+            }]),
+            "contracts": pd.DataFrame([{
+                "contract_id": "CON-400", "product_id": "ITEM-400",
+                "contract_end_date": "2026-06-01",
+            }]),
+        }, verbose=False, with_ml=False)
+        findings = result["findings"]
+        self.assertIn("Purchase against expired contract", set(findings["finding_type"]))
+        control = findings[findings["finding_type"] == "Purchase against expired contract"].iloc[0]
+        self.assertIn("verify approved extensions", control["evidence"])
