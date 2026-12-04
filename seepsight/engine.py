@@ -969,6 +969,10 @@ def to_trace(findings, config=None):
         "Overdue order awaiting receipt confirmation": "Overdue purchase order without a recorded goods-received date; lateness is unconfirmed",
         "Supplier performance decline": f"Trend rule: average delivery delay rose by more than {cfg['decline_days']:g} days "
                                         f"between the first and last {cfg['decline_window']} months",
+        "Duplicate invoice": "Document control: repeated supplier invoice identifier with matching available material fields; review candidate only",
+        "Duplicate purchase order": "Document control: repeated purchase-order identifier and matching available material fields; review candidate only",
+        "Contract price violation": "Contract control: purchase-order unit price exceeds the matched contract rate within its supplied validity period",
+        "Purchase from unapproved supplier": "Supplier-master control: purchase order is linked to a supplier explicitly recorded as non-approved",
     }
     return pd.DataFrame({
         "trace_id": [f"TR-{i + 1:05d}" for i in range(len(findings))],
