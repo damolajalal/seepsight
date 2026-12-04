@@ -315,5 +315,30 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertIn("stock 3", inventory_row["evidence"])
 
 
+    def test_payment_controls_integrate_with_invoice_dataset(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-300", "supplier": "Acme", "po_date": "2026-01-10",
+                "ordered_qty": 10, "po_unit_price": 10,
+            }]),
+            "invoices": pd.DataFrame([{
+                "invoice_id": "INV-300", "po_id": "PO-300", "supplier_id": "SUP-3",
+                "invoice_amount": 100, "currency": "NGN",
+            }]),
+            "payments": pd.DataFrame([
+                {"payment_id": "PAY-1", "payment_reference": "BANK-300",
+                 "invoice_id": "INV-300", "supplier_id": "SUP-3",
+                 "payment_amount": 70, "payment_status": "Paid", "currency": "NGN"},
+                {"payment_id": "PAY-2", "payment_reference": "BANK-300",
+                 "invoice_id": "INV-300", "supplier_id": "SUP-3",
+                 "payment_amount": 70, "payment_status": "Paid", "currency": "NGN"},
+            ]),
+        }, verbose=False, with_ml=False)
+        findings = result["findings"]
+        types = set(findings["finding_type"])
+        self.assertIn("Duplicate payment reference", types)
+        self.assertIn("Payments exceed invoice amount", types)
+
+
 if __name__ == "__main__":
     unittest.main()
