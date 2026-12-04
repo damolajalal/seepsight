@@ -305,7 +305,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 f"{top['Commodity / product']} has its {extreme} historical average purchase price in {month_name} "
                 f"at {price_text} per {top['Unit of measure']}; the same calendar-month extreme appears in "
                 f"{int(top['Years with same seasonal price extreme'])} observed year(s). "
-                "This is a historical buying-price pattern, not proof that harvest, scarcity or any single factor caused it. "
+                "This is a recurring historical buying-price pattern, not proof that harvest, scarcity or any single factor caused it. "
                 "Compare quality, location, delivery terms, storage and financing costs before changing purchase timing."
                 + unit_note
             )
