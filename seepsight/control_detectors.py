@@ -312,3 +312,36 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
                 "evidence": "Aggregated non-void payment records exceed the matched invoice total; confirm credit notes, refunds, withholding and currency before recovery action",
             })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_payments_without_matching_invoice(payments: pd.DataFrame,
+                                             invoices: pd.DataFrame) -> pd.DataFrame:
+    """Flag non-void payment records whose invoice identifier is absent or unmatched."""
+    columns = ["control", "source_row", "payment_id", "payment_reference",
+               "invoice_id", "supplier_id", "currency", "payment_amount", "evidence"]
+    if payments.empty or "invoice_id" not in payments.columns:
+        return pd.DataFrame(columns=columns)
+    p = payments.copy()
+    if "payment_status" in p.columns:
+        status = p["payment_status"].astype("string").str.strip().str.casefold()
+        p = p[~status.isin({"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"})]
+    valid_invoice_ids = set()
+    if not invoices.empty and "invoice_id" in invoices.columns:
+        valid_invoice_ids = set(invoices["invoice_id"].dropna().astype(str).str.strip())
+    ids = p["invoice_id"].astype("string").str.strip()
+    missing = ids.isna() | ids.eq("") | ~ids.isin(valid_invoice_ids)
+    rows = []
+    for idx in p.index[missing]:
+        row = p.loc[idx]
+        rows.append({
+            "control": "Payment without matching invoice",
+            "source_row": int(idx),
+            "payment_id": str(row.get("payment_id", "")),
+            "payment_reference": str(row.get("payment_reference", row.get("bank_reference", ""))),
+            "invoice_id": str(row.get("invoice_id", "")),
+            "supplier_id": str(row.get("supplier_id", "")),
+            "currency": str(row.get("currency", "")),
+            "payment_amount": pd.to_numeric(pd.Series([row.get("payment_amount")]), errors="coerce").iloc[0],
+            "evidence": "Payment record has no invoice identifier or its invoice identifier is absent from the supplied invoice dataset; verify source coverage and matching records before treating as unsupported payment",
+        })
+    return pd.DataFrame(rows, columns=columns)
