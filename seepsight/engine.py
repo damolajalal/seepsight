@@ -1681,6 +1681,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
         "Payments exceed invoice amount": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
         "Payment without matching invoice": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
+        "Purchases against rejected requisitions": "ready" if "orders" in typed_tables and "requisitions" in typed_tables and "requisition_id" in typed_tables.get("orders", pd.DataFrame()).columns and "requisition_id" in typed_tables.get("requisitions", pd.DataFrame()).columns and "requisition_status" in typed_tables.get("requisitions", pd.DataFrame()).columns else "skipped - needs orders with requisition IDs and requisitions with explicit status",
     })
     result["supplemental_tables"] = supplemental
     result["normalized_tables"] = {
