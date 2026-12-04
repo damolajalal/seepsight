@@ -345,3 +345,37 @@ def detect_payments_without_matching_invoice(payments: pd.DataFrame,
             "evidence": "Payment record has no invoice identifier or its invoice identifier is absent from the supplied invoice dataset; verify source coverage and matching records before treating as unsupported payment",
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_purchases_against_expired_contracts(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag POs dated after an explicitly recorded contract expiry date.
+
+    Requires a matched contract identifier, PO date and contract end date.
+    Missing dates/IDs are skipped. This is a review candidate, not proof that
+    the purchase was unauthorised; extensions and amendments must be checked.
+    """
+    columns = ["control", "source_row", "po_id", "contract_id", "supplier",
+               "po_date", "contract_end_date", "evidence"]
+    required = {"contract_id", "po_date", "contract_end_date"}
+    if frame.empty or not required.issubset(frame.columns):
+        return pd.DataFrame(columns=columns)
+    work = frame.copy()
+    po_date = pd.to_datetime(work["po_date"], errors="coerce")
+    end_date = pd.to_datetime(work["contract_end_date"], errors="coerce")
+    contract_id = work["contract_id"].astype("string").str.strip()
+    valid = contract_id.notna() & contract_id.ne("") & po_date.notna() & end_date.notna()
+    expired = valid & (po_date.dt.normalize() > end_date.dt.normalize())
+    rows = []
+    for idx in work.index[expired]:
+        row = work.loc[idx]
+        rows.append({
+            "control": "Purchase against expired contract",
+            "source_row": int(idx) if str(idx).lstrip("-").isdigit() else str(idx),
+            "po_id": str(row.get("po_id", "")),
+            "contract_id": str(row["contract_id"]),
+            "supplier": str(row.get("supplier", "")),
+            "po_date": po_date.loc[idx],
+            "contract_end_date": end_date.loc[idx],
+            "evidence": "Purchase-order date is later than the matched contract expiry date; verify approved extensions, amendments, grace periods and contract scope before escalation",
+        })
+    return pd.DataFrame(rows, columns=columns)
