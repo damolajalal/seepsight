@@ -209,3 +209,30 @@ def detect_unapproved_supplier_purchases(frame: pd.DataFrame) -> pd.DataFrame:
             "evidence": "Supplier master explicitly records a non-approved status; verify status effective date and purchase authorisation",
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_inventory_reorder_risks(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag stock at/below its recorded reorder threshold; not a stockout prediction."""
+    columns = ["control", "source_row", "product_id", "sku", "warehouse",
+               "stock_on_hand", "reorder_level", "shortfall_to_reorder", "evidence"]
+    required = {"stock_on_hand", "reorder_level"}
+    if not required.issubset(frame.columns) or frame.empty:
+        return pd.DataFrame(columns=columns)
+    stock = pd.to_numeric(frame["stock_on_hand"], errors="coerce")
+    threshold = pd.to_numeric(frame["reorder_level"], errors="coerce")
+    mask = stock.notna() & threshold.notna() & (stock <= threshold) & (stock >= 0) & (threshold >= 0)
+    rows = []
+    for idx in frame.index[mask]:
+        row = frame.loc[idx]
+        rows.append({
+            "control": "Inventory at or below reorder level",
+            "source_row": int(idx),
+            "product_id": str(row.get("product_id", "")),
+            "sku": str(row.get("sku", "")),
+            "warehouse": str(row.get("warehouse", "")),
+            "stock_on_hand": float(stock.loc[idx]),
+            "reorder_level": float(threshold.loc[idx]),
+            "shortfall_to_reorder": float(max(0, threshold.loc[idx] - stock.loc[idx])),
+            "evidence": "Recorded stock is at or below the supplied reorder threshold; verify snapshot date, reservations, lead time and demand before action",
+        })
+    return pd.DataFrame(rows, columns=columns)
