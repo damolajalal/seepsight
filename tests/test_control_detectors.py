@@ -88,3 +88,21 @@ def test_unapproved_supplier_control_skips_without_supplier_master_status():
     assert detect_unapproved_supplier_purchases(
         pd.DataFrame([{"po_id": "PO-1", "supplier": "Acme"}])
     ).empty
+
+
+def test_inventory_reorder_control_flags_stock_at_or_below_threshold():
+    data = pd.DataFrame([
+        {"product_id": "ITEM-1", "stock_on_hand": 5, "reorder_level": 10},
+        {"product_id": "ITEM-2", "stock_on_hand": 10, "reorder_level": 10},
+        {"product_id": "ITEM-3", "stock_on_hand": 20, "reorder_level": 10},
+        {"product_id": "ITEM-4", "stock_on_hand": None, "reorder_level": 10},
+    ])
+    findings = detect_inventory_reorder_risks(data)
+    assert len(findings) == 2
+    assert set(findings["product_id"]) == {"ITEM-1", "ITEM-2"}
+
+
+def test_inventory_reorder_control_skips_when_threshold_missing():
+    assert detect_inventory_reorder_risks(
+        pd.DataFrame([{"product_id": "ITEM-1", "stock_on_hand": 1}])
+    ).empty
