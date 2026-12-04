@@ -381,3 +381,21 @@ if __name__ == "__main__":
         self.assertIn("Purchase against expired contract", set(findings["finding_type"]))
         control = findings[findings["finding_type"] == "Purchase against expired contract"].iloc[0]
         self.assertIn("verify approved extensions", control["evidence"])
+
+
+
+    def test_repeated_supplier_returns_integrate_with_returns_dataset(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-500", "supplier": "Acme", "supplier_id": "SUP-500",
+                "po_date": "2026-06-01", "ordered_qty": 10, "po_unit_price": 20,
+            }]),
+            "returns": pd.DataFrame([
+                {"return_id": "RET-500-A", "po_id": "PO-500", "return_qty": 2, "return_reason": "Damaged"},
+                {"return_id": "RET-500-B", "po_id": "PO-500", "return_qty": 1, "return_reason": "Quality dispute"},
+            ]),
+        }, verbose=False, with_ml=False)
+        findings = result["findings"]
+        self.assertIn("Repeated supplier returns or disputes", set(findings["finding_type"]))
+        control = findings[findings["finding_type"] == "Repeated supplier returns or disputes"].iloc[0]
+        self.assertIn("2 distinct return/dispute records", control["evidence"])
