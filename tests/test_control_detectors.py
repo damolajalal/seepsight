@@ -4,6 +4,7 @@ from seepsight.control_detectors import (
     detect_duplicate_invoices,
     detect_duplicate_purchase_orders,
     detect_contract_price_violations,
+    detect_unapproved_supplier_purchases,
 )
 
 
@@ -69,3 +70,21 @@ def test_contract_price_violation_respects_contract_dates():
     findings = detect_contract_price_violations(data)
     assert len(findings) == 1
     assert findings.iloc[0]["po_id"] == "PO-2"
+
+
+def test_unapproved_supplier_control_flags_only_explicit_nonapproved_status():
+    data = pd.DataFrame([
+        {"po_id": "PO-1", "supplier": "Acme", "supplier_status": "Suspended"},
+        {"po_id": "PO-2", "supplier": "Beta", "supplier_status": "Approved"},
+        {"po_id": "PO-3", "supplier": "Gamma", "supplier_status": "Pending review"},
+        {"po_id": "PO-4", "supplier": "Delta", "supplier_status": None},
+    ])
+    findings = detect_unapproved_supplier_purchases(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["po_id"] == "PO-1"
+
+
+def test_unapproved_supplier_control_skips_without_supplier_master_status():
+    assert detect_unapproved_supplier_purchases(
+        pd.DataFrame([{"po_id": "PO-1", "supplier": "Acme"}])
+    ).empty
