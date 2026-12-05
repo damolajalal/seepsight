@@ -236,3 +236,44 @@ def test_rejected_receipt_detector_skips_when_quality_status_is_missing():
     assert detect_rejected_or_poor_quality_receipts(
         pd.DataFrame([{"receipt_id": "R1", "rejected_qty": 5}])
     ).empty
+
+
+from seepsight.control_detectors import detect_invoice_quantity_overbilling
+
+
+def test_invoice_quantity_overbilling_compares_invoice_with_accepted_receipts():
+    invoices = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": "RICE", "invoice_qty": 110},
+        {"po_id": "PO-2", "product_id": "BEANS", "invoice_qty": 50},
+    ])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": "RICE", "accepted_qty": 100, "quality_status": "Accepted"},
+        {"po_id": "PO-2", "product_id": "BEANS", "accepted_qty": 50, "quality_status": "Accepted"},
+    ])
+    findings = detect_invoice_quantity_overbilling(invoices, receipts)
+    assert len(findings) == 1
+    assert findings.iloc[0]["po_id"] == "po-1"
+    assert findings.iloc[0]["overbilled_qty"] == 10
+
+
+def test_invoice_quantity_overbilling_excludes_rejected_receipts_and_skips_missing_evidence():
+    invoices = pd.DataFrame([{"po_id": "PO-1", "invoice_qty": 20}])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "accepted_qty": 0, "quality_status": "Rejected"},
+    ])
+    assert detect_invoice_quantity_overbilling(invoices, receipts).empty
+    assert detect_invoice_quantity_overbilling(
+        invoices, pd.DataFrame([{"po_id": "PO-1"}])
+    ).empty
+
+
+def test_invoice_quantity_overbilling_uses_po_level_when_product_keys_are_incomplete():
+    invoices = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": None, "invoice_qty": 15},
+    ])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": None, "received_qty": 12},
+    ])
+    findings = detect_invoice_quantity_overbilling(invoices, receipts)
+    assert len(findings) == 1
+    assert findings.iloc[0]["overbilled_qty"] == 3
