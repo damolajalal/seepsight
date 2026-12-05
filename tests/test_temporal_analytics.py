@@ -379,5 +379,34 @@ class TemporalAnalyticsTests(unittest.TestCase):
 
 
 
+    def test_commodity_purchase_price_trend_compares_like_for_like_months(self):
+        rows = pd.DataFrame([
+            {"product": "Maize", "po_month": "2025-01", "unit_of_measure": "kg",
+             "ordered_qty": 10, "avg_po_unit_price": 100, "orders": 2},
+            {"product": "Maize", "po_month": "2025-02", "unit_of_measure": "kg",
+             "ordered_qty": 20, "avg_po_unit_price": 120, "orders": 3},
+        ])
+        result = answer_question(
+            {"commodity_month": rows},
+            "Show maize purchase price trend over time",
+            currency="NGN",
+        )
+        self.assertIn("increased", result["answer"])
+        self.assertIn("NGN 100.00", result["answer"])
+        self.assertIn("NGN 120.00", result["answer"])
+        self.assertIn("+20.0%", result["answer"])
+        self.assertEqual(result["table"].iloc[0]["Unit of measure"], "kg")
+
+    def test_commodity_price_trend_requires_two_dated_observations(self):
+        result = answer_question(
+            {"commodity_month": pd.DataFrame([{
+                "product": "Rice", "po_month": "2025-01", "unit_of_measure": "tonne",
+                "ordered_qty": 10, "avg_po_unit_price": 500, "orders": 1,
+            }])},
+            "Show rice purchase price trend",
+            currency="NGN",
+        )
+        self.assertIn("At least two dated purchase-price observations", result["answer"])
+
 if __name__ == "__main__":
     unittest.main()
