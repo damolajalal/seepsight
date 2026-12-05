@@ -249,6 +249,15 @@ CONTRACT = {
     "estimated_total_amount": dict(kind="number", required=False, desc="Estimated requisition total", names=["estimatedtotalamount", "estimatedamount"]),
     "requisition_status": dict(kind="text", required=False, desc="Requisition status", names=["requisitionstatus", "requeststatus"]),
     "approved_by": dict(kind="text", required=False, desc="Approver name or identifier", names=["approvedby", "authorisedby", "authorizedby"]),
+    "budget_id": dict(kind="text", required=False, desc="Approved budget identifier", names=["budgetid", "budgetcode", "budgetnumber", "budgetreference"]),
+    "period_start": dict(kind="date", required=False, desc="Start date of budget period", names=["periodstart", "budgetstartdate", "fiscalperiodstart", "budgetperiodstart"]),
+    "period_end": dict(kind="date", required=False, desc="End date of budget period", names=["periodend", "budgetenddate", "fiscalperiodend", "budgetperiodend"]),
+    "budget_amount": dict(kind="number", required=False, desc="Approved budget amount", names=["budgetamount", "approvedbudget", "allocatedbudget", "budgetvalue"]),
+    "budget_status": dict(kind="text", required=False, desc="Budget approval status", names=["budgetstatus", "approvalstatus", "authorizationstatus"]),
+    "department": dict(kind="text", required=False, desc="Department or cost centre", names=["department", "dept", "costcentre", "costcenter"]),
+    "category": dict(kind="text", required=False, desc="Budget or procurement category", names=["category", "commoditycategory", "productcategory"]),
+    "branch_id": dict(kind="text", required=False, desc="Stable branch/site identifier", names=["branchid", "siteid", "locationid", "branchcode", "sitecode", "depotid"]),
+
 }
 REQUIRED = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price"]
 # Preserve the flat-file contract so new optional entities do not appear as missing
