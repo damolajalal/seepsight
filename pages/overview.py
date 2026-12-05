@@ -365,6 +365,91 @@ else:
 
 
 # =========================================================
+# 6. BUDGET AND INVENTORY VISIBILITY
+# =========================================================
+
+supplemental = w.get("supplemental_tables")
+supplemental = supplemental if isinstance(supplemental, dict) else {}
+
+st.markdown("### Budget oversight")
+budgets = supplemental.get("budgets")
+if isinstance(budgets, pd.DataFrame) and not budgets.empty:
+    budget_data = budgets.copy()
+    if "budget_status" in budget_data.columns:
+        status = budget_data["budget_status"].fillna("").astype(str).str.strip().str.casefold()
+        budget_data = budget_data[status.str.contains(r"approved|active", regex=True)]
+    else:
+        budget_data = pd.DataFrame()
+    if "currency" in budget_data.columns:
+        budget_data = budget_data[
+            budget_data["currency"].fillna("").astype(str).str.upper() == str(cur).upper()
+        ]
+    if {"budget_amount", "period_start", "period_end"}.issubset(budget_data.columns):
+        budget_data["budget_amount"] = pd.to_numeric(budget_data["budget_amount"], errors="coerce")
+        budget_data = budget_data.dropna(subset=["budget_amount", "period_start", "period_end"])
+        budget_data = budget_data[budget_data["budget_amount"] > 0]
+    else:
+        budget_data = pd.DataFrame()
+    if not budget_data.empty:
+        total_budget = float(budget_data["budget_amount"].sum())
+        st.metric(f"Approved budget recorded ({cur})", f"{total_budget:,.2f}")
+        st.caption(
+            f"{len(budget_data):,} approved/active budget record(s). "
+            "This is allocated budget, not remaining budget or utilisation; purchase commitments "
+            "are not yet reconciled to budget periods and cost centres in this dashboard."
+        )
+        display_cols = [
+            col for col in ("budget_id", "department", "category", "branch_id",
+                            "period_start", "period_end", "budget_amount", "currency")
+            if col in budget_data.columns
+        ]
+        st.dataframe(budget_data[display_cols], hide_index=True, width="stretch")
+    else:
+        st.info("Budget records were uploaded, but approved status, amount, period or matching currency is incomplete.")
+else:
+    st.info("No budget dataset is available in this company's saved analysis.")
+
+st.markdown("### Inventory and stock position")
+inventory = supplemental.get("inventory")
+if isinstance(inventory, pd.DataFrame) and not inventory.empty:
+    stock = inventory.copy()
+    required_stock = {"product_id", "stock_on_hand", "reorder_level"}
+    if required_stock.issubset(stock.columns):
+        stock["stock_on_hand"] = pd.to_numeric(stock["stock_on_hand"], errors="coerce")
+        stock["reorder_level"] = pd.to_numeric(stock["reorder_level"], errors="coerce")
+        stock = stock.dropna(subset=["stock_on_hand", "reorder_level"])
+        if "as_of_date" in stock.columns:
+            stock["_snapshot_date"] = pd.to_datetime(stock["as_of_date"], errors="coerce")
+            group_keys = [
+                col for col in ("product_id", "branch_id", "warehouse")
+                if col in stock.columns
+            ]
+            if group_keys and stock["_snapshot_date"].notna().any():
+                stock = stock.sort_values("_snapshot_date").drop_duplicates(group_keys, keep="last")
+        if not stock.empty:
+            low_stock = stock[stock["stock_on_hand"] <= stock["reorder_level"]]
+            col1, col2 = st.columns(2)
+            col1.metric("Stock records reviewed", f"{len(stock):,}")
+            col2.metric("At or below reorder level", f"{len(low_stock):,}")
+            display_cols = [
+                col for col in ("product_id", "sku", "branch_id", "warehouse",
+                                "stock_on_hand", "reorder_level", "as_of_date", "stock_status")
+                if col in stock.columns
+            ]
+            st.dataframe(stock[display_cols], hide_index=True, width="stretch")
+            st.caption(
+                "Reorder flags compare recorded stock-on-hand with the supplied reorder level. "
+                "They are only as current as the inventory snapshot date."
+            )
+        else:
+            st.info("Inventory records are present, but stock-on-hand or reorder-level values are incomplete.")
+    else:
+        st.info("Inventory data needs product ID, stock-on-hand and reorder-level fields before stock risk can be assessed.")
+else:
+    st.info("No inventory dataset is available in this company's saved analysis.")
+
+
+# =========================================================
 # 6. DELIVERY AND APPROVAL PERFORMANCE
 # =========================================================
 
