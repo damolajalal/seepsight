@@ -241,6 +241,83 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         )
         if named_product:
             frame = frame[frame[entity_col].astype(str).str.casefold() == named_product.casefold()].copy()
+        regional_question = any(word in lower for word in (
+            "regional", "region", "across states", "between states",
+            "which state", "which location", "where is", "cheapest region",
+        ))
+        if regional_question:
+            region_col = _column(frame, (
+                "region", "delivery_region", "state", "location", "branch",
+                "delivery_location", "market_location",
+            ))
+            currency_col = _column(frame, ("currency", "cur"))
+            if not region_col:
+                message = (
+                    "Regional commodity comparison is unavailable because the saved commodity history "
+                    "does not contain a recognised region, state, location or branch field. "
+                    "Map a consistent purchasing or delivery location and rerun the analysis."
+                )
+                return (finish(message) if finish else {"answer": message, "table": None})
+            frame["_region"] = frame[region_col].astype(str).str.strip()
+            frame = frame[frame[region_col].notna() & frame["_region"].ne("") &
+                          ~frame["_region"].str.casefold().isin(("unknown", "not recorded", "nan", "none"))].copy()
+            frame["_currency"] = (
+                frame[currency_col].fillna("").astype(str).str.strip().str.upper()
+                if currency_col else str(currency).upper()
+            )
+            frame["_weighted_value"] = frame["_price"] * frame["_quantity"]
+            frame["_month_key"] = frame["_period"].dt.to_period("M").astype(str)
+            regional_rows = []
+            for (product_name, unit_name, currency_name), group in frame.groupby(
+                [entity_col, "_unit", "_currency"], dropna=True
+            ):
+                # Compare only the latest month shared by at least two regions.
+                region_months = group.groupby("_month_key")["_region"].nunique()
+                common_months = region_months[region_months >= 2]
+                if common_months.empty:
+                    continue
+                latest_month = sorted(common_months.index)[-1]
+                period_rows = group[group["_month_key"] == latest_month]
+                regional = period_rows.groupby("_region").agg(
+                    weighted_value=("_weighted_value", "sum"),
+                    quantity=("_quantity", "sum"),
+                    orders=("_quantity", "size"),
+                ).reset_index()
+                regional = regional[regional["quantity"].gt(0)].copy()
+                regional["average_purchase_price"] = regional["weighted_value"] / regional["quantity"]
+                for _, row in regional.iterrows():
+                    regional_rows.append({
+                        "Commodity / product": product_name,
+                        "Region": row["_region"],
+                        "Comparison month": latest_month,
+                        "Currency": currency_name,
+                        "Unit of measure": unit_name,
+                        "Average purchase price": float(row["average_purchase_price"]),
+                        "Ordered quantity": float(row["quantity"]),
+                        "Orders": int(row["orders"]),
+                    })
+            if not regional_rows:
+                message = (
+                    "There are not at least two regions with comparable dated purchase prices "
+                    "for the same commodity, unit and currency. Seepsight will not compare "
+                    "different periods, units or currencies."
+                )
+                return (finish(message) if finish else {"answer": message, "table": None})
+            table = pd.DataFrame(regional_rows).sort_values(
+                ["Commodity / product", "Comparison month", "Average purchase price"]
+            ).reset_index(drop=True)
+            prefer_low = any(word in lower for word in ("cheapest", "cheaper", "lowest", "lower price"))
+            table = table.sort_values("Average purchase price", ascending=prefer_low)
+            top = table.iloc[0]
+            conclusion = "lowest" if prefer_low else "highest"
+            message = (
+                f"{top['Commodity / product']} has the {conclusion} recorded buying price among comparable regions in "
+                f"{top['Comparison month']}: {top['Region']} at "
+                f"{_money(top['Currency'], top['Average purchase price'])} per {top['Unit of measure']}. "
+                "This compares recorded company purchase prices, not live regional market quotes. "
+                "Check quality, delivery terms, supplier mix and location coverage before acting."
+            )
+            return (finish(message, table) if finish else {"answer": message, "table": table})
         # A row marked as mixed units cannot support a valid per-unit price comparison.
         frame = frame[~frame["_unit"].str.casefold().eq("mixed units")].copy()
         if frame.empty:
