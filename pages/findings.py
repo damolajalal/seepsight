@@ -172,6 +172,10 @@ else:
         f"Control coverage: {ready_count} of {total_checks} recorded checks ready; "
         f"{len(skipped)} skipped or incomplete."
     )
+    st.caption(
+        "Ready means the required fields are mapped. It does not guarantee every source "
+        "row is complete or that a control can detect issues outside the supplied records."
+    )
     if skipped:
         st.warning(
             f"{len(skipped)} procurement check(s) could not run with the available data. "
