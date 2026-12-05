@@ -69,6 +69,7 @@ def load_pack(folder, name, kind):
         "risk": _read(folder, "risk_orders.csv"),
         "explanations": _read(folder, "explanations.csv"),
         "scorecard": _read(folder, "scorecard.csv"),
+        "supplemental_tables": {},
     }
 
 
@@ -113,6 +114,12 @@ def from_result(result, company, company_id):
         )
 
     pack["company_id"] = company_id
+    supplemental = result.get("supplemental_tables", {})
+    pack["supplemental_tables"] = {
+        str(name): frame.copy()
+        for name, frame in supplemental.items()
+        if isinstance(name, str) and isinstance(frame, pd.DataFrame)
+    } if isinstance(supplemental, dict) else {}
 
     return pack
 
@@ -162,9 +169,21 @@ def persist(pack, analysis_id):
         raise TypeError("A valid company workspace is required.")
     company_id = pack.get("company_id")
     table_names = ("findings", "evidence", "exposure", "monthly", "supplier_month", "commodity_month", "risk", "explanations", "scorecard")
+    supplemental = pack.get("supplemental_tables", {})
+    if isinstance(supplemental, dict):
+        for dataset_name, frame in supplemental.items():
+            if (
+                isinstance(dataset_name, str)
+                and dataset_name.replace("_", "").isalnum()
+                and isinstance(frame, pd.DataFrame)
+            ):
+                table_names += (f"supplemental__{dataset_name}",)
     tables = {}
     for name in table_names:
-        frame = pack.get(name)
+        if name.startswith("supplemental__"):
+            frame = supplemental.get(name.split("__", 1)[1]) if isinstance(supplemental, dict) else None
+        else:
+            frame = pack.get(name)
         if frame is None:
             tables[name] = []
         elif isinstance(frame, pd.DataFrame):
@@ -270,6 +289,11 @@ def restore_latest(company_id, analysis_id=None):
         "supplier_month", "commodity_month", "risk", "explanations", "scorecard",
     ):
         pack[name] = pd.DataFrame(tables.get(name, []))
+    pack["supplemental_tables"] = {
+        table_name.split("__", 1)[1]: pd.DataFrame(rows)
+        for table_name, rows in tables.items()
+        if isinstance(table_name, str) and table_name.startswith("supplemental__")
+    }
 
     cache[cache_key] = {"fetched_at": now, "pack": pack}
     return pack
