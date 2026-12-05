@@ -160,27 +160,32 @@ skipped = {
     if str(status).lower() != "ready"
 }
 
-if skipped:
-    st.warning(
-        f"{len(skipped)} procurement check(s) could not run with the available data. "
-        "The findings below are not a complete review of all 20 controls."
-    )
-    with st.expander("Checks requiring more data or corrected mappings", expanded=len(f) == 0):
-        for name, status in skipped.items():
-            st.write(f"- **{name}:** {status}")
-elif not detector_status:
+if not detector_status:
     st.warning(
         "Detector coverage was not recorded for this analysis. "
         "Do not treat the results as a complete review."
     )
-elif len(f) == 0:
-    st.info(
-        "The recorded checks completed without identifying a qualifying discrepancy. "
-        "This does not rule out issues outside the available data."
+else:
+    ready_count = len(detector_status) - len(skipped)
+    total_checks = len(detector_status)
+    st.caption(
+        f"Control coverage: {ready_count} of {total_checks} recorded checks ready; "
+        f"{len(skipped)} skipped or incomplete."
     )
-    with st.expander("Checks run", expanded=False):
+    if skipped:
+        st.warning(
+            f"{len(skipped)} procurement check(s) could not run with the available data. "
+            "The findings below are not a complete review of all recorded controls."
+        )
+    elif len(f) == 0:
+        st.info(
+            "The recorded checks completed without identifying a qualifying discrepancy. "
+            "This does not rule out issues outside the available data."
+        )
+    with st.expander("View procurement control coverage", expanded=bool(skipped)):
         for name, status in detector_status.items():
-            st.write(f"- **{name}:** {status}")
+            marker = "Ready" if str(status).lower() == "ready" else "Needs data"
+            st.write(f"- **{name}:** {marker} — {status}")
 
 if len(f) == 0:
     st.page_link("pages/connect.py", label="Review data and run checks again",
