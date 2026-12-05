@@ -53,6 +53,8 @@ suggestions = [
     "How has purchasing spend changed over time?",
     "Which issue type contributes the most exposure?",
     "How many findings were identified?",
+    "Compare commodity buying prices across regions.",
+    "Which commodity has the biggest change in buying price?",
     "What should we investigate first?",
 ]
 st.markdown("### Ask a procurement question")
