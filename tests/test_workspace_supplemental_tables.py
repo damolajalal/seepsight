@@ -47,6 +47,41 @@ class SupplementalWorkspaceTests(unittest.TestCase):
         self.assertEqual(tables["supplemental__budgets"][0]["budget_id"], "B-1")
         self.assertEqual(tables["supplemental__inventory"][0]["product_id"], "P-1")
 
+    def test_restore_latest_rebuilds_supplemental_tables(self):
+        saved = {
+            "analysis_id": "analysis-1",
+            "summary": {
+                "company_name": "Company A",
+                "currency": "NGN",
+                "kind": "company",
+                "dataset_group_id": "dataset-group-1",
+            },
+            "tables": {
+                "findings": [], "evidence": [], "exposure": [], "monthly": [],
+                "supplier_month": [], "commodity_month": [], "risk": [],
+                "explanations": [], "scorecard": [],
+                "supplemental__budgets": [
+                    {"budget_id": "B-1", "budget_amount": 5000}
+                ],
+                "supplemental__inventory": [
+                    {"product_id": "P-1", "stock_on_hand": 8}
+                ],
+            },
+        }
+        with patch.dict(workspace.st.session_state, {}, clear=True), patch.object(
+            workspace.firestore_db, "get_latest_analysis_workspace", return_value=saved
+        ):
+            restored = workspace.restore_latest("company-a", "analysis-1")
+
+        self.assertEqual(restored["company_id"], "company-a")
+        self.assertEqual(restored["dataset_group_id"], "dataset-group-1")
+        self.assertEqual(
+            restored["supplemental_tables"]["budgets"].iloc[0]["budget_id"], "B-1"
+        )
+        self.assertEqual(
+            restored["supplemental_tables"]["inventory"].iloc[0]["product_id"], "P-1"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
