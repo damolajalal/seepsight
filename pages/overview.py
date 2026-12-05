@@ -317,11 +317,28 @@ if not commodity.empty and {"product", "po_month", "avg_po_unit_price", "unit_of
             )
             if selected_location != "All available locations":
                 product_data = product_data[product_data["branch"].astype(str) == selected_location]
-        price_trend = (
-            product_data.groupby("po_month", as_index=False)["avg_po_unit_price"]
-            .mean()
-            .sort_values("po_month")
-        )
+        if "ordered_qty" in product_data.columns:
+            product_data["ordered_qty"] = pd.to_numeric(product_data["ordered_qty"], errors="coerce")
+            weighted = product_data.dropna(subset=["ordered_qty"])
+            weighted = weighted[weighted["ordered_qty"] > 0]
+        else:
+            weighted = pd.DataFrame()
+        if not weighted.empty:
+            weighted = weighted.assign(
+                _weighted_price=weighted["avg_po_unit_price"] * weighted["ordered_qty"]
+            )
+            price_trend = (
+                weighted.groupby("po_month", as_index=False)
+                .agg(_weighted_price=("_weighted_price", "sum"), _quantity=("ordered_qty", "sum"))
+            )
+            price_trend["avg_po_unit_price"] = price_trend["_weighted_price"] / price_trend["_quantity"]
+            price_trend = price_trend[["po_month", "avg_po_unit_price"]].sort_values("po_month")
+        else:
+            price_trend = (
+                product_data.groupby("po_month", as_index=False)["avg_po_unit_price"]
+                .mean()
+                .sort_values("po_month")
+            )
         if not price_trend.empty:
             st.line_chart(
                 price_trend.set_index("po_month")[["avg_po_unit_price"]],
