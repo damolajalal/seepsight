@@ -526,3 +526,84 @@ def detect_purchases_against_rejected_requisitions(
             ),
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_invoice_quantity_overbilling(
+    invoices: pd.DataFrame, receipts: pd.DataFrame, tolerance: float = 0.0
+) -> pd.DataFrame:
+    """Compare invoiced quantities with accepted quantities on confirmed receipts.
+
+    Uses PO and product identifiers when both sources provide complete product
+    keys; otherwise reconciles at PO level. Explicitly rejected receipts are
+    excluded. A finding is a review candidate, not proof of financial loss.
+    """
+    columns = [
+        "control", "po_id", "product_id", "invoice_qty", "accepted_qty",
+        "overbilled_qty", "evidence",
+    ]
+    if invoices.empty or receipts.empty:
+        return pd.DataFrame(columns=columns)
+    if not {"po_id", "invoice_qty"}.issubset(invoices.columns):
+        return pd.DataFrame(columns=columns)
+    receipt_qty = (
+        "accepted_qty" if "accepted_qty" in receipts.columns
+        else "received_qty" if "received_qty" in receipts.columns
+        else None
+    )
+    if receipt_qty is None or "po_id" not in receipts.columns:
+        return pd.DataFrame(columns=columns)
+
+    invoice = invoices.copy()
+    receipt = receipts.copy()
+    invoice["_qty"] = pd.to_numeric(invoice["invoice_qty"], errors="coerce")
+    receipt["_qty"] = pd.to_numeric(receipt[receipt_qty], errors="coerce")
+    invoice["_po_key"] = invoice["po_id"].astype("string").str.strip().str.casefold()
+    receipt["_po_key"] = receipt["po_id"].astype("string").str.strip().str.casefold()
+    invoice_valid = invoice["_po_key"].notna() & invoice["_po_key"].ne("")
+    invoice_valid &= invoice["_qty"].notna() & (invoice["_qty"] >= 0)
+    receipt_valid = receipt["_po_key"].notna() & receipt["_po_key"].ne("")
+    receipt_valid &= receipt["_qty"].notna() & (receipt["_qty"] >= 0)
+
+    if "quality_status" in receipt.columns:
+        quality = receipt["quality_status"].astype("string").str.strip().str.casefold()
+        receipt_valid &= ~quality.isin({
+            "rejected", "poor", "poor quality", "failed", "damaged",
+            "defective", "unsatisfactory", "not accepted",
+        })
+
+    use_product = (
+        "product_id" in invoice.columns and "product_id" in receipt.columns
+        and invoice.loc[invoice_valid, "product_id"].notna().all()
+        and receipt.loc[receipt_valid, "product_id"].notna().all()
+    )
+    keys = ["_po_key"]
+    if use_product:
+        invoice["_product_key"] = invoice["product_id"].astype("string").str.strip().str.casefold()
+        receipt["_product_key"] = receipt["product_id"].astype("string").str.strip().str.casefold()
+        invoice_valid &= invoice["_product_key"].notna() & invoice["_product_key"].ne("")
+        receipt_valid &= receipt["_product_key"].notna() & receipt["_product_key"].ne("")
+        keys.append("_product_key")
+
+    invoiced = invoice.loc[invoice_valid].groupby(keys, dropna=False)["_qty"].sum().rename("invoice_qty")
+    accepted = receipt.loc[receipt_valid].groupby(keys, dropna=False)["_qty"].sum().rename("accepted_qty")
+    matched = pd.concat([invoiced, accepted], axis=1).dropna()
+    rows = []
+    for key, row in matched.iterrows():
+        difference = float(row["invoice_qty"] - row["accepted_qty"])
+        if difference <= float(tolerance):
+            continue
+        key_values = key if isinstance(key, tuple) else (key,)
+        rows.append({
+            "control": "Invoice quantity exceeds accepted receipt",
+            "po_id": str(key_values[0]),
+            "product_id": str(key_values[1]) if use_product else "",
+            "invoice_qty": float(row["invoice_qty"]),
+            "accepted_qty": float(row["accepted_qty"]),
+            "overbilled_qty": difference,
+            "evidence": (
+                f"Matched invoice lines total {row['invoice_qty']:g} units while "
+                f"confirmed accepted receipt records total {row['accepted_qty']:g}; "
+                "verify credit notes, replacement deliveries, unit of measure and receipt coverage."
+            ),
+        })
+    return pd.DataFrame(rows, columns=columns)
