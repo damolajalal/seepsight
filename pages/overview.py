@@ -283,6 +283,71 @@ with right:
 
 
 # =========================================================
+# 6. COMMODITY BUYING PRICE INTELLIGENCE
+# =========================================================
+
+commodity = w.get("commodity_month")
+if not isinstance(commodity, pd.DataFrame):
+    commodity = pd.DataFrame()
+
+st.markdown('<div class="sp-section-kicker">Commodity intelligence</div>', unsafe_allow_html=True)
+st.markdown("### Recorded commodity buying prices")
+st.caption(
+    "Track the prices recorded in your own purchase orders. These are historical company buying prices, "
+    "not live market quotations or external market benchmarks."
+)
+
+if not commodity.empty and {"product", "po_month", "avg_po_unit_price", "unit_of_measure"}.issubset(commodity.columns):
+    price_data = commodity.copy()
+    price_data["avg_po_unit_price"] = pd.to_numeric(price_data["avg_po_unit_price"], errors="coerce")
+    price_data = price_data.dropna(subset=["product", "po_month", "avg_po_unit_price"])
+    price_data = price_data[price_data["avg_po_unit_price"] > 0]
+    if not price_data.empty:
+        products = sorted(price_data["product"].astype(str).unique())
+        selected_product = st.selectbox("Commodity or product", products, key="overview_commodity_product")
+        product_data = price_data[price_data["product"].astype(str) == selected_product].copy()
+        units = sorted(product_data["unit_of_measure"].fillna("Not recorded").astype(str).unique())
+        selected_unit = st.selectbox("Unit of measure", units, key="overview_commodity_unit")
+        product_data = product_data[product_data["unit_of_measure"].fillna("Not recorded").astype(str) == selected_unit]
+        if "branch" in product_data.columns and product_data["branch"].notna().any():
+            locations = sorted(product_data["branch"].dropna().astype(str).unique())
+            selected_location = st.selectbox(
+                "Location", ["All available locations", *locations],
+                key="overview_commodity_location",
+            )
+            if selected_location != "All available locations":
+                product_data = product_data[product_data["branch"].astype(str) == selected_location]
+        price_trend = (
+            product_data.groupby("po_month", as_index=False)["avg_po_unit_price"]
+            .mean()
+            .sort_values("po_month")
+        )
+        if not price_trend.empty:
+            st.line_chart(
+                price_trend.set_index("po_month")[["avg_po_unit_price"]],
+                height=260,
+            )
+            latest = price_trend.iloc[-1]
+            st.metric(
+                f"Latest recorded average price ({selected_unit})",
+                f"{cur} {latest['avg_po_unit_price']:,.2f}",
+            )
+            st.caption(
+                "Monthly averages are calculated from the available product records. "
+                "Compare like-for-like units and locations before drawing conclusions."
+            )
+        else:
+            st.info("No comparable price observations are available for this selection.")
+    else:
+        st.info("Commodity records are present, but no valid unit-price observations are available.")
+else:
+    st.info(
+        "Commodity price trends are not available in this analysis. "
+        "Connect records with product, purchase month, unit of measure and purchase price fields."
+    )
+
+
+# =========================================================
 # 6. DELIVERY AND APPROVAL PERFORMANCE
 # =========================================================
 
