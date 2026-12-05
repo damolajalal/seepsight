@@ -277,3 +277,39 @@ def test_invoice_quantity_overbilling_uses_po_level_when_product_keys_are_incomp
     findings = detect_invoice_quantity_overbilling(invoices, receipts)
     assert len(findings) == 1
     assert findings.iloc[0]["overbilled_qty"] == 3
+
+
+from seepsight.control_detectors import detect_purchase_commitments_over_budget
+
+
+def test_budget_commitment_detector_flags_approved_period_overrun():
+    orders = pd.DataFrame([
+        {"po_id": "P1", "po_date": "2026-01-10", "po_total_amount": 700, "currency": "NGN", "department": "Food"},
+        {"po_id": "P2", "po_date": "2026-01-20", "po_total_amount": 450, "currency": "NGN", "department": "Food"},
+        {"po_id": "P3", "po_date": "2026-02-01", "po_total_amount": 900, "currency": "NGN", "department": "Food"},
+    ])
+    budgets = pd.DataFrame([{"budget_id": "B1", "period_start": "2026-01-01", "period_end": "2026-01-31", "budget_amount": 1000, "budget_status": "Approved", "currency": "NGN", "department": "Food"}])
+    result = detect_purchase_commitments_over_budget(orders, budgets)
+    assert len(result) == 1 and result.iloc[0]["committed_amount"] == 1150
+    assert result.iloc[0]["overrun_amount"] == 150
+
+
+def test_budget_commitment_detector_ignores_draft_wrong_currency_and_period():
+    orders = pd.DataFrame([{"po_id": "P1", "po_date": "2026-01-10", "po_total_amount": 1200, "currency": "NGN"}])
+    budgets = pd.DataFrame([
+        {"budget_id": "B1", "period_start": "2026-01-01", "period_end": "2026-01-31", "budget_amount": 1000, "budget_status": "Draft", "currency": "NGN"},
+        {"budget_id": "B2", "period_start": "2026-01-01", "period_end": "2026-01-31", "budget_amount": 1000, "budget_status": "Approved", "currency": "USD"},
+        {"budget_id": "B3", "period_start": "2026-02-01", "period_end": "2026-02-28", "budget_amount": 1000, "budget_status": "Approved", "currency": "NGN"},
+    ])
+    assert detect_purchase_commitments_over_budget(orders, budgets).empty
+
+
+def test_budget_commitment_detector_estimates_and_excludes_cancelled_orders():
+    orders = pd.DataFrame([
+        {"po_id": "P1", "po_date": "2026-01-10", "ordered_qty": 3, "po_unit_price": 500, "currency": "NGN", "po_status": "Open"},
+        {"po_id": "P2", "po_date": "2026-01-11", "ordered_qty": 10, "po_unit_price": 500, "currency": "NGN", "po_status": "Cancelled"},
+    ])
+    budgets = pd.DataFrame([{"budget_id": "B1", "period_start": "2026-01-01", "period_end": "2026-01-31", "budget_amount": 1000, "budget_status": "Approved", "currency": "NGN"}])
+    result = detect_purchase_commitments_over_budget(orders, budgets)
+    assert len(result) == 1 and result.iloc[0]["committed_amount"] == 1500
+    assert result.iloc[0]["commitment_basis"].startswith("estimated")
