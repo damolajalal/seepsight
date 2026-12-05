@@ -1978,7 +1978,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             # otherwise retain the original company-wide commodity aggregation.
             if "branch" in commodity_source.columns and commodity_source["branch"].notna().any():
                 commodity_group_keys.append("branch")
-            for group_key, group in commodity_source.groupby(commodity_group_keys, dropna=True):
+            for group_key, group in commodity_source.groupby(commodity_group_keys, dropna=False):
                 product_name, month_name = group_key[:2]
                 branch_name = group_key[2] if len(group_key) > 2 else None
                 ordered = pd.to_numeric(group.get("ordered_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
