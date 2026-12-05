@@ -170,6 +170,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         "over time", "trend", "season", "seasonal", "month", "quarter",
         "deteriorat", "declin", "worsen", "most risky period", "fail",
         "failure", "supply", "shortage", "underperform", "delivery pattern",
+        "regional", "region", "across states", "between states", "which state", "which location",
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
