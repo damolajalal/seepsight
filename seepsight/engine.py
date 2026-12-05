@@ -271,6 +271,7 @@ TABLE_FIELDS = {
     "returns": ["return_id", "po_id", "product_id", "supplier_id", "return_date", "return_qty", "return_reason"],
     "branches": ["branch_id", "branch", "state", "region", "address", "city", "branch_type", "manager_name", "opened_date", "branch_status"],
     "price_amendments": ["amendment_id", "po_id", "contract_id", "supplier_id", "product_id", "original_unit_price", "amended_unit_price", "effective_date", "amendment_approval_date", "amendment_approved_by", "approval_status", "amendment_reason", "currency"],
+    "budgets": ["budget_id", "period_start", "period_end", "budget_amount", "budget_status", "currency", "department", "category", "branch_id"],
 }
 
 # Extensible dataset catalogue. These definitions describe the procurement data
@@ -305,6 +306,7 @@ DATASET_REGISTRY = {
                  "signals": ["branch", "branchcode", "site", "location", "branchname"]},
     "price_amendments": {"label": "Purchase-order price amendments", "required": ["amendment_id", "po_id"],
                          "signals": ["priceamendment", "amendment", "revisedprice", "newunitprice", "pricechange"]},
+    "budgets": {"label": "Approved budgets", "required": ["budget_amount", "period_start", "period_end", "budget_status", "currency"], "signals": ["budget", "budgetamount", "approvedbudget", "fiscalperiod", "budgetperiod"]},
 }
 
 DEFAULT_CONFIG = dict(
@@ -2145,6 +2147,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_rejected_or_poor_quality_receipts,
         detect_purchases_against_rejected_requisitions,
         detect_invoice_quantity_overbilling,
+        detect_purchase_commitments_over_budget,
     )
 
     rows, warnings = [], []
@@ -2154,6 +2157,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     contracts = typed_tables.get("contracts", pd.DataFrame()).copy()
     inventory = typed_tables.get("inventory", pd.DataFrame()).copy()
     receipts = typed_tables.get("receipts", pd.DataFrame()).copy()
+    budgets = typed_tables.get("budgets", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None):
         rows.append({
@@ -2283,6 +2287,16 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             warnings.append(
                 "Invoice quantity reconciliation skipped: invoice quantity and accepted/received receipt quantity are required."
             )
+
+    if not budgets.empty:
+        budget_findings = detect_purchase_commitments_over_budget(orders, budgets)
+        for item in budget_findings.itertuples():
+            add("Purchase commitments exceed approved budget", item.budget_id or "Unidentified budget",
+                item.evidence + f"; commitment basis: {item.commitment_basis}.",
+                first_seen=item.period_start)
+        if ("po_date" not in orders.columns or "currency" not in orders.columns
+                or not {"budget_amount", "period_start", "period_end", "budget_status"}.issubset(budgets.columns)):
+            warnings.append("Budget commitment control skipped: approved dated budgets, currency, PO dates and comparable PO amounts are required.")
 
     requisitions = typed_tables.get("requisitions", pd.DataFrame()).copy()
     if not orders.empty and not requisitions.empty:
