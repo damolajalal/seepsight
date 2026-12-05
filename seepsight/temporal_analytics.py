@@ -246,6 +246,74 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         if frame.empty:
             message = "The selected commodity has mixed units of measure, so Seepsight cannot safely compare its unit prices."
             return (finish(message) if finish else {"answer": message, "table": None})
+        price_trend_question = any(word in lower for word in (
+            "trend", "movement", "change", "increase", "increased", "rising",
+            "rise", "decrease", "decreased", "fall", "falling", "volatility",
+        ))
+        if price_trend_question:
+            # Compare only like-for-like product and unit records. Monthly prices
+            # are quantity-weighted; no currency conversion or market benchmark
+            # is implied by this historical purchase-price view.
+            monthly = frame.groupby(
+                [entity_col, "_unit", "_period"], dropna=True
+            ).apply(
+                lambda group: pd.Series({
+                    "average_purchase_price": float(
+                        (group["_price"] * group["_quantity"]).sum()
+                        / group["_quantity"].sum()
+                    ),
+                    "ordered_quantity": float(group["_quantity"].sum()),
+                    "orders": int(group["orders"].sum()) if "orders" in group else int(len(group)),
+                }),
+                include_groups=False,
+            ).reset_index()
+            trend_rows = []
+            for (product_name, unit_name), history in monthly.groupby(
+                [entity_col, "_unit"], dropna=True
+            ):
+                history = history.sort_values("_period")
+                if len(history) < 2:
+                    continue
+                first = history.iloc[0]
+                latest = history.iloc[-1]
+                first_price = float(first["average_purchase_price"])
+                latest_price = float(latest["average_purchase_price"])
+                change = latest_price - first_price
+                change_pct = (change / first_price) * 100 if first_price else float("nan")
+                monthly_changes = history["average_purchase_price"].pct_change().dropna() * 100
+                volatility = float(monthly_changes.std(ddof=0)) if len(monthly_changes) else float("nan")
+                trend_rows.append({
+                    "Commodity / product": product_name,
+                    "Unit of measure": unit_name,
+                    "First recorded month": first["_period"].strftime("%Y-%m"),
+                    "First average purchase price": first_price,
+                    "Latest recorded month": latest["_period"].strftime("%Y-%m"),
+                    "Latest average purchase price": latest_price,
+                    "Change": change,
+                    "Change (%)": change_pct,
+                    "Monthly price-change volatility (%)": volatility,
+                    "Months observed": int(len(history)),
+                })
+            if not trend_rows:
+                message = "At least two dated purchase-price observations for the same commodity and unit are needed to calculate a price trend."
+                return (finish(message) if finish else {"answer": message, "table": None})
+            trend_table = pd.DataFrame(trend_rows).sort_values(
+                "Change (%)", key=lambda values: values.abs(), ascending=False
+            ).head(15)
+            top = trend_table.iloc[0]
+            direction = "increased" if top["Change"] > 0 else (
+                "decreased" if top["Change"] < 0 else "was unchanged"
+            )
+            message = (
+                f"{top['Commodity / product']} purchase price {direction} from "
+                f"{_money(currency, top['First average purchase price'])} per {top['Unit of measure']} "
+                f"in {top['First recorded month']} to "
+                f"{_money(currency, top['Latest average purchase price'])} per {top['Unit of measure']} "
+                f"in {top['Latest recorded month']} ({top['Change (%)']:+.1f}%). "
+                "This is a comparison of recorded historical buying prices, not a live market quote; "
+                "check quality, location, delivery terms and source coverage before acting."
+            )
+            return (finish(message, trend_table) if finish else {"answer": message, "table": trend_table})
         prefer_low = any(word in lower for word in (
             "cheapest", "cheaper", "cheap", "lowest", "best time to buy",
             "favourable", "favorable", "lower price",
