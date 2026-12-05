@@ -22,7 +22,11 @@ class SampleHeaderMappingTests(unittest.TestCase):
         mapping, _, needs_choice = engine.suggest_mapping(
             budgets, fields=engine.TABLE_FIELDS["budgets"]
         )
-        self.assertEqual(needs_choice, [])
+        self.assertTrue({
+            "budget_id", "period_start", "period_end",
+            "budget_amount", "budget_status", "currency",
+        }.issubset(mapping))
+        self.assertEqual(set(needs_choice), {"department", "category", "branch_id"})
         self.assertEqual(mapping["budget_id"]["column"], "Budget Code")
         self.assertEqual(mapping["period_start"]["column"], "Budget Start Date")
         self.assertEqual(mapping["period_end"]["column"], "Budget End Date")
