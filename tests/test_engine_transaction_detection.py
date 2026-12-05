@@ -172,5 +172,63 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             self.assertEqual(int((evidence["finding_id"] == finding_id).sum()), 1)
 
 
+    def test_all_supplemental_controls_have_field_aware_readiness(self):
+        tables = {
+            "orders": pd.DataFrame(columns=[
+                "po_id", "supplier", "supplier_id", "po_date", "po_unit_price",
+                "po_total_amount", "ordered_qty", "currency", "contract_id",
+                "requisition_id",
+            ]),
+            "invoices": pd.DataFrame(columns=[
+                "invoice_id", "invoice_number", "supplier", "supplier_id",
+                "po_id", "invoice_qty", "invoice_amount",
+            ]),
+            "suppliers": pd.DataFrame(columns=["supplier_id", "supplier", "supplier_status"]),
+            "payments": pd.DataFrame(columns=[
+                "payment_reference", "payment_id", "invoice_id", "payment_amount",
+            ]),
+            "receipts": pd.DataFrame(columns=["po_id", "accepted_qty", "quality_status"]),
+            "contracts": pd.DataFrame(columns=[
+                "contract_id", "contract_unit_price", "contract_end_date",
+            ]),
+            "returns": pd.DataFrame(columns=["return_id", "supplier_id"]),
+            "requisitions": pd.DataFrame(columns=["requisition_id", "requisition_status"]),
+            "inventory": pd.DataFrame(columns=["stock_on_hand", "reorder_level"]),
+            "budgets": pd.DataFrame(columns=[
+                "budget_amount", "period_start", "period_end", "budget_status", "currency",
+            ]),
+        }
+
+        readiness = engine._supplemental_control_readiness(tables)
+
+        self.assertEqual(len(readiness), 14)
+        self.assertTrue(all(value == "ready" for value in readiness.values()))
+
+    def test_supplemental_readiness_skips_controls_when_evidence_fields_are_missing(self):
+        tables = {
+            "orders": pd.DataFrame(columns=["po_id", "supplier", "po_date"]),
+            "invoices": pd.DataFrame(columns=["po_id", "invoice_qty"]),
+            "receipts": pd.DataFrame(columns=["po_id", "received_qty"]),
+            "budgets": pd.DataFrame(columns=[
+                "budget_amount", "period_start", "period_end", "budget_status",
+            ]),
+        }
+
+        readiness = engine._supplemental_control_readiness(tables)
+
+        self.assertEqual(
+            readiness["Invoice quantity exceeds accepted receipt"], "ready"
+        )
+        self.assertTrue(
+            readiness["Purchase commitments exceed approved budget"].startswith("skipped -")
+        )
+        self.assertTrue(
+            readiness["Purchases from unapproved suppliers"].startswith("skipped -")
+        )
+        self.assertTrue(
+            readiness["Duplicate invoices"].startswith("skipped -")
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
