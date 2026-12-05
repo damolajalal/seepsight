@@ -1962,7 +1962,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     # order ledger, not only from flagged findings, so rates have a meaningful
     # order denominator. Missing product mappings produce an empty, readable table.
     commodity_columns = [
-        "product", "po_month", "unit_of_measure", "orders", "spend", "ordered_qty", "received_qty",
+        "product", "po_month", "branch", "unit_of_measure", "orders", "spend", "ordered_qty", "received_qty",
         "avg_po_unit_price", "price_observations",
         "short_units", "orders_with_shortage", "late_orders", "late_rate",
         "fill_rate", "shortfall_rate", "avg_days_late", "short_delivery_exposure",
@@ -1973,9 +1973,14 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     if "product" in led.columns:
         commodity_source = led[led["product"].notna()].copy()
         if not commodity_source.empty:
-            for (product_name, month_name), group in commodity_source.groupby(
-                ["product", "po_month"], dropna=True
-            ):
+            commodity_group_keys = ["product", "po_month"]
+            # Preserve branch/location as a comparison dimension when it exists;
+            # otherwise retain the original company-wide commodity aggregation.
+            if "branch" in commodity_source.columns and commodity_source["branch"].notna().any():
+                commodity_group_keys.append("branch")
+            for group_key, group in commodity_source.groupby(commodity_group_keys, dropna=True):
+                product_name, month_name = group_key[:2]
+                branch_name = group_key[2] if len(group_key) > 2 else None
                 ordered = pd.to_numeric(group.get("ordered_qty", pd.Series(np.nan, index=group.index)), errors="coerce")
                 po_unit_price = pd.to_numeric(group.get("po_unit_price", pd.Series(np.nan, index=group.index)), errors="coerce")
                 valid_price = po_unit_price.notna() & ordered.gt(0) & po_unit_price.gt(0)
@@ -2042,6 +2047,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                 commodity_rows.append({
                     "product": str(product_name),
                     "po_month": str(month_name),
+                    "branch": str(branch_name) if branch_name is not None else None,
                     "unit_of_measure": unit_of_measure,
                     "orders": int(len(group)),
                     "avg_po_unit_price": avg_po_unit_price,
