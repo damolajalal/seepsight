@@ -111,7 +111,10 @@ def test_inventory_reorder_control_skips_when_threshold_missing():
 
 
 import pandas as pd
-from seepsight.control_detectors import (\n    detect_duplicate_payments, detect_invoice_payment_overages,\n    detect_payments_without_matching_invoice,\n)
+from seepsight.control_detectors import (
+    detect_duplicate_payments, detect_invoice_payment_overages,
+    detect_payments_without_matching_invoice,
+)
 
 
 def test_duplicate_payment_reference_uses_supplier_currency_and_amount_context():
