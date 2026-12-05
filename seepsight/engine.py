@@ -2144,6 +2144,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_repeated_supplier_returns,
         detect_rejected_or_poor_quality_receipts,
         detect_purchases_against_rejected_requisitions,
+        detect_invoice_quantity_overbilling,
     )
 
     rows, warnings = [], []
@@ -2265,6 +2266,23 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             )
             add("Rejected or poor-quality receipt", entity, details,
                 po_id=item.po_id or None)
+
+    if not invoices.empty and not receipts.empty:
+        quantity_overbilling = detect_invoice_quantity_overbilling(invoices, receipts)
+        for item in quantity_overbilling.itertuples():
+            add(
+                "Invoice quantity exceeds accepted receipt",
+                item.product_id or "PO " + item.po_id,
+                item.evidence + f"; invoice quantity {item.invoice_qty:g}, accepted quantity {item.accepted_qty:g}, difference {item.overbilled_qty:g}.",
+                po_id=item.po_id or None,
+            )
+        if (
+            "invoice_qty" not in invoices.columns
+            or not ({"accepted_qty", "received_qty"} & set(receipts.columns))
+        ):
+            warnings.append(
+                "Invoice quantity reconciliation skipped: invoice quantity and accepted/received receipt quantity are required."
+            )
 
     requisitions = typed_tables.get("requisitions", pd.DataFrame()).copy()
     if not orders.empty and not requisitions.empty:
