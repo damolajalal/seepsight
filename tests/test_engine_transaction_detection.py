@@ -172,6 +172,29 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             self.assertEqual(int((evidence["finding_id"] == finding_id).sum()), 1)
 
 
+
+
+    def test_onboarding_reports_readiness_for_all_twenty_controls(self):
+        orders = pd.DataFrame([{
+            "po_id": "PO-READINESS-001",
+            "supplier": "Example Supplier",
+            "po_date": "2026-01-01",
+            "ordered_qty": 10,
+            "po_unit_price": 100,
+        }])
+
+        result = engine.onboard_tables(
+            {"orders": orders}, verbose=False, with_ml=False
+        )
+        statuses = result["quality"]["detectors"]
+
+        self.assertEqual(len(statuses), 20)
+        self.assertIn("Short delivery", statuses)
+        self.assertIn("Invoice quantity exceeds accepted receipt", statuses)
+        self.assertTrue(
+            statuses["Invoice quantity exceeds accepted receipt"].startswith("skipped -")
+        )
+
     def test_all_supplemental_controls_have_field_aware_readiness(self):
         tables = {
             "orders": pd.DataFrame(columns=[
