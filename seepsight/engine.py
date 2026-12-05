@@ -1680,20 +1680,9 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
             f"TRQ-{i + 1:05d}" for i in range(len(result["findings"]))
         ]
         result["trace_all"] = to_trace(result["findings"], cfg)
-    result["quality"].setdefault("detectors", {}).update({
-        "Duplicate invoices": "ready" if "invoices" in typed_tables else "skipped - needs invoices dataset",
-        "Duplicate purchase orders": "ready" if "orders" in control_source_tables else "skipped - needs orders dataset",
-        "Contract price violations": "ready" if "contracts" in typed_tables and "orders" in typed_tables else "skipped - needs orders and contracts datasets",
-        "Purchases against expired contracts": "ready" if "contracts" in typed_tables and "orders" in typed_tables and "contract_end_date" in typed_tables.get("contracts", pd.DataFrame()).columns and "contract_id" in typed_tables.get("orders", pd.DataFrame()).columns and "contract_id" in typed_tables.get("contracts", pd.DataFrame()).columns and "po_date" in typed_tables.get("orders", pd.DataFrame()).columns else "skipped - needs orders, contract ID and contract expiry date",
-        "Repeated supplier returns or disputes": "ready" if "returns" in typed_tables and "supplier_id" in typed_tables.get("returns", pd.DataFrame()).columns else "skipped - needs returns with return IDs and supplier linkage",
-        "Rejected or poor-quality receipts": "ready" if "receipts" in typed_tables and "quality_status" in typed_tables.get("receipts", pd.DataFrame()).columns else "skipped - needs receipts with an explicit quality status",
-        "Purchases from unapproved suppliers": "ready" if "suppliers" in typed_tables and "orders" in typed_tables else "skipped - needs orders and suppliers datasets",
-        "Inventory at or below reorder level": "ready" if "inventory" in typed_tables else "skipped - needs inventory dataset",
-        "Duplicate payment reference": "ready" if "payments" in typed_tables else "skipped - needs payments dataset",
-        "Payments exceed invoice amount": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
-        "Payment without matching invoice": "ready" if "payments" in typed_tables and "invoices" in typed_tables else "skipped - needs payments and invoices datasets",
-        "Purchases against rejected requisitions": "ready" if "orders" in typed_tables and "requisitions" in typed_tables and "requisition_id" in typed_tables.get("orders", pd.DataFrame()).columns and "requisition_id" in typed_tables.get("requisitions", pd.DataFrame()).columns and "requisition_status" in typed_tables.get("requisitions", pd.DataFrame()).columns else "skipped - needs orders with requisition IDs and requisitions with explicit status",
-    })
+    result["quality"].setdefault("detectors", {}).update(
+        _supplemental_control_readiness(typed_tables)
+    )
     result["supplemental_tables"] = supplemental
     result["normalized_tables"] = {
         name: table.drop(columns=["_key"], errors="ignore").copy()
@@ -2142,6 +2131,125 @@ __all__ = [
     "onboard", "onboard_tables", "apply_mapping", "quality_report",
     "detect", "to_trace", "build_data_pack", "build_evidence",
 ]
+
+
+
+def _supplemental_control_readiness(typed_tables):
+    """Report readiness from each control's actual mapped source fields.
+
+    "ready" means the required dataset fields are mapped, not that a finding
+    exists or that every source row contains valid evidence. Missing inputs are
+    explicitly reported as skipped rather than being represented as clean.
+    """
+    def fields(dataset):
+        frame = typed_tables.get(dataset)
+        return set(frame.columns) if frame is not None else set()
+
+    def has(dataset, *required):
+        return dataset in typed_tables and set(required).issubset(fields(dataset))
+
+    def any_field(dataset, *choices):
+        return dataset in typed_tables and bool(fields(dataset).intersection(choices))
+
+    orders = fields("orders")
+    invoices = fields("invoices")
+    suppliers = fields("suppliers")
+    payments = fields("payments")
+    receipts = fields("receipts")
+    contracts = fields("contracts")
+    returns = fields("returns")
+    requisitions = fields("requisitions")
+    inventory = fields("inventory")
+    budgets = fields("budgets")
+
+    invoice_supplier_link = (
+        "supplier" in invoices
+        or ({"supplier_id"} <= invoices and {"supplier_id", "supplier"} <= suppliers)
+        or ({"po_id"} <= invoices and {"po_id", "supplier"} <= orders)
+    )
+    supplier_status_link = (
+        {"supplier", "supplier_status"} <= orders
+        or ({"supplier_id"} <= orders and {"supplier_id", "supplier_status"} <= suppliers)
+        or ({"supplier"} <= orders and {"supplier", "supplier_status"} <= suppliers)
+    )
+    return_supplier_link = (
+        "supplier_id" in returns
+        or ({"po_id"} <= returns and {"po_id", "supplier_id"} <= orders)
+    )
+    receipt_quantity = bool(receipts.intersection({"accepted_qty", "received_qty"}))
+    budget_amount = (
+        "po_total_amount" in orders
+        or {"ordered_qty", "po_unit_price"} <= orders
+    )
+
+    checks = {
+        "Duplicate invoices": (
+            any_field("invoices", "invoice_id", "invoice_number") and invoice_supplier_link,
+            "needs invoice ID/number and a reliable supplier link",
+        ),
+        "Duplicate purchase orders": (
+            has("orders", "po_id", "supplier"),
+            "needs purchase-order ID and supplier",
+        ),
+        "Contract price violations": (
+            has("orders", "contract_id", "po_unit_price")
+            and has("contracts", "contract_id", "contract_unit_price"),
+            "needs linked order/contract IDs and both PO and contract unit prices",
+        ),
+        "Purchases against expired contracts": (
+            has("orders", "contract_id", "po_date")
+            and has("contracts", "contract_id", "contract_end_date"),
+            "needs linked contract IDs, PO dates and contract expiry dates",
+        ),
+        "Repeated supplier returns or disputes": (
+            "return_id" in returns and return_supplier_link,
+            "needs return IDs and supplier IDs or a PO-to-supplier link",
+        ),
+        "Rejected or poor-quality receipts": (
+            "quality_status" in receipts,
+            "needs receipts with an explicit quality status",
+        ),
+        "Purchases from unapproved suppliers": (
+            "supplier" in orders and supplier_status_link,
+            "needs purchase orders and an explicit supplier-master status",
+        ),
+        "Inventory at or below reorder level": (
+            has("inventory", "stock_on_hand", "reorder_level"),
+            "needs inventory stock-on-hand and reorder-level quantities",
+        ),
+        "Duplicate payment reference": (
+            any_field("payments", "payment_reference", "payment_id"),
+            "needs payment reference or payment ID",
+        ),
+        "Payments exceed invoice amount": (
+            has("payments", "invoice_id", "payment_amount")
+            and has("invoices", "invoice_id", "invoice_amount"),
+            "needs payment invoice IDs/amounts and invoice IDs/totals",
+        ),
+        "Payment without matching invoice": (
+            has("payments", "invoice_id") and has("invoices", "invoice_id"),
+            "needs payment and invoice identifiers",
+        ),
+        "Purchases against rejected requisitions": (
+            has("orders", "requisition_id")
+            and has("requisitions", "requisition_id", "requisition_status"),
+            "needs PO requisition IDs and requisition IDs/status",
+        ),
+        "Invoice quantity exceeds accepted receipt": (
+            has("invoices", "po_id", "invoice_qty")
+            and has("receipts", "po_id") and receipt_quantity,
+            "needs invoice PO IDs/quantities and receipt PO IDs/accepted or received quantities",
+        ),
+        "Purchase commitments exceed approved budget": (
+            has("orders", "po_date", "currency") and budget_amount
+            and has("budgets", "budget_amount", "period_start", "period_end", "budget_status", "currency"),
+            "needs dated PO commitments, comparable currency and approved dated budgets",
+        ),
+    }
+    return {
+        name: "ready" if ready else f"skipped - {reason}"
+        for name, (ready, reason) in checks.items()
+    }
 
 
 def _multi_table_control_findings(typed_tables, control_source_tables, config):
