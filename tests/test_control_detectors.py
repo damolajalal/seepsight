@@ -111,7 +111,7 @@ def test_inventory_reorder_control_skips_when_threshold_missing():
 
 
 import pandas as pd
-from seepsight.control_detectors import detect_duplicate_payments, detect_invoice_payment_overages
+from seepsight.control_detectors import (\n    detect_duplicate_payments, detect_invoice_payment_overages,\n    detect_payments_without_matching_invoice,\n)
 
 
 def test_duplicate_payment_reference_uses_supplier_currency_and_amount_context():
@@ -313,3 +313,43 @@ def test_budget_commitment_detector_estimates_and_excludes_cancelled_orders():
     result = detect_purchase_commitments_over_budget(orders, budgets)
     assert len(result) == 1 and result.iloc[0]["committed_amount"] == 1500
     assert result.iloc[0]["commitment_basis"].startswith("estimated")
+
+
+
+def test_payment_reconciliation_normalizes_invoice_id_case_and_whitespace():
+    payments = pd.DataFrame([
+        {"invoice_id": " inv-1 ", "payment_amount": 70, "supplier_id": "S1", "currency": "NGN"},
+        {"invoice_id": "INV-1", "payment_amount": 50, "supplier_id": "S1", "currency": "NGN"},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "Inv-1", "invoice_amount": 100, "supplier_id": "S1", "currency": "NGN"},
+    ])
+    overages = detect_invoice_payment_overages(payments, invoices)
+    assert len(overages) == 1
+    assert overages.iloc[0]["paid_amount"] == 120
+    assert overages.iloc[0]["overpayment_amount"] == 20
+
+
+def test_payment_without_matching_invoice_normalizes_invoice_id_case_and_whitespace():
+    payments = pd.DataFrame([
+        {"payment_id": "P1", "invoice_id": " inv-1 ", "payment_amount": 100},
+        {"payment_id": "P2", "invoice_id": "INV-X", "payment_amount": 50},
+    ])
+    invoices = pd.DataFrame([{"invoice_id": "Inv-1", "invoice_amount": 100}])
+    findings = detect_payments_without_matching_invoice(payments, invoices)
+    assert findings["payment_id"].tolist() == ["P2"]
+
+
+def test_payment_overage_keeps_supplier_context_when_invoice_numbers_repeat():
+    payments = pd.DataFrame([
+        {"invoice_id": "INV-1", "supplier_id": "S1", "currency": "NGN", "payment_amount": 130},
+        {"invoice_id": "INV-1", "supplier_id": "S2", "currency": "NGN", "payment_amount": 80},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-1", "supplier_id": "S1", "currency": "NGN", "invoice_amount": 100},
+        {"invoice_id": "INV-1", "supplier_id": "S2", "currency": "NGN", "invoice_amount": 100},
+    ])
+    findings = detect_invoice_payment_overages(payments, invoices)
+    assert len(findings) == 1
+    assert findings.iloc[0]["supplier_id"] == "S1"
+    assert findings.iloc[0]["paid_amount"] == 130
