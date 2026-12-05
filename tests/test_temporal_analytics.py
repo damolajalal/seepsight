@@ -408,5 +408,35 @@ class TemporalAnalyticsTests(unittest.TestCase):
         )
         self.assertIn("At least two dated purchase-price observations", result["answer"])
 
+    def test_regional_commodity_price_comparison_uses_latest_common_month(self):
+        rows = pd.DataFrame([
+            {"product": "Maize", "po_month": "2025-01", "region": "North", "currency": "NGN", "unit_of_measure": "kg", "ordered_qty": 100, "avg_po_unit_price": 200},
+            {"product": "Maize", "po_month": "2025-01", "region": "South", "currency": "NGN", "unit_of_measure": "kg", "ordered_qty": 50, "avg_po_unit_price": 150},
+            {"product": "Maize", "po_month": "2025-02", "region": "North", "currency": "NGN", "unit_of_measure": "kg", "ordered_qty": 100, "avg_po_unit_price": 180},
+            {"product": "Maize", "po_month": "2025-02", "region": "South", "currency": "NGN", "unit_of_measure": "kg", "ordered_qty": 100, "avg_po_unit_price": 170},
+            {"product": "Maize", "po_month": "2025-03", "region": "North", "currency": "NGN", "unit_of_measure": "kg", "ordered_qty": 100, "avg_po_unit_price": 160},
+        ])
+        result = answer_question({"commodity_month": rows}, "Which region has cheapest maize?", currency="NGN")
+        self.assertIn("South", result["answer"])
+        self.assertIn("2025-02", result["answer"])
+        self.assertEqual(set(result["table"]["Region"]), {"North", "South"})
+        self.assertEqual(result["table"]["Comparison month"].unique().tolist(), ["2025-02"])
+
+    def test_regional_commodity_comparison_requires_location_data(self):
+        rows = pd.DataFrame([
+            {"product": "Rice", "po_month": "2025-01", "unit_of_measure": "kg", "ordered_qty": 10, "avg_po_unit_price": 100},
+        ])
+        result = answer_question({"commodity_month": rows}, "Compare rice prices by region")
+        self.assertIn("does not contain a recognised", result["answer"])
+
+    def test_regional_commodity_comparison_never_mixes_currencies_or_units(self):
+        rows = pd.DataFrame([
+            {"product": "Rice", "po_month": "2025-01", "region": "North", "currency": "NGN", "unit_of_measure": "kg", "ordered_qty": 10, "avg_po_unit_price": 100},
+            {"product": "Rice", "po_month": "2025-01", "region": "South", "currency": "USD", "unit_of_measure": "kg", "ordered_qty": 10, "avg_po_unit_price": 2},
+            {"product": "Rice", "po_month": "2025-01", "region": "East", "currency": "NGN", "unit_of_measure": "tonne", "ordered_qty": 10, "avg_po_unit_price": 100000},
+        ])
+        result = answer_question({"commodity_month": rows}, "Compare rice prices regionally")
+        self.assertIn("not at least two regions", result["answer"])
+
 if __name__ == "__main__":
     unittest.main()
