@@ -377,7 +377,7 @@ if isinstance(budgets, pd.DataFrame) and not budgets.empty:
     budget_data = budgets.copy()
     if "budget_status" in budget_data.columns:
         status = budget_data["budget_status"].fillna("").astype(str).str.strip().str.casefold()
-        budget_data = budget_data[status.str.contains(r"approved|active", regex=True)]
+        budget_data = budget_data[status.isin(["approved", "active"])]
     else:
         budget_data = pd.DataFrame()
     if "currency" in budget_data.columns:
@@ -425,7 +425,7 @@ if isinstance(inventory, pd.DataFrame) and not inventory.empty:
                 if col in stock.columns
             ]
             if group_keys and stock["_snapshot_date"].notna().any():
-                stock = stock.sort_values("_snapshot_date").drop_duplicates(group_keys, keep="last")
+                stock = stock.sort_values("_snapshot_date", na_position="first").drop_duplicates(group_keys, keep="last")
         if not stock.empty:
             low_stock = stock[stock["stock_on_hand"] <= stock["reorder_level"]]
             col1, col2 = st.columns(2)
