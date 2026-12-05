@@ -254,19 +254,18 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             # Compare only like-for-like product and unit records. Monthly prices
             # are quantity-weighted; no currency conversion or market benchmark
             # is implied by this historical purchase-price view.
+            frame["_weighted_purchase_value"] = frame["_price"] * frame["_quantity"]
             monthly = frame.groupby(
                 [entity_col, "_unit", "_period"], dropna=True
-            ).apply(
-                lambda group: pd.Series({
-                    "average_purchase_price": float(
-                        (group["_price"] * group["_quantity"]).sum()
-                        / group["_quantity"].sum()
-                    ),
-                    "ordered_quantity": float(group["_quantity"].sum()),
-                    "orders": int(group["orders"].sum()) if "orders" in group else int(len(group)),
-                }),
-                include_groups=False,
+            ).agg(
+                weighted_purchase_value=("_weighted_purchase_value", "sum"),
+                ordered_quantity=("_quantity", "sum"),
+                orders=("orders", "sum") if "orders" in frame else ("_price", "size"),
             ).reset_index()
+            monthly["average_purchase_price"] = (
+                monthly["weighted_purchase_value"]
+                / monthly["ordered_quantity"].replace(0, float("nan"))
+            )
             trend_rows = []
             for (product_name, unit_name), history in monthly.groupby(
                 [entity_col, "_unit"], dropna=True
