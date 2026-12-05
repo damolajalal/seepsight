@@ -308,8 +308,14 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
             keys.append(key)
 
     paid = p.groupby(keys, dropna=False)["_paid"].sum().reset_index(name="paid_amount")
+    # Keep display values tied to the exact normalized reconciliation key.
+    display_columns = []
+    for source, target in (("supplier_id", "_supplier_display"), ("currency", "_currency_display")):
+        if source in i.columns:
+            i[target] = i[source]
+            display_columns.append(target)
     # Do not collapse multiple invoice records with the same reconciliation key.
-    inv = i[keys + ["_invoice_total", "invoice_id"]].drop_duplicates()
+    inv = i[keys + ["_invoice_total", "invoice_id"] + display_columns].drop_duplicates()
     if inv.duplicated(keys).any():
         return pd.DataFrame(columns=columns)
 
@@ -319,12 +325,11 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
         values = dict(zip(joined.columns, row))
         difference = float(values["paid_amount"] - values["_invoice_total"])
         if difference > tolerance:
-            invoice_row = i.loc[i["_invoice_key"] == values["_invoice_key"]].iloc[0]
             rows.append({
                 "control": "Payments exceed invoice amount",
                 "invoice_id": str(values["invoice_id"]),
-                "supplier_id": str(invoice_row.get("supplier_id", "")),
-                "currency": str(invoice_row.get("currency", "")),
+                "supplier_id": str(values.get("_supplier_display", "")),
+                "currency": str(values.get("_currency_display", "")),
                 "invoice_amount": float(values["_invoice_total"]),
                 "paid_amount": float(values["paid_amount"]),
                 "overpayment_amount": difference,
