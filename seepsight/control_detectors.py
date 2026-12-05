@@ -607,3 +607,53 @@ def detect_invoice_quantity_overbilling(
             ),
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def detect_purchase_commitments_over_budget(orders: pd.DataFrame, budgets: pd.DataFrame) -> pd.DataFrame:
+    """Compare dated PO commitments with explicitly approved budgets, not actual spend."""
+    cols = ["budget_id", "period_start", "period_end", "currency", "budget_amount", "committed_amount", "overrun_amount", "commitment_basis", "evidence"]
+    required = {"budget_amount", "period_start", "period_end", "budget_status", "currency"}
+    if orders.empty or budgets.empty or not required.issubset(budgets.columns) or not {"po_date", "currency"}.issubset(orders.columns):
+        return pd.DataFrame(columns=cols)
+    estimated = "po_total_amount" not in orders
+    if estimated and not {"ordered_qty", "po_unit_price"}.issubset(orders.columns):
+        return pd.DataFrame(columns=cols)
+    po = orders.copy()
+    po["_date"] = pd.to_datetime(po["po_date"], errors="coerce")
+    po["_currency"] = po["currency"].astype("string").str.strip().str.upper()
+    po["_amount"] = (pd.to_numeric(po["ordered_qty"], errors="coerce") * pd.to_numeric(po["po_unit_price"], errors="coerce")) if estimated else pd.to_numeric(po["po_total_amount"], errors="coerce")
+    if "po_status" in po:
+        st = po["po_status"].astype("string").str.strip().str.casefold()
+        po = po[~st.isin({"cancelled", "canceled", "void", "voided", "rejected"})]
+    po = po[po["_date"].notna() & po["_currency"].notna() & po["_currency"].ne("") & po["_amount"].notna() & (po["_amount"] >= 0)]
+    bg = budgets.copy()
+    bg["_start"] = pd.to_datetime(bg["period_start"], errors="coerce")
+    bg["_end"] = pd.to_datetime(bg["period_end"], errors="coerce")
+    bg["_amount"] = pd.to_numeric(bg["budget_amount"], errors="coerce")
+    bg["_currency"] = bg["currency"].astype("string").str.strip().str.upper()
+    st = bg["budget_status"].astype("string").str.strip().str.casefold()
+    bg = bg[st.isin({"approved", "active", "authorised", "authorized"}) & bg["_start"].notna() & bg["_end"].notna() & (bg["_end"] >= bg["_start"]) & bg["_amount"].notna() & (bg["_amount"] >= 0) & bg["_currency"].notna() & bg["_currency"].ne("")]
+    if "budget_id" in bg:
+        bg["_key"] = bg["budget_id"].astype("string").str.strip()
+        bg = bg[bg["_key"].notna() & bg["_key"].ne("")]
+        if bg["_key"].duplicated().any():
+            return pd.DataFrame(columns=cols)
+    rows = []
+    for _, b in bg.iterrows():
+        m = po[(po["_date"] >= b["_start"]) & (po["_date"] <= b["_end"]) & (po["_currency"] == b["_currency"])].copy()
+        ambiguous = False
+        for field in ("department", "category", "branch_id"):
+            value = b.get(field)
+            if pd.notna(value) and str(value).strip():
+                if field not in m:
+                    ambiguous = True
+                    break
+                m = m[m[field].astype("string").str.strip().str.casefold() == str(value).strip().casefold()]
+        if ambiguous or m.empty or ("po_id" in m and m["po_id"].dropna().duplicated().any()):
+            continue
+        total = float(m["_amount"].sum())
+        over = total - float(b["_amount"])
+        if over <= 0:
+            continue
+        rows.append({"budget_id": str(b.get("budget_id", "")), "period_start": b["_start"], "period_end": b["_end"], "currency": str(b["_currency"]), "budget_amount": float(b["_amount"]), "committed_amount": total, "overrun_amount": over, "commitment_basis": "estimated from ordered quantity × PO unit price" if estimated else "recorded PO total", "evidence": f"Approved budget {b['_amount']:g} {b['_currency']} is exceeded by PO commitments of {total:g} {b['_currency']} from {b['_start'].date()} to {b['_end'].date()}; this is committed value, not paid expenditure. Verify scope, amendments, cancellations and period boundaries."})
+    return pd.DataFrame(rows, columns=cols)
