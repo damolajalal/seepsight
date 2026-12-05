@@ -276,40 +276,59 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
     required_i = {"invoice_id", "invoice_amount"}
     if payments.empty or invoices.empty or not required_p.issubset(payments.columns) or not required_i.issubset(invoices.columns):
         return pd.DataFrame(columns=columns)
+
     p = payments.copy()
+    i = invoices.copy()
+    # Normalize reconciliation keys consistently so case/whitespace differences
+    # do not silently break a legitimate payment-to-invoice match.
+    p["_invoice_key"] = p["invoice_id"].astype("string").str.strip().str.casefold()
+    i["_invoice_key"] = i["invoice_id"].astype("string").str.strip().str.casefold()
     p["_paid"] = pd.to_numeric(p["payment_amount"], errors="coerce")
+    i["_invoice_total"] = pd.to_numeric(i["invoice_amount"], errors="coerce")
+
     if "payment_status" in p.columns:
         status = p["payment_status"].astype("string").str.strip().str.casefold()
         excluded = {"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"}
         p = p[~status.isin(excluded)]
-    p = p[p["invoice_id"].notna() & p["_paid"].notna() & (p["_paid"] >= 0)]
-    i = invoices.copy()
-    i["_invoice_total"] = pd.to_numeric(i["invoice_amount"], errors="coerce")
-    i = i[i["invoice_id"].notna() & i["_invoice_total"].notna() & (i["_invoice_total"] >= 0)]
-    keys = ["invoice_id"]
-    for col in ("supplier_id", "currency"):
+
+    p = p[
+        p["_invoice_key"].notna() & p["_invoice_key"].ne("")
+        & p["_paid"].notna() & (p["_paid"] >= 0)
+    ].copy()
+    i = i[
+        i["_invoice_key"].notna() & i["_invoice_key"].ne("")
+        & i["_invoice_total"].notna() & (i["_invoice_total"] >= 0)
+    ].copy()
+
+    keys = ["_invoice_key"]
+    for col, key in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
         if col in p.columns and col in i.columns:
-            keys.append(col)
+            p[key] = p[col].astype("string").str.strip().str.casefold()
+            i[key] = i[col].astype("string").str.strip().str.casefold()
+            keys.append(key)
+
     paid = p.groupby(keys, dropna=False)["_paid"].sum().reset_index(name="paid_amount")
     # Do not collapse multiple invoice records with the same reconciliation key.
-    inv = i[keys + ["_invoice_total"]].drop_duplicates()
+    inv = i[keys + ["_invoice_total", "invoice_id"]].drop_duplicates()
     if inv.duplicated(keys).any():
         return pd.DataFrame(columns=columns)
+
     joined = inv.merge(paid, on=keys, how="inner")
     rows = []
     for row in joined.itertuples(index=False):
         values = dict(zip(joined.columns, row))
         difference = float(values["paid_amount"] - values["_invoice_total"])
         if difference > tolerance:
+            invoice_row = i.loc[i["_invoice_key"] == values["_invoice_key"]].iloc[0]
             rows.append({
                 "control": "Payments exceed invoice amount",
                 "invoice_id": str(values["invoice_id"]),
-                "supplier_id": str(values.get("supplier_id", "")),
-                "currency": str(values.get("currency", "")),
+                "supplier_id": str(invoice_row.get("supplier_id", "")),
+                "currency": str(invoice_row.get("currency", "")),
                 "invoice_amount": float(values["_invoice_total"]),
                 "paid_amount": float(values["paid_amount"]),
                 "overpayment_amount": difference,
-                "evidence": "Aggregated non-void payment records exceed the matched invoice total; confirm credit notes, refunds, withholding and currency before recovery action",
+                "evidence": "Aggregated non-void payment records exceed the matched invoice total; identifiers were normalized for case and whitespace. Confirm credit notes, refunds, withholding and currency before recovery action",
             })
     return pd.DataFrame(rows, columns=columns)
 
@@ -325,27 +344,30 @@ def detect_payments_without_matching_invoice(payments: pd.DataFrame,
     if "payment_status" in p.columns:
         status = p["payment_status"].astype("string").str.strip().str.casefold()
         p = p[~status.isin({"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"})]
+
+    ids = p["invoice_id"].astype("string").str.strip().str.casefold()
     valid_invoice_ids = set()
     if not invoices.empty and "invoice_id" in invoices.columns:
-        valid_invoice_ids = set(invoices["invoice_id"].dropna().astype(str).str.strip())
-    ids = p["invoice_id"].astype("string").str.strip()
+        valid_invoice_ids = set(
+            invoices["invoice_id"].astype("string").str.strip().str.casefold()
+            .loc[lambda values: values.notna() & values.ne("")]
+        )
     missing = ids.isna() | ids.eq("") | ~ids.isin(valid_invoice_ids)
     rows = []
     for idx in p.index[missing]:
         row = p.loc[idx]
         rows.append({
             "control": "Payment without matching invoice",
-            "source_row": int(idx),
+            "source_row": int(idx) if str(idx).lstrip("-").isdigit() else str(idx),
             "payment_id": str(row.get("payment_id", "")),
             "payment_reference": str(row.get("payment_reference", row.get("bank_reference", ""))),
             "invoice_id": str(row.get("invoice_id", "")),
             "supplier_id": str(row.get("supplier_id", "")),
             "currency": str(row.get("currency", "")),
             "payment_amount": pd.to_numeric(pd.Series([row.get("payment_amount")]), errors="coerce").iloc[0],
-            "evidence": "Payment record has no invoice identifier or its invoice identifier is absent from the supplied invoice dataset; verify source coverage and matching records before treating as unsupported payment",
+            "evidence": "Payment record has no invoice identifier or its invoice identifier is absent from the supplied invoice dataset; matching ignores case and surrounding whitespace. Verify source coverage and matching records before treating as unsupported payment",
         })
     return pd.DataFrame(rows, columns=columns)
-
 
 def detect_purchases_against_expired_contracts(frame: pd.DataFrame) -> pd.DataFrame:
     """Flag POs dated after an explicitly recorded contract expiry date.
