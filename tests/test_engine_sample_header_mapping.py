@@ -8,6 +8,33 @@ from seepsight import engine
 
 
 class SampleHeaderMappingTests(unittest.TestCase):
+
+    def test_approved_budget_headers_are_recognised_and_dataset_is_suggested(self):
+        budgets = pd.DataFrame([{
+            "Budget Code": "BUD-001",
+            "Budget Start Date": "2026-01-01",
+            "Budget End Date": "2026-12-31",
+            "Approved Budget": "1000000",
+            "Budget Status": "Approved",
+            "Currency Code": "NGN",
+        }])
+
+        mapping, _, needs_choice = engine.suggest_mapping(
+            budgets, fields=engine.TABLE_FIELDS["budgets"]
+        )
+        self.assertEqual(needs_choice, [])
+        self.assertEqual(mapping["budget_id"]["column"], "Budget Code")
+        self.assertEqual(mapping["period_start"]["column"], "Budget Start Date")
+        self.assertEqual(mapping["period_end"]["column"], "Budget End Date")
+        self.assertEqual(mapping["budget_amount"]["column"], "Approved Budget")
+        self.assertEqual(mapping["budget_status"]["column"], "Budget Status")
+        self.assertEqual(mapping["currency"]["column"], "Currency Code")
+
+        suggestions = engine.detect_dataset_type(
+            budgets, filename="approved_budget.csv"
+        )
+        self.assertEqual(suggestions[0]["dataset"], "budgets")
+
     def test_four_file_headers_map_invoice_and_approval_fields(self):
         orders = pd.DataFrame([{
             "Order Number": "PO00001",
