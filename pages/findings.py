@@ -151,43 +151,38 @@ else:
                     st.caption("Delivery fill-rate data is unavailable.")
 
 st.divider()
-if len(f) == 0:
-    # A zero-row findings table does not necessarily mean every detector ran.
-    # Surface the detector coverage saved with this analysis so missing inputs
-    # cannot be mistaken for a clean procurement review.
-    run_log = w.get("log", {}) or {}
-    detector_status = run_log.get("detectors", {}) or {}
-    thresholds = run_log.get("thresholds", {}) or {}
-    skipped = {
-        name: status for name, status in detector_status.items()
-        if str(status).lower() != "ready"
-    }
+# Always show coverage, including when some controls found issues. A positive
+# finding from one control must not hide other controls that could not run.
+run_log = w.get("log", {}) or {}
+detector_status = run_log.get("detectors", {}) or {}
+skipped = {
+    name: status for name, status in detector_status.items()
+    if str(status).lower() != "ready"
+}
 
-    st.markdown("### Findings status")
-    if skipped:
-        st.warning(
-            "No findings were generated, but not all procurement checks could run. "
-            "This is an incomplete review, not confirmation that the records are clear."
-        )
-        st.markdown("**Checks requiring more data or corrected mappings**")
+if skipped:
+    st.warning(
+        f"{len(skipped)} procurement check(s) could not run with the available data. "
+        "The findings below are not a complete review of all 20 controls."
+    )
+    with st.expander("Checks requiring more data or corrected mappings", expanded=len(f) == 0):
         for name, status in skipped.items():
             st.write(f"- **{name}:** {status}")
-    elif detector_status:
-        st.info(
-            "The available checks completed and did not identify a qualifying discrepancy "
-            "in the fields they could examine. Transaction-level checks do not require "
-            "repeated occurrences or a minimum financial amount. Review the coverage below "
-            "to see exactly which checks ran."
-        )
-        st.markdown("**Checks run**")
+elif not detector_status:
+    st.warning(
+        "Detector coverage was not recorded for this analysis. "
+        "Do not treat the results as a complete review."
+    )
+elif len(f) == 0:
+    st.info(
+        "The recorded checks completed without identifying a qualifying discrepancy. "
+        "This does not rule out issues outside the available data."
+    )
+    with st.expander("Checks run", expanded=False):
         for name, status in detector_status.items():
             st.write(f"- **{name}:** {status}")
-    else:
-        st.warning(
-            "No findings are available and detector coverage was not recorded for this "
-            "analysis. Re-run validation from Connect your data to produce a traceable result."
-        )
 
+if len(f) == 0:
     st.page_link("pages/connect.py", label="Review data and run checks again",
                  icon=":material/database_upload:")
     st.stop()
