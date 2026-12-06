@@ -204,11 +204,12 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             ]),
             "invoices": pd.DataFrame(columns=[
                 "invoice_id", "invoice_number", "supplier", "supplier_id",
-                "po_id", "invoice_qty", "invoice_amount",
+                "po_id", "invoice_qty", "invoice_amount", "currency",
             ]),
             "suppliers": pd.DataFrame(columns=["supplier_id", "supplier", "supplier_status"]),
             "payments": pd.DataFrame(columns=[
                 "payment_reference", "payment_id", "invoice_id", "payment_amount",
+                "supplier_id", "currency",
             ]),
             "receipts": pd.DataFrame(columns=["po_id", "accepted_qty", "quality_status"]),
             "contracts": pd.DataFrame(columns=[
