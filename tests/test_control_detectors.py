@@ -356,3 +356,44 @@ def test_payment_overage_keeps_supplier_context_when_invoice_numbers_repeat():
     assert len(findings) == 1
     assert findings.iloc[0]["supplier_id"] == "S1"
     assert findings.iloc[0]["paid_amount"] == 130
+
+
+def test_duplicate_payment_reference_flags_reused_reference_with_different_amounts():
+    data = pd.DataFrame([
+        {"payment_reference": "BANK-9", "supplier_id": "S1", "currency": "NGN", "payment_amount": 100, "payment_status": "Paid"},
+        {"payment_reference": " bank-9 ", "supplier_id": "S1", "currency": "NGN", "payment_amount": 150, "payment_status": "Paid"},
+        {"payment_reference": "BANK-9", "supplier_id": "S1", "currency": "NGN", "payment_amount": 150, "payment_status": "Reversed"},
+    ])
+    findings = detect_duplicate_payments(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["record_count"] == 2
+    assert "differing amounts" in findings.iloc[0]["evidence"]
+
+
+def test_payment_without_invoice_respects_supplier_and_currency_context():
+    payments = pd.DataFrame([
+        {"payment_id": "P1", "invoice_id": "INV-1", "supplier_id": "SUP-2", "currency": "NGN", "payment_amount": 100},
+        {"payment_id": "P2", "invoice_id": "INV-1", "supplier_id": "SUP-1", "currency": "USD", "payment_amount": 100},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-1", "supplier_id": "SUP-1", "currency": "NGN", "invoice_amount": 100},
+    ])
+    findings = detect_payments_without_matching_invoice(payments, invoices)
+    assert set(findings["payment_id"]) == {"P1", "P2"}
+
+
+def test_payment_matching_skips_when_supplier_or_currency_context_is_not_comparable():
+    payments = pd.DataFrame([
+        {"payment_id": "P1", "invoice_id": "INV-1", "supplier_id": "SUP-1", "payment_amount": 100},
+    ])
+    invoices = pd.DataFrame([{"invoice_id": "INV-1", "invoice_amount": 100}])
+    assert detect_payments_without_matching_invoice(payments, invoices).empty
+    assert detect_invoice_payment_overages(payments, invoices).empty
+
+
+def test_contract_price_control_skips_when_po_date_missing_for_dated_contract():
+    data = pd.DataFrame([
+        {"po_id": "PO-1", "po_date": None, "contract_start_date": "2026-01-01",
+         "contract_end_date": "2026-12-31", "po_unit_price": 120, "contract_unit_price": 100},
+    ])
+    assert detect_contract_price_violations(data).empty
