@@ -445,3 +445,25 @@ class MarketPriceOnboardingTests(unittest.TestCase):
         self.assertEqual(market.loc[0, "market_source"], "Regional Market Bulletin")
         self.assertEqual(market.loc[0, "currency"], "NGN")
         self.assertIn("market_prices", result["dataset_types_received"])
+
+
+    def test_inventory_control_requires_snapshot_date_for_readiness(self):
+        without_date = engine._supplemental_control_readiness({
+            "inventory": pd.DataFrame([{
+                "stock_on_hand": 3, "reorder_level": 8,
+            }])
+        })
+        self.assertTrue(
+            without_date["Inventory at or below reorder level"].startswith("skipped -")
+        )
+        self.assertIn("snapshot date", without_date["Inventory at or below reorder level"])
+
+        with_date = engine._supplemental_control_readiness({
+            "inventory": pd.DataFrame([{
+                "stock_on_hand": 3, "reorder_level": 8,
+                "as_of_date": pd.Timestamp("2026-12-01"),
+            }])
+        })
+        self.assertEqual(
+            with_date["Inventory at or below reorder level"], "ready"
+        )
