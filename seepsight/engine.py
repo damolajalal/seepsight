@@ -249,6 +249,11 @@ CONTRACT = {
     "estimated_total_amount": dict(kind="number", required=False, desc="Estimated requisition total", names=["estimatedtotalamount", "estimatedamount"]),
     "requisition_status": dict(kind="text", required=False, desc="Requisition status", names=["requisitionstatus", "requeststatus"]),
     "approved_by": dict(kind="text", required=False, desc="Approver name or identifier", names=["approvedby", "authorisedby", "authorizedby"]),
+    "market_price_date": dict(kind="date", required=False, desc="Date of external market-price observation", names=["marketpricedate", "observationdate", "quotedate", "pricedate", "dateobserved"]),
+    "market_price": dict(kind="number", required=False, desc="Observed external market unit price", names=["marketprice", "benchmarkprice", "referenceprice", "quotedprice", "unitmarketprice"]),
+    "market_region": dict(kind="text", required=False, desc="Market price geography", names=["marketregion", "marketlocation", "region", "state", "location", "market"]),
+    "market_source": dict(kind="text", required=False, desc="Publisher/source of market-price observation", names=["marketsource", "pricesource", "source", "publisher", "provider"]),
+    "quality_grade": dict(kind="text", required=False, desc="Commodity quality grade/specification", names=["qualitygrade", "grade", "quality", "specification", "commoditygrade"]),
     "budget_id": dict(kind="text", required=False, desc="Approved budget identifier", names=["budgetid", "budgetcode", "budgetnumber", "budgetreference"]),
     "period_start": dict(kind="date", required=False, desc="Start date of budget period", names=["periodstart", "budgetstartdate", "fiscalperiodstart", "budgetperiodstart"]),
     "period_end": dict(kind="date", required=False, desc="End date of budget period", names=["periodend", "budgetenddate", "fiscalperiodend", "budgetperiodend"]),
@@ -281,6 +286,7 @@ TABLE_FIELDS = {
     "branches": ["branch_id", "branch", "state", "region", "address", "city", "branch_type", "manager_name", "opened_date", "branch_status"],
     "price_amendments": ["amendment_id", "po_id", "contract_id", "supplier_id", "product_id", "original_unit_price", "amended_unit_price", "effective_date", "amendment_approval_date", "amendment_approved_by", "approval_status", "amendment_reason", "currency"],
     "budgets": ["budget_id", "period_start", "period_end", "budget_amount", "budget_status", "currency", "department", "category", "branch_id"],
+    "market_prices": ["product", "product_id", "market_price_date", "market_price", "unit_of_measure", "currency", "market_region", "market_source", "quality_grade"],
 }
 
 # Extensible dataset catalogue. These definitions describe the procurement data
@@ -316,6 +322,7 @@ DATASET_REGISTRY = {
     "price_amendments": {"label": "Purchase-order price amendments", "required": ["amendment_id", "po_id"],
                          "signals": ["priceamendment", "amendment", "revisedprice", "newunitprice", "pricechange"]},
     "budgets": {"label": "Approved budgets", "required": ["budget_amount", "period_start", "period_end", "budget_status", "currency"], "signals": ["budget", "budgetamount", "approvedbudget", "fiscalperiod", "budgetperiod"]},
+    "market_prices": {"label": "External commodity market prices", "required": ["market_price_date", "market_price", "product", "unit_of_measure", "currency", "market_source"], "signals": ["marketprice", "benchmarkprice", "referenceprice", "marketquote", "commoditypricefeed"]},
 }
 
 DEFAULT_CONFIG = dict(
