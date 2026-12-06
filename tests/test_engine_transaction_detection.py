@@ -217,7 +217,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             ]),
             "returns": pd.DataFrame(columns=["return_id", "supplier_id"]),
             "requisitions": pd.DataFrame(columns=["requisition_id", "requisition_status"]),
-            "inventory": pd.DataFrame(columns=["stock_on_hand", "reorder_level"]),
+            "inventory": pd.DataFrame(columns=["stock_on_hand", "reorder_level", "as_of_date"]),
             "budgets": pd.DataFrame(columns=[
                 "budget_amount", "period_start", "period_end", "budget_status", "currency",
             ]),
