@@ -211,6 +211,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         market_date_col = _column(market_prices, ("market_price_date", "observation_date", "date", "quote_date"))
         market_value_col = _column(market_prices, ("market_price", "benchmark_price", "reference_price", "quoted_price"))
         market_source_col = _column(market_prices, ("market_source", "source", "publisher", "provider"))
+        market_source_url_col = _column(market_prices, ("market_source_url", "source_url", "reference_url", "citation_url"))
         market_unit_col = _column(market_prices, ("unit_of_measure", "uom", "unit"))
         market_currency_col = _column(market_prices, ("currency", "currency_code", "cur"))
         required_company = (product_col, company_date_col, company_price_col, company_qty_col)
@@ -246,6 +247,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         market["_unit_key"] = market[market_unit_col].astype("string").str.strip().str.casefold()
         market["_currency_key"] = market[market_currency_col].astype("string").str.strip().str.upper()
         market["_source"] = market[market_source_col].astype("string").str.strip()
+        market["_source_url"] = (market[market_source_url_col].astype("string").str.strip()
+                                 if market_source_url_col else "")
         market["_period"] = _period(market, market_date_col).dt.to_period("M").astype("string")
         market["_price"] = _number(market, market_value_col)
         market = market.dropna(subset=["_product_key", "_unit_key", "_currency_key", "_source", "_period", "_price"])
@@ -282,6 +285,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             market_price=("_price", "mean"),
             market_observations=("_price", "size"),
             sources=("_source", lambda values: "; ".join(sorted(set(values.astype(str))))),
+            source_references=("_source_url", lambda values: "; ".join(sorted(set(
+                value for value in values.astype(str) if value and value.casefold() not in ("nan", "none", "<na>")
+            )))),
         ).reset_index()
         compared = company_group.merge(market_group, on=keys, how="inner", validate="one_to_one")
         if compared.empty:
@@ -306,12 +312,13 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             "market_price": "External market reference price",
             "market_observations": "Market observations",
             "sources": "Market sources",
+            "source_references": "Market source references",
             "_region_key": "Comparable region",
             "_grade_key": "Quality grade",
         })
         display_cols = ["Product", "Comparison month", "Currency", "Unit",
                         "Company average purchase price", "External market reference price",
-                        "Difference", "Difference (%)", "Market observations", "Market sources"]
+                        "Difference", "Difference (%)", "Market observations", "Market sources", "Market source references"]
         for optional in ("Comparable region", "Quality grade"):
             if optional in compared.columns:
                 display_cols.insert(2, optional)
