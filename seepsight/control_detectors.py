@@ -239,30 +239,46 @@ def detect_inventory_reorder_risks(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def detect_duplicate_payments(frame: pd.DataFrame) -> pd.DataFrame:
-    """Flag repeated payment references within supplier/currency context."""
+    """Flag repeated payment references within supplier/currency context.
+
+    Amount is not part of the grouping key: a reused bank reference with a
+    different amount is still a duplicate-reference candidate.
+    """
     columns = ["control", "source_rows", "payment_reference", "supplier_id",
                "currency", "payment_amount", "record_count", "evidence"]
     key = "payment_reference" if "payment_reference" in frame.columns else "payment_id"
     if key not in frame.columns or frame.empty:
         return pd.DataFrame(columns=columns)
     work = frame.copy()
-    work["_reference"] = work[key].astype("string").str.strip()
+    work["_reference"] = _normalise_text(work[key])
     work = work[work["_reference"].notna() & work["_reference"].ne("")]
-    context = [c for c in ("supplier_id", "currency", "payment_amount") if c in work.columns]
+    if "payment_status" in work.columns:
+        status = _normalise_text(work["payment_status"])
+        work = work[~status.isin({"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"})]
+    context = []
+    for col, normalized in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
+        if col in work.columns:
+            work[normalized] = _normalise_text(work[col])
+            context.append(normalized)
     groups = work.groupby(["_reference"] + context, dropna=False, sort=False)
     rows = []
-    for values, group in groups:
+    for _, group in groups:
         if len(group) < 2:
             continue
+        amounts = pd.to_numeric(group.get("payment_amount", pd.Series(index=group.index, dtype=float)), errors="coerce")
+        distinct_amounts = amounts.dropna().round(2).nunique()
+        first_amount = amounts.dropna()
         rows.append({
             "control": "Duplicate payment reference",
-            "source_rows": [int(i) for i in group.index],
+            "source_rows": [int(i) for i in group.index if str(i).lstrip("-").isdigit()],
             "payment_reference": str(group["_reference"].iloc[0]),
             "supplier_id": str(group["supplier_id"].iloc[0]) if "supplier_id" in group else "",
             "currency": str(group["currency"].iloc[0]) if "currency" in group else "",
-            "payment_amount": float(pd.to_numeric(group["payment_amount"], errors="coerce").iloc[0]) if "payment_amount" in group and pd.notna(pd.to_numeric(group["payment_amount"], errors="coerce").iloc[0]) else None,
+            "payment_amount": float(first_amount.iloc[0]) if not first_amount.empty else None,
             "record_count": int(len(group)),
-            "evidence": "The same payment reference and available transaction context occur in multiple source rows; verify bank reference and transaction status before treating as duplicate",
+            "evidence": "The same payment reference and available supplier/currency context occur in multiple active source rows"
+                + (" with differing amounts" if distinct_amounts > 1 else "")
+                + "; verify bank records and transaction status before treating as a duplicate",
         })
     return pd.DataFrame(rows, columns=columns)
 
