@@ -2228,8 +2228,8 @@ def _supplemental_control_readiness(typed_tables):
             "needs purchase orders and an explicit supplier-master status",
         ),
         "Inventory at or below reorder level": (
-            has("inventory", "stock_on_hand", "reorder_level"),
-            "needs inventory stock-on-hand and reorder-level quantities",
+            has("inventory", "stock_on_hand", "reorder_level", "as_of_date"),
+            "needs stock-on-hand, reorder-level quantities and an inventory snapshot date",
         ),
         "Duplicate payment reference": (
             any_field("payments", "payment_reference", "payment_id"),
