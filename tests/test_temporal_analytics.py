@@ -474,6 +474,7 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
         self.assertEqual(result["table"].iloc[0]["External market reference price"], 100000)
         self.assertEqual(result["table"].iloc[0]["Market sources"], "State Market Bulletin")
         self.assertEqual(result["table"].iloc[0]["Market source references"], "https://example.org/maize-nov")
+        self.assertEqual(result["table"].iloc[0]["Latest market observation"], "2026-11-10")
 
     def test_market_benchmark_refuses_unmatched_currency_or_region(self):
         market_rows = [{
