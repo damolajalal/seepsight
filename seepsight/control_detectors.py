@@ -356,27 +356,48 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
 
 def detect_payments_without_matching_invoice(payments: pd.DataFrame,
                                              invoices: pd.DataFrame) -> pd.DataFrame:
-    """Flag non-void payment records whose invoice identifier is absent or unmatched."""
+    """Flag active payments with no matching invoice in comparable context.
+
+    If supplier or currency is supplied by only one side, matching is skipped
+    rather than treating a same-number invoice from another context as a match.
+    """
     columns = ["control", "source_row", "payment_id", "payment_reference",
                "invoice_id", "supplier_id", "currency", "payment_amount", "evidence"]
-    if payments.empty or "invoice_id" not in payments.columns:
+    if payments.empty or invoices.empty or "invoice_id" not in payments.columns or "invoice_id" not in invoices.columns:
         return pd.DataFrame(columns=columns)
+
     p = payments.copy()
+    i = invoices.copy()
     if "payment_status" in p.columns:
-        status = p["payment_status"].astype("string").str.strip().str.casefold()
+        status = _normalise_text(p["payment_status"])
         p = p[~status.isin({"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"})]
 
-    ids = p["invoice_id"].astype("string").str.strip().str.casefold()
-    valid_invoice_ids = set()
-    if not invoices.empty and "invoice_id" in invoices.columns:
-        valid_invoice_ids = set(
-            invoices["invoice_id"].astype("string").str.strip().str.casefold()
-            .loc[lambda values: values.notna() & values.ne("")]
-        )
-    missing = ids.isna() | ids.eq("") | ~ids.isin(valid_invoice_ids)
+    context_keys = []
+    for column, key in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
+        in_payments, in_invoices = column in p.columns, column in i.columns
+        if in_payments != in_invoices:
+            return pd.DataFrame(columns=columns)
+        if in_payments:
+            p[key] = _normalise_text(p[column])
+            i[key] = _normalise_text(i[column])
+            context_keys.append(key)
+
+    p["_invoice_key"] = _normalise_text(p["invoice_id"])
+    i["_invoice_key"] = _normalise_text(i["invoice_id"])
+    match_keys = ["_invoice_key"] + context_keys
+    valid_invoices = i[match_keys].dropna()
+    for key in match_keys:
+        valid_invoices = valid_invoices[valid_invoices[key].ne("")]
+    valid_keys = set(map(tuple, valid_invoices.drop_duplicates().itertuples(index=False, name=None)))
+
     rows = []
-    for idx in p.index[missing]:
-        row = p.loc[idx]
+    for idx, row in p.iterrows():
+        values = [row.get(key) for key in match_keys]
+        unmatched = any(pd.isna(value) or str(value).strip() == "" for value in values)
+        if not unmatched:
+            unmatched = tuple(values) not in valid_keys
+        if not unmatched:
+            continue
         rows.append({
             "control": "Payment without matching invoice",
             "source_row": int(idx) if str(idx).lstrip("-").isdigit() else str(idx),
@@ -386,9 +407,10 @@ def detect_payments_without_matching_invoice(payments: pd.DataFrame,
             "supplier_id": str(row.get("supplier_id", "")),
             "currency": str(row.get("currency", "")),
             "payment_amount": pd.to_numeric(pd.Series([row.get("payment_amount")]), errors="coerce").iloc[0],
-            "evidence": "Payment record has no invoice identifier or its invoice identifier is absent from the supplied invoice dataset; matching ignores case and surrounding whitespace. Verify source coverage and matching records before treating as unsupported payment",
+            "evidence": "Payment record has no invoice identifier or no invoice matches its normalized invoice identifier and available supplier/currency context. Verify source coverage and matching records before treating as an unsupported payment",
         })
     return pd.DataFrame(rows, columns=columns)
+
 
 def detect_purchases_against_expired_contracts(frame: pd.DataFrame) -> pd.DataFrame:
     """Flag POs dated after an explicitly recorded contract expiry date.
