@@ -249,7 +249,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         market["_source"] = market[market_source_col].astype("string").str.strip()
         market["_source_url"] = (market[market_source_url_col].astype("string").str.strip()
                                  if market_source_url_col else "")
-        market["_period"] = _period(market, market_date_col).dt.to_period("M").astype("string")
+        market["_observation_date"] = _period(market, market_date_col)
+        market["_period"] = market["_observation_date"].dt.to_period("M").astype("string")
         market["_price"] = _number(market, market_value_col)
         market = market.dropna(subset=["_product_key", "_unit_key", "_currency_key", "_source", "_period", "_price"])
         market = market[(market["_product_key"] != "") & (market["_unit_key"] != "")
@@ -284,6 +285,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         market_group = market.groupby(keys, dropna=False).agg(
             market_price=("_price", "mean"),
             market_observations=("_price", "size"),
+            latest_market_observation=("_observation_date", "max"),
             sources=("_source", lambda values: "; ".join(sorted(set(values.astype(str))))),
             source_references=("_source_url", lambda values: "; ".join(sorted(set(
                 str(value).strip() for value in values
@@ -308,6 +310,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         compared["Unit"] = compared["_unit_key"]
         compared["Currency"] = compared["_currency_key"]
         compared["Comparison month"] = latest_period
+        compared["Latest market observation"] = compared["latest_market_observation"].dt.strftime("%Y-%m-%d")
         compared = compared.rename(columns={
             "company_price": "Company average purchase price",
             "market_price": "External market reference price",
@@ -319,7 +322,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         })
         display_cols = ["Product", "Comparison month", "Currency", "Unit",
                         "Company average purchase price", "External market reference price",
-                        "Difference", "Difference (%)", "Market observations", "Market sources", "Market source references"]
+                        "Difference", "Difference (%)", "Latest market observation",
+                        "Market observations", "Market sources", "Market source references"]
         for optional in ("Comparable region", "Quality grade"):
             if optional in compared.columns:
                 display_cols.insert(2, optional)
