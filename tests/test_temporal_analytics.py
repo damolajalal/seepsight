@@ -440,3 +440,66 @@ class TemporalAnalyticsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarketBenchmarkAnalyticsTests(unittest.TestCase):
+    def _workspace(self, market_rows):
+        return {
+            "cur": "NGN",
+            "commodity_month": pd.DataFrame([
+                {"product": "Maize", "po_month": "2026-11", "avg_po_unit_price": 120000,
+                 "ordered_qty": 10, "unit_of_measure": "tonne", "currency": "NGN", "branch": "Kano"},
+            ]),
+            "supplemental_tables": {"market_prices": pd.DataFrame(market_rows)},
+        }
+
+    def test_market_benchmark_compares_only_same_month_unit_currency_and_region(self):
+        market_rows = [
+            {"product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
+             "unit_of_measure": "tonne", "currency": "NGN", "market_region": "Kano",
+             "market_source": "State Market Bulletin"},
+            {"product": "Maize", "market_price_date": "2026-11-12", "market_price": 999,
+             "unit_of_measure": "kg", "currency": "NGN", "market_region": "Kano",
+             "market_source": "Other source"},
+            {"product": "Maize", "market_price_date": "2026-11-12", "market_price": 80000,
+             "unit_of_measure": "tonne", "currency": "USD", "market_region": "Kano",
+             "market_source": "FX source"},
+            {"product": "Maize", "market_price_date": "2026-11-12", "market_price": 110000,
+             "unit_of_measure": "tonne", "currency": "NGN", "market_region": "Lagos",
+             "market_source": "Lagos bulletin"},
+        ]
+        result = answer_question(self._workspace(market_rows), "Compare maize market price benchmark")
+        self.assertIn("above the supplied external market reference", result["answer"])
+        self.assertEqual(len(result["table"]), 1)
+        self.assertEqual(result["table"].iloc[0]["External market reference price"], 100000)
+        self.assertEqual(result["table"].iloc[0]["Market sources"], "State Market Bulletin")
+
+    def test_market_benchmark_refuses_unmatched_currency_or_region(self):
+        market_rows = [{
+            "product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
+            "unit_of_measure": "tonne", "currency": "USD", "market_region": "Kano",
+            "market_source": "Market bulletin",
+        }]
+        result = answer_question(self._workspace(market_rows), "Compare maize market price benchmark")
+        self.assertIn("No comparable company and external market observations", result["answer"])
+        self.assertIsNone(result["table"])
+
+    def test_market_benchmark_requires_quality_match_when_market_has_quality_grades(self):
+        market_rows = [{
+            "product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
+            "unit_of_measure": "tonne", "currency": "NGN", "market_source": "Market bulletin",
+            "quality_grade": "Grade A",
+        }]
+        result = answer_question(self._workspace(market_rows), "Compare maize market price benchmark")
+        self.assertIn("quality grades", result["answer"])
+        self.assertIsNone(result["table"])
+
+    def test_market_benchmark_is_not_invented_without_market_dataset(self):
+        result = answer_question(
+            {"commodity_month": pd.DataFrame([
+                {"product": "Maize", "po_month": "2026-11", "avg_po_unit_price": 120000,
+                 "ordered_qty": 10, "unit_of_measure": "tonne", "currency": "NGN}
+            ])},
+            "Compare maize market price benchmark",
+        )
+        self.assertIn("External market-price comparison is not available", result["answer"])
