@@ -402,6 +402,26 @@ if __name__ == "__main__":
 
 
 class MarketPriceOnboardingTests(unittest.TestCase):
+    def test_external_market_source_url_headers_map_to_source_reference_field(self):
+        source = pd.DataFrame([{
+            "product_name": "Maize",
+            "market_date": "2026-11-12",
+            "benchmark_price": 100000,
+            "uom": "tonne",
+            "currency_code": "NGN",
+            "price_source": "Regional Market Bulletin",
+            "source_url": "https://example.org/maize-bulletin",
+        }])
+        mapping, _, _ = engine.suggest_mapping(
+            source, fields=engine.TABLE_FIELDS["market_prices"]
+        )
+        self.assertEqual(mapping["product"]["column"], "product_name")
+        self.assertEqual(mapping["market_price_date"]["column"], "market_date")
+        self.assertEqual(mapping["market_price"]["column"], "benchmark_price")
+        self.assertEqual(mapping["unit_of_measure"]["column"], "uom")
+        self.assertEqual(mapping["market_source"]["column"], "price_source")
+        self.assertEqual(mapping["market_source_url"]["column"], "source_url")
+
     def test_external_market_prices_are_ingested_as_supplemental_data(self):
         result = engine.onboard_tables({
             "orders": pd.DataFrame([{
