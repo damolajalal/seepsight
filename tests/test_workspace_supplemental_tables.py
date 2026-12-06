@@ -27,12 +27,13 @@ class SupplementalWorkspaceTests(unittest.TestCase):
     def test_persist_includes_supplemental_tables(self):
         budgets = pd.DataFrame([{"budget_id": "B-1", "budget_amount": 5000}])
         inventory = pd.DataFrame([{"product_id": "P-1", "stock_on_hand": 8}])
+        market_prices = pd.DataFrame([{"product": "Maize", "market_price": 120000, "currency": "NGN"}])
         pack = {
             "company_id": "company-a",
             "name": "Company A",
             "cur": "NGN",
             "log": {},
-            "supplemental_tables": {"budgets": budgets, "inventory": inventory},
+            "supplemental_tables": {"budgets": budgets, "inventory": inventory, "market_prices": market_prices},
         }
         with patch.object(
             workspace.firestore_db, "save_analysis_workspace", return_value="analysis-1"
@@ -46,6 +47,7 @@ class SupplementalWorkspaceTests(unittest.TestCase):
         tables = save.call_args.args[3]
         self.assertEqual(tables["supplemental__budgets"][0]["budget_id"], "B-1")
         self.assertEqual(tables["supplemental__inventory"][0]["product_id"], "P-1")
+        self.assertEqual(tables["supplemental__market_prices"][0]["product"], "Maize")
 
     def test_restore_latest_rebuilds_supplemental_tables(self):
         saved = {
@@ -66,6 +68,9 @@ class SupplementalWorkspaceTests(unittest.TestCase):
                 "supplemental__inventory": [
                     {"product_id": "P-1", "stock_on_hand": 8}
                 ],
+                "supplemental__market_prices": [
+                    {"product": "Maize", "market_price": 120000, "currency": "NGN"}
+                ],
             },
         }
         with patch.dict(workspace.st.session_state, {}, clear=True), patch.object(
@@ -80,6 +85,9 @@ class SupplementalWorkspaceTests(unittest.TestCase):
         )
         self.assertEqual(
             restored["supplemental_tables"]["inventory"].iloc[0]["product_id"], "P-1"
+        )
+        self.assertEqual(
+            restored["supplemental_tables"]["market_prices"].iloc[0]["product"], "Maize"
         )
 
 
