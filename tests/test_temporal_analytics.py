@@ -457,7 +457,7 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
         market_rows = [
             {"product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
              "unit_of_measure": "tonne", "currency": "NGN", "market_region": "Kano",
-             "market_source": "State Market Bulletin"},
+             "market_source": "State Market Bulletin", "market_source_url": "https://example.org/maize-nov"},
             {"product": "Maize", "market_price_date": "2026-11-12", "market_price": 999,
              "unit_of_measure": "kg", "currency": "NGN", "market_region": "Kano",
              "market_source": "Other source"},
@@ -473,6 +473,7 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
         self.assertEqual(len(result["table"]), 1)
         self.assertEqual(result["table"].iloc[0]["External market reference price"], 100000)
         self.assertEqual(result["table"].iloc[0]["Market sources"], "State Market Bulletin")
+        self.assertEqual(result["table"].iloc[0]["Market source references"], "https://example.org/maize-nov")
 
     def test_market_benchmark_refuses_unmatched_currency_or_region(self):
         market_rows = [{
