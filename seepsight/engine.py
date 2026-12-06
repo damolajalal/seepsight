@@ -2229,12 +2229,19 @@ def _supplemental_control_readiness(typed_tables):
         ),
         "Payments exceed invoice amount": (
             has("payments", "invoice_id", "payment_amount")
-            and has("invoices", "invoice_id", "invoice_amount"),
-            "needs payment invoice IDs/amounts and invoice IDs/totals",
+            and has("invoices", "invoice_id", "invoice_amount")
+            and all(
+                ("supplier_id" in fields("payments")) == ("supplier_id" in fields("invoices"))
+                and ("currency" in fields("payments")) == ("currency" in fields("invoices"))
+                for _ in [0]
+            ),
+            "needs invoice/payment IDs and amounts, with matching supplier and currency context whenever either source provides those fields",
         ),
         "Payment without matching invoice": (
-            has("payments", "invoice_id") and has("invoices", "invoice_id"),
-            "needs payment and invoice identifiers",
+            has("payments", "invoice_id") and has("invoices", "invoice_id")
+            and ("supplier_id" in fields("payments")) == ("supplier_id" in fields("invoices"))
+            and ("currency" in fields("payments")) == ("currency" in fields("invoices")),
+            "needs invoice identifiers and comparable supplier/currency context across both datasets",
         ),
         "Purchases against rejected requisitions": (
             has("orders", "requisition_id")
@@ -2322,22 +2329,35 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
 
     if not orders.empty and not suppliers.empty:
         supplier_orders = orders.copy()
-        if "supplier_id" in supplier_orders.columns and "supplier_id" in suppliers.columns and "supplier_status" in suppliers.columns:
-            master = suppliers.dropna(subset=["supplier_id"]).dropna(subset=["supplier_status"])
-            master = master.drop_duplicates("supplier_id")[["supplier_id", "supplier_status"]].rename(
+        master_key = (
+            "supplier_id"
+            if "supplier_id" in supplier_orders.columns and "supplier_id" in suppliers.columns
+            else "supplier"
+            if "supplier" in supplier_orders.columns and "supplier" in suppliers.columns
+            else None
+        )
+        if master_key and "supplier_status" in suppliers.columns:
+            master = suppliers[[master_key, "supplier_status"]].copy()
+            master["_join_key"] = master[master_key].astype("string").str.strip().str.casefold()
+            master["_status_key"] = master["supplier_status"].astype("string").str.strip().str.casefold()
+            master = master[
+                master["_join_key"].notna() & master["_join_key"].ne("")
+                & master["_status_key"].notna() & master["_status_key"].ne("")
+            ]
+            status_counts = master.groupby("_join_key")["_status_key"].nunique()
+            ambiguous_keys = set(status_counts[status_counts > 1].index)
+            master = master[~master["_join_key"].isin(ambiguous_keys)].drop_duplicates("_join_key")
+            master = master[["_join_key", "supplier_status"]].rename(
                 columns={"supplier_status": "_supplier_master_status"}
             )
+            supplier_orders["_join_key"] = supplier_orders[master_key].astype("string").str.strip().str.casefold()
             supplier_orders = supplier_orders.drop(columns=["supplier_status"], errors="ignore").merge(
-                master, on="supplier_id", how="left",
+                master, on="_join_key", how="left", validate="many_to_one",
             ).rename(columns={"_supplier_master_status": "supplier_status"})
-        elif "supplier" in supplier_orders.columns and {"supplier", "supplier_status"} <= set(suppliers.columns):
-            master = suppliers.dropna(subset=["supplier", "supplier_status"])
-            master = master.drop_duplicates("supplier")[["supplier", "supplier_status"]].rename(
-                columns={"supplier_status": "_supplier_master_status"}
-            )
-            supplier_orders = supplier_orders.drop(columns=["supplier_status"], errors="ignore").merge(
-                master, on="supplier", how="left",
-            ).rename(columns={"_supplier_master_status": "supplier_status"})
+            if ambiguous_keys:
+                warnings.append(
+                    f"Unapproved-supplier control excluded {len(ambiguous_keys)} supplier master key(s) with conflicting status records; resolve the supplier master before assessing those purchases."
+                )
         if "supplier_status" in supplier_orders.columns:
             findings = detect_unapproved_supplier_purchases(supplier_orders)
             for item in findings.itertuples():
