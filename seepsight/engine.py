@@ -2312,12 +2312,37 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     if not invoices.empty:
         if "supplier" not in invoices.columns and not suppliers.empty:
             if {"supplier_id", "supplier"} <= set(suppliers.columns) and "supplier_id" in invoices.columns:
-                lookup = suppliers.dropna(subset=["supplier_id"]).drop_duplicates("supplier_id")
-                invoices = invoices.merge(lookup[["supplier_id", "supplier"]], on="supplier_id", how="left")
+                lookup = suppliers[["supplier_id", "supplier"]].copy()
+                lookup["_supplier_key"] = lookup["supplier_id"].astype("string").str.strip().str.casefold()
+                lookup["_supplier_name"] = lookup["supplier"].astype("string").str.strip().str.casefold()
+                lookup = lookup[lookup["_supplier_key"].notna() & lookup["_supplier_key"].ne("")
+                                & lookup["_supplier_name"].notna() & lookup["_supplier_name"].ne("")]
+                name_counts = lookup.groupby("_supplier_key")["_supplier_name"].nunique()
+                ambiguous = set(name_counts[name_counts > 1].index)
+                lookup = lookup[~lookup["_supplier_key"].isin(ambiguous)].drop_duplicates("_supplier_key")
+                lookup = lookup[["_supplier_key", "supplier"]]
+                invoices["_supplier_key"] = invoices["supplier_id"].astype("string").str.strip().str.casefold()
+                invoices = invoices.merge(lookup, on="_supplier_key", how="left", validate="many_to_one")
+                if ambiguous:
+                    warnings.append(
+                        f"Duplicate-invoice supplier linking excluded {len(ambiguous)} supplier master key(s) with conflicting names."
+                    )
         if "supplier" not in invoices.columns and "po_id" in invoices.columns and "supplier" in orders.columns:
-            lookup = orders.dropna(subset=["po_id"]).drop_duplicates("po_id")
-            if not lookup["po_id"].duplicated().any():
-                invoices = invoices.merge(lookup[["po_id", "supplier"]], on="po_id", how="left")
+            lookup = orders[["po_id", "supplier"]].copy()
+            lookup["_po_key"] = lookup["po_id"].astype("string").str.strip().str.casefold()
+            lookup["_supplier_name"] = lookup["supplier"].astype("string").str.strip().str.casefold()
+            lookup = lookup[lookup["_po_key"].notna() & lookup["_po_key"].ne("")
+                            & lookup["_supplier_name"].notna() & lookup["_supplier_name"].ne("")]
+            supplier_counts = lookup.groupby("_po_key")["_supplier_name"].nunique()
+            ambiguous = set(supplier_counts[supplier_counts > 1].index)
+            lookup = lookup[~lookup["_po_key"].isin(ambiguous)].drop_duplicates("_po_key")
+            lookup = lookup[["_po_key", "supplier"]]
+            invoices["_po_key"] = invoices["po_id"].astype("string").str.strip().str.casefold()
+            invoices = invoices.merge(lookup, on="_po_key", how="left", validate="many_to_one")
+            if ambiguous:
+                warnings.append(
+                    f"Duplicate-invoice supplier linking excluded {len(ambiguous)} purchase-order key(s) with conflicting suppliers."
+                )
         if "supplier" in invoices.columns:
             duplicates = detect_duplicate_invoices(invoices)
             for item in duplicates.itertuples():
