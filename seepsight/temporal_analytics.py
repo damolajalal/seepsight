@@ -286,7 +286,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             market_observations=("_price", "size"),
             sources=("_source", lambda values: "; ".join(sorted(set(values.astype(str))))),
             source_references=("_source_url", lambda values: "; ".join(sorted(set(
-                value for value in values.astype(str) if value and value.casefold() not in ("nan", "none", "<na>")
+                str(value).strip() for value in values
+                if str(value).strip() and str(value).strip().casefold() not in ("nan", "none", "<na>")
             )))),
         ).reset_index()
         compared = company_group.merge(market_group, on=keys, how="inner", validate="one_to_one")
