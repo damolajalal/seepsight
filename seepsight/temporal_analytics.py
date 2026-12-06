@@ -171,6 +171,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         "deteriorat", "declin", "worsen", "most risky period", "fail",
         "failure", "supply", "shortage", "underperform", "delivery pattern",
         "regional", "region", "across states", "between states", "which state", "which location",
+        "market price", "market benchmark", "external benchmark", "benchmark price", "reference price",
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
