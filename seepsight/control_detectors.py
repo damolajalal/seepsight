@@ -318,9 +318,16 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
 
     keys = ["_invoice_key"]
     for col, key in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
-        if col in p.columns and col in i.columns:
-            p[key] = p[col].astype("string").str.strip().str.casefold()
-            i[key] = i[col].astype("string").str.strip().str.casefold()
+        in_payments, in_invoices = col in p.columns, col in i.columns
+        if in_payments != in_invoices:
+            # A shared invoice number is insufficient when one side has
+            # supplier/currency context that cannot be checked on the other.
+            return pd.DataFrame(columns=columns)
+        if in_payments:
+            p[key] = _normalise_text(p[col])
+            i[key] = _normalise_text(i[col])
+            p = p[p[key].notna() & p[key].ne("")]
+            i = i[i[key].notna() & i[key].ne("")]
             keys.append(key)
 
     paid = p.groupby(keys, dropna=False)["_paid"].sum().reset_index(name="paid_amount")
