@@ -498,7 +498,7 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
         result = answer_question(
             {"commodity_month": pd.DataFrame([
                 {"product": "Maize", "po_month": "2026-11", "avg_po_unit_price": 120000,
-                 "ordered_qty": 10, "unit_of_measure": "tonne", "currency": "NGN}
+                 "ordered_qty": 10, "unit_of_measure": "tonne", "currency": "NGN"}
             ])},
             "Compare maize market price benchmark",
         )
