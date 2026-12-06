@@ -186,6 +186,145 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     if not supplier and _supplier_name(supplier_month, q):
         supplier = True
     commodity_month = _frame(workspace.get("commodity_month"))
+    supplemental = workspace.get("supplemental_tables") or {}
+    market_prices = _frame(supplemental.get("market_prices"))
+    market_question = any(term in lower for term in (
+        "market price", "market benchmark", "external benchmark",
+        "compare with market", "compare against market", "market comparison",
+        "benchmark price", "reference price",
+    ))
+    if market_question:
+        if market_prices.empty:
+            message = (
+                "External market-price comparison is not available. Connect a market_prices dataset "
+                "with dated, sourced commodity prices, currency and unit of measure. Historical "
+                "company purchase prices are not external market benchmarks."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        company = commodity_month.copy()
+        product_col = _column(company, ("product", "commodity", "item", "sku"))
+        company_date_col = _column(company, ("po_month", "month", "period", "date"))
+        company_price_col = _column(company, ("avg_po_unit_price", "average_po_unit_price", "avg_unit_price"))
+        company_qty_col = _column(company, ("ordered_qty", "quantity", "ordered_quantity"))
+        market_product_col = _column(market_prices, ("product", "commodity", "item", "sku"))
+        market_date_col = _column(market_prices, ("market_price_date", "observation_date", "date", "quote_date"))
+        market_value_col = _column(market_prices, ("market_price", "benchmark_price", "reference_price", "quoted_price"))
+        market_source_col = _column(market_prices, ("market_source", "source", "publisher", "provider"))
+        market_unit_col = _column(market_prices, ("unit_of_measure", "uom", "unit"))
+        market_currency_col = _column(market_prices, ("currency", "currency_code", "cur"))
+        required_company = (product_col, company_date_col, company_price_col, company_qty_col)
+        required_market = (market_product_col, market_date_col, market_value_col,
+                           market_source_col, market_unit_col, market_currency_col)
+        if not all(required_company) or not all(required_market):
+            message = (
+                "Market comparison data is incomplete. Company purchase history needs product, date, "
+                "unit price and quantity; market observations need product, observation date, price, "
+                "unit, currency and named source."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+
+        company["_product_key"] = company[product_col].astype("string").str.strip().str.casefold()
+        company["_unit_key"] = (
+            company[_column(company, ("unit_of_measure", "uom", "unit"))].astype("string").str.strip().str.casefold()
+            if _column(company, ("unit_of_measure", "uom", "unit")) else ""
+        )
+        company_currency_col = _column(company, ("currency", "cur"))
+        company["_currency_key"] = (
+            company[company_currency_col].astype("string").str.strip().str.upper()
+            if company_currency_col else str(currency).upper()
+        )
+        company["_period"] = _period(company, company_date_col).dt.to_period("M").astype("string")
+        company["_price"] = _number(company, company_price_col)
+        company["_quantity"] = _number(company, company_qty_col)
+        company = company.dropna(subset=["_product_key", "_period", "_price", "_quantity"])
+        company = company[(company["_product_key"] != "") & (company["_price"] > 0) & (company["_quantity"] > 0)].copy()
+        company["_weighted_value"] = company["_price"] * company["_quantity"]
+
+        market = market_prices.copy()
+        market["_product_key"] = market[market_product_col].astype("string").str.strip().str.casefold()
+        market["_unit_key"] = market[market_unit_col].astype("string").str.strip().str.casefold()
+        market["_currency_key"] = market[market_currency_col].astype("string").str.strip().str.upper()
+        market["_source"] = market[market_source_col].astype("string").str.strip()
+        market["_period"] = _period(market, market_date_col).dt.to_period("M").astype("string")
+        market["_price"] = _number(market, market_value_col)
+        market = market.dropna(subset=["_product_key", "_unit_key", "_currency_key", "_source", "_period", "_price"])
+        market = market[(market["_product_key"] != "") & (market["_unit_key"] != "")
+                        & (market["_currency_key"] != "") & (market["_source"] != "")
+                        & (market["_price"] > 0)].copy()
+
+        market_region_col = _column(market, ("market_region", "region", "state", "location", "market"))
+        company_region_col = _column(company, ("region", "delivery_region", "state", "location", "branch", "delivery_location"))
+        market_grade_col = _column(market, ("quality_grade", "grade", "quality", "specification"))
+        company_grade_col = _column(company, ("quality_grade", "grade", "quality", "specification"))
+        if market_region_col and not company_region_col:
+            message = "Market records are region-specific but company purchase history has no comparable location field; regional benchmarks are withheld."
+            return (finish(message) if finish else {"answer": message, "table": None})
+        if market_grade_col and not company_grade_col and market[market_grade_col].notna().any():
+            message = "Market records include quality grades but company purchase history has no comparable grade; quality-sensitive benchmark comparisons are withheld."
+            return (finish(message) if finish else {"answer": message, "table": None})
+
+        keys = ["_product_key", "_unit_key", "_currency_key", "_period"]
+        if market_region_col and company_region_col:
+            market["_region_key"] = market[market_region_col].astype("string").str.strip().str.casefold()
+            company["_region_key"] = company[company_region_col].astype("string").str.strip().str.casefold()
+            keys.append("_region_key")
+        if market_grade_col and company_grade_col:
+            market["_grade_key"] = market[market_grade_col].astype("string").str.strip().str.casefold()
+            company["_grade_key"] = company[company_grade_col].astype("string").str.strip().str.casefold()
+            keys.append("_grade_key")
+
+        company_group = company.groupby(keys, dropna=False).agg(
+            company_value=("_weighted_value", "sum"), company_quantity=("_quantity", "sum")
+        ).reset_index()
+        company_group["company_price"] = company_group["company_value"] / company_group["company_quantity"]
+        market_group = market.groupby(keys, dropna=False).agg(
+            market_price=("_price", "mean"),
+            market_observations=("_price", "size"),
+            sources=("_source", lambda values: "; ".join(sorted(set(values.astype(str))))),
+        ).reset_index()
+        compared = company_group.merge(market_group, on=keys, how="inner", validate="one_to_one")
+        if compared.empty:
+            message = (
+                "No comparable company and external market observations share the same commodity, "
+                "month, unit and currency (plus location/quality where available). Seepsight will not "
+                "convert currencies or assume different units or grades are equivalent."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        latest_period = compared["_period"].max()
+        compared = compared[compared["_period"] == latest_period].copy()
+        compared["Difference"] = compared["company_price"] - compared["market_price"]
+        compared["Difference (%)"] = (
+            compared["Difference"] / compared["market_price"].replace(0, float("nan")) * 100
+        )
+        compared["Product"] = compared["_product_key"]
+        compared["Unit"] = compared["_unit_key"]
+        compared["Currency"] = compared["_currency_key"]
+        compared["Comparison month"] = latest_period
+        compared = compared.rename(columns={
+            "company_price": "Company average purchase price",
+            "market_price": "External market reference price",
+            "market_observations": "Market observations",
+            "sources": "Market sources",
+            "_region_key": "Comparable region",
+            "_grade_key": "Quality grade",
+        })
+        display_cols = ["Product", "Comparison month", "Currency", "Unit",
+                        "Company average purchase price", "External market reference price",
+                        "Difference", "Difference (%)", "Market observations", "Market sources"]
+        for optional in ("Comparable region", "Quality grade"):
+            if optional in compared.columns:
+                display_cols.insert(2, optional)
+        table = compared[display_cols].sort_values("Difference (%)", ascending=False).reset_index(drop=True)
+        top = table.iloc[0]
+        direction = "above" if top["Difference"] > 0 else ("below" if top["Difference"] < 0 else "in line with")
+        message = (
+            f"For {top['Product']} in {latest_period}, the company's quantity-weighted recorded purchase price "
+            f"was {direction} the supplied external market reference by {top['Difference (%)']:+.1f}% "
+            f"({top['Currency']} {top['Difference']:,.2f} per {top['Unit']}). "
+            "This is a reference comparison, not proof of overpayment or savings: validate quality, "
+            "delivery terms, taxes, geography, source methodology and observation dates before acting."
+        )
+        return (finish(message, table) if finish else {"answer": message, "table": table})
     seasonal_question = any(word in lower for word in ("season", "seasonal", "same time every year"))
     commodity_price_question = any(word in lower for word in (
         "price", "unit cost", "purchase cost", "buying cost", "buying price",
