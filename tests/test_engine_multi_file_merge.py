@@ -399,3 +399,29 @@ if __name__ == "__main__":
         self.assertIn("Repeated supplier returns or disputes", set(findings["finding_type"]))
         control = findings[findings["finding_type"] == "Repeated supplier returns or disputes"].iloc[0]
         self.assertIn("2 distinct return/dispute records", control["evidence"])
+
+
+class MarketPriceOnboardingTests(unittest.TestCase):
+    def test_external_market_prices_are_ingested_as_supplemental_data(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-MKT-001", "supplier": "Example Supplier",
+                "po_date": "2026-11-10", "ordered_qty": 10,
+                "po_unit_price": 120000, "product": "Maize",
+                "unit_of_measure": "tonne", "currency": "NGN",
+            }]),
+            "market_prices": pd.DataFrame([{
+                "product": "Maize", "market_price_date": "2026-11-12",
+                "market_price": 100000, "unit_of_measure": "tonne",
+                "currency": "NGN", "market_source": "Regional Market Bulletin",
+                "market_region": "Kano",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        self.assertNotIn("stopped", result)
+        market = result["supplemental_tables"]["market_prices"]
+        self.assertEqual(len(market), 1)
+        self.assertEqual(market.loc[0, "product"], "Maize")
+        self.assertEqual(market.loc[0, "market_source"], "Regional Market Bulletin")
+        self.assertEqual(market.loc[0, "currency"], "NGN")
+        self.assertIn("market_prices", result["dataset_types_received"])
