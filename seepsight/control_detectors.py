@@ -152,14 +152,24 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
     valid = work["_po_price"].notna() & work["_contract_price"].notna()
     valid &= work["_po_price"] >= 0
     valid &= work["_contract_price"] >= 0
-    if "contract_start_date" in work.columns and "po_date" in work.columns:
-        start = pd.to_datetime(work["contract_start_date"], errors="coerce")
-        order_date = pd.to_datetime(work["po_date"], errors="coerce")
-        valid &= start.isna() | order_date.isna() | (order_date >= start)
-    if "contract_end_date" in work.columns and "po_date" in work.columns:
-        end = pd.to_datetime(work["contract_end_date"], errors="coerce")
-        order_date = pd.to_datetime(work["po_date"], errors="coerce")
-        valid &= end.isna() | order_date.isna() | (order_date <= end)
+    if "contract_start_date" in work.columns or "contract_end_date" in work.columns:
+        if "po_date" not in work.columns:
+            valid &= False
+        else:
+            order_date = pd.to_datetime(work["po_date"], errors="coerce")
+            has_date_bound = pd.Series(False, index=work.index)
+            in_period = pd.Series(True, index=work.index)
+            if "contract_start_date" in work.columns:
+                start = pd.to_datetime(work["contract_start_date"], errors="coerce")
+                has_date_bound |= start.notna()
+                in_period &= start.isna() | (order_date >= start)
+            if "contract_end_date" in work.columns:
+                end = pd.to_datetime(work["contract_end_date"], errors="coerce")
+                has_date_bound |= end.notna()
+                in_period &= end.isna() | (order_date <= end)
+            # If either boundary exists, a missing PO date cannot be assumed
+            # to fall within the contract's effective period.
+            valid &= ~has_date_bound | (order_date.notna() & in_period)
     difference = work["_po_price"] - work["_contract_price"]
     valid &= difference > float(tolerance)
     rows = []
