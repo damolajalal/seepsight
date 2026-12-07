@@ -149,9 +149,22 @@ else:
                 "Your saved workspace could not be checked just now. The demo is "
                 "available while we retry; your company records have not been changed."
             )
+        if st.session_state.get("seepsight_force_demo_workspace") == active_workspace.get("company_id"):
+            if st.sidebar.button("Return to my company data", use_container_width=True):
+                st.session_state.pop("seepsight_force_demo_workspace", None)
+                st.session_state.pop("mine", None)
+                st.session_state.pop("cases", None)
+                st.rerun()
     else:
         st.sidebar.caption("PRIVATE COMPANY WORKSPACE")
         st.sidebar.caption("Procurement data is stored under your authenticated company account.")
+        if st.sidebar.button("Explore Seepsight Demo Workspace", use_container_width=True):
+            st.session_state["seepsight_force_demo_workspace"] = str(
+                (st.session_state.get("seepsight_auth") or {}).get("company_id") or ""
+            )
+            st.session_state.pop("mine", None)
+            st.session_state.pop("cases", None)
+            st.rerun()
 
     # Render the selected workspace page.
     page.run()
