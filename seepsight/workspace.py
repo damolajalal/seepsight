@@ -542,6 +542,20 @@ def current(allow_empty=False):
                 "Synthetic demonstration records. Findings are review signals, "
                 "not proof of misconduct, confirmed loss, or recovered savings."
             )
+            # Do not display legacy generated prose from the old demo export;
+            # Gemini can produce a fresh explanation from the verified rows.
+            mine["explanations"] = None
+            mine["demo_profile"] = {
+                "purchase_orders": 2400,
+                "evidence_rows": 467,
+                "seeded_scenarios": 4,
+                "ready_detectors": [
+                    "Short delivery",
+                    "Invoice price above PO price",
+                    "Slow approvals",
+                    "Supplier performance decline",
+                ],
+            }
             if restore_error:
                 mine["demo_fallback_notice"] = True
             st.session_state["mine"] = mine
