@@ -32,6 +32,11 @@ def authenticated_pages():
     return {
         "": [
             st.Page(
+                "pages/demo.py",
+                title="Judge demo",
+                icon=":material/science:",
+            ),
+            st.Page(
                 "pages/overview.py",
                 title="Overview",
                 icon=":material/dashboard:",
@@ -103,6 +108,11 @@ if not account:
                 title="Welcome",
                 icon=":material/home:",
                 default=True,
+            ),
+            st.Page(
+                "pages/demo.py",
+                title="Judge demo",
+                icon=":material/science:",
             )
         ]
     )
