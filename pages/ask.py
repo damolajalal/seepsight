@@ -12,7 +12,7 @@ ui.page_header(
 account = st.session_state.get("seepsight_auth") or {}
 uid = str(account.get("uid") or "").strip()
 nvidia_authorized = False
-if company_id and uid:
+if company_id and uid and not w.get("demo_mode"):
     try:
         nvidia_authorized = bool(nvidia_authorization.get_authorization(uid, company_id))
     except Exception:
