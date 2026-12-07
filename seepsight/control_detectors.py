@@ -720,8 +720,36 @@ def detect_purchase_commitments_over_budget(orders: pd.DataFrame, budgets: pd.Da
         bg = bg[bg["_key"].notna() & bg["_key"].ne("")]
         if bg["_key"].duplicated().any():
             return pd.DataFrame(columns=cols)
+    bg = bg.reset_index(drop=True)
+    # Overlapping approved budgets with compatible scopes can count the same
+    # purchase orders more than once. Do not issue an overrun finding for
+    # either budget until the source scopes are made unambiguous.
+    scope_fields = ("department", "category", "branch_id")
+    ambiguous_budget_positions = set()
+    for left in range(len(bg)):
+        first = bg.iloc[left]
+        for right in range(left + 1, len(bg)):
+            second = bg.iloc[right]
+            if first["_currency"] != second["_currency"]:
+                continue
+            if first["_start"] > second["_end"] or second["_start"] > first["_end"]:
+                continue
+            scopes_conflict = False
+            for field in scope_fields:
+                first_value = first.get(field)
+                second_value = second.get(field)
+                first_set = pd.notna(first_value) and str(first_value).strip()
+                second_set = pd.notna(second_value) and str(second_value).strip()
+                if first_set and second_set and str(first_value).strip().casefold() != str(second_value).strip().casefold():
+                    scopes_conflict = True
+                    break
+            if not scopes_conflict:
+                ambiguous_budget_positions.update((left, right))
+
     rows = []
-    for _, b in bg.iterrows():
+    for position, (_, b) in enumerate(bg.iterrows()):
+        if position in ambiguous_budget_positions:
+            continue
         m = po[(po["_date"] >= b["_start"]) & (po["_date"] <= b["_end"]) & (po["_currency"] == b["_currency"])].copy()
         ambiguous = False
         for field in ("department", "category", "branch_id"):
