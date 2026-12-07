@@ -1,0 +1,5 @@
+product,product_id,sku,category,unit_of_measure
+Maize,PRD-01,MAIZE-001,Grains,kg
+Fertiliser,PRD-02,FERT-002,Inputs,bag
+Rice,PRD-03,RICE-003,Grains,kg
+Beans,PRD-04,BEANS-004,Grains,kg
