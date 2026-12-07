@@ -25,6 +25,12 @@ if w is None:
     st.stop()
 
 company_name = str(w.get("name") or "Your company")
+if w.get("demo_mode"):
+    st.info(
+        "Gemini runs only after you submit a question. For browsers without supported "
+        "on-device Gemini, you can explicitly allow cloud fallback for that request "
+        "in the privacy prompt. The demo data is synthetic."
+    )
 question_key = "hybrid_ai_question"
 with st.form("hybrid_ai_question_form", clear_on_submit=False):
     question = st.text_area(
