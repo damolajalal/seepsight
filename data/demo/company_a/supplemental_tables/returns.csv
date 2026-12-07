@@ -1,0 +1,4 @@
+return_id,supplier_id,supplier,return_qty,return_reason,return_date
+RET-001,SUP-003,Sahel Agro,40,Poor quality,2026-09-18
+RET-002,SUP-003,Sahel Agro,15,Packaging damage,2026-10-02
+RET-003,SUP-001,Northstar Commodities,5,Short shelf life,2026-10-06
