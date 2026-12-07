@@ -207,7 +207,7 @@ def render_workspace_assistant(company_name, verified_facts, question="", demo=F
 # hidden Firebase AI Logic bridge only.
 _NATIVE_AI_JS = r"""
 function hasUnsupportedNumbers(answer, prompt) {
-  const evidenceMatch = String(prompt).match(/VERIFIED EVIDENCE FROM THE ACTIVE SEEPSIGHT WORKSPACE:\s*([\s\S]*)$/);
+  const evidenceMatch = String(prompt).match(/VERIFIED EVIDENCE FROM THE (?:ACTIVE SEEPSIGHT WORKSPACE|SELECTED SEEPSIGHT WORKSPACE OR DEMO DATASET):\s*([\s\S]*)$/);
   const evidence = evidenceMatch ? evidenceMatch[1] : String(prompt);
   const tokenPattern = /(?:₦|NGN|USD|EUR|GBP|\$|€|£)?\s*\b\d[\d,]*(?:\.\d+)?\s*%?/gi;
   const parseToken = (token) => {
