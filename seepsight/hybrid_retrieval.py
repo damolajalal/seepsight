@@ -397,6 +397,59 @@ def retrieve_workspace_context(workspace, question, cases=None, company_id=None)
     if company_id:
         _append_saved_dataset_context(sections, company_id, question, terms, comprehensive, workspace.get("dataset_group_id"))
 
+    if workspace.get("demo_mode"):
+        supplemental = workspace.get("supplemental_tables") or {}
+        dataset_triggers = {
+            "orders": ("order", "purchase order", "commitment", "budget", "contract", "supplier"),
+            "receipts": ("receipt", "delivery", "accepted", "quality", "overbill", "invoice"),
+            "invoices": ("invoice", "billing", "overpayment", "payment", "duplicate"),
+            "approvals": ("approval", "approver", "delay"),
+            "suppliers": ("supplier", "vendor", "approved", "suspended"),
+            "products": ("product", "item", "sku", "commodity"),
+            "inventory": ("inventory", "stock", "reorder", "warehouse"),
+            "payments": ("payment", "paid", "remittance", "bank", "overpayment"),
+            "requisitions": ("requisition", "request", "rejected", "declined"),
+            "contracts": ("contract", "expired", "contract price"),
+            "quotations": ("quotation", "quote", "bid", "tender"),
+            "returns": ("return", "dispute", "quality"),
+            "branches": ("branch", "location", "region"),
+            "price_amendments": ("amendment", "price change", "revised price"),
+            "budgets": ("budget", "commitment", "overrun"),
+            "market_prices": ("market", "benchmark", "commodity price"),
+        }
+        for name, frame in supplemental.items():
+            if not isinstance(frame, pd.DataFrame) or frame.empty:
+                continue
+            triggers = dataset_triggers.get(name, (name.replace("_", " "),))
+            relevant = broad or comprehensive or any(trigger in q for trigger in triggers)
+            if relevant:
+                selected = frame.head(12) if broad or comprehensive else _select_rows(frame, terms, limit=8)
+                sections.append(
+                    f"Synthetic demo source table — {name.replace('_', ' ').title()}:\n"
+                    + _format_rows(name.replace("_", " ").title(), selected)
+                )
+
+        control_results = workspace.get("demo_control_results") or {}
+        control_summary = [
+            f"{label}: {len(frame) if isinstance(frame, pd.DataFrame) else 0} review candidate(s)"
+            for label, frame in control_results.items()
+        ]
+        if control_summary:
+            sections.append(
+                "Supplemental demo control-check summary (synthetic review signals):\n"
+                + "\n".join("- " + item for item in control_summary)
+                + "\nThese demo-only control results are candidates for human review, not proof of misconduct or confirmed loss."
+            )
+        for label, frame in control_results.items():
+            if not isinstance(frame, pd.DataFrame) or frame.empty:
+                continue
+            label_terms = [part for part in re.findall(r"[a-z0-9]+", label.casefold()) if len(part) > 3]
+            if broad or comprehensive or any(term in q for term in label_terms):
+                sections.append(
+                    f"Supplemental demo control results — {label}:\n"
+                    + _format_rows(label, frame.head(8))
+                )
+
     missing = [
         key.replace("_", " ") for key, pack_key in selected_names
         if not isinstance(workspace.get(pack_key), pd.DataFrame) or workspace.get(pack_key).empty
