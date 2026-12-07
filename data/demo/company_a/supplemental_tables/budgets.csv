@@ -1,3 +1,3 @@
 budget_id,budget_amount,period_start,period_end,budget_status,currency,department,category,branch_id
-BUD-001,3000000,2026-09-01,2026-09-30,Approved,NGN,Agriculture,Grains,BR-03
+BUD-001,2000000,2026-09-01,2026-09-30,Approved,NGN,Agriculture,Grains,BR-03
 BUD-002,2500000,2026-09-01,2026-09-30,Approved,NGN,Agriculture,Inputs,BR-02
