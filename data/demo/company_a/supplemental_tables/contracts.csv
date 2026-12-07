@@ -1,0 +1,4 @@
+contract_id,supplier,supplier_id,contract_unit_price,contract_start_date,contract_end_date,currency
+CTR-001,Northstar Commodities,SUP-001,1200,2026-01-01,2026-12-31,NGN
+CTR-002,Cedarline Supplies,SUP-002,2400,2026-01-01,2026-12-31,NGN
+CTR-003,Sahel Agro,SUP-003,1750,2026-01-01,2026-08-31,NGN
