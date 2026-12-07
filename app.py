@@ -37,6 +37,11 @@ def authenticated_pages():
                 icon=":material/science:",
             ),
             st.Page(
+                "pages/ask_hybrid.py",
+                title="Ask Gemini",
+                icon=":material/auto_awesome:",
+            ),
+            st.Page(
                 "pages/overview.py",
                 title="Overview",
                 icon=":material/dashboard:",
