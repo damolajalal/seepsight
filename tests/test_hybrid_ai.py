@@ -67,6 +67,24 @@ class HybridAIHandoffTests(unittest.TestCase):
         self.assertEqual(payload["supplier"], "Northstar Supplies")
         self.assertIn("Findings: 2", payload["verifiedFacts"])
 
+    @patch("seepsight.hybrid_ai.st.components.v1.html")
+    @patch("seepsight.hybrid_ai.st.link_button")
+    def test_workspace_assistant_marks_general_knowledge_without_company_evidence(self, link_button, render):
+        with patch.dict(os.environ, {"SEEPSIGHT_HYBRID_AI_URL": "https://example.web.app/"}):
+            hybrid_ai.render_workspace_assistant(
+                "Northstar Supplies",
+                "GENERAL PROCUREMENT KNOWLEDGE MODE: No company or demo evidence was supplied.",
+                question="What is three-way matching?",
+                context_mode="general",
+            )
+
+        html = render.call_args.args[0]
+        encoded = re.search(r"const encoded = '([^']+)'", html).group(1)
+        payload = json.loads(base64.b64decode(encoded).decode("utf-8"))
+        self.assertEqual(payload["supplier"], "")
+        self.assertIn("General procurement knowledge", payload["findingType"])
+        self.assertIn("No company or demo evidence", payload["verifiedFacts"])
+
     def test_native_prompt_includes_evidence_and_anti_invention_rules(self):
         prompt = hybrid_ai.build_native_prompt(
             "Which supplier has the highest potential exposure?",
