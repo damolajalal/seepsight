@@ -4,7 +4,7 @@ function buildPrompt({ supplier = '', findingType = '', verifiedFacts = '', requ
   if (facts.length > 40000) throw new Error('The retrieved evidence is too large to send safely in one request. Narrow the question or review the dataset coverage report.');
   const generalMode = /general procurement knowledge/i.test(String(findingType));
   const purpose = generalMode
-    ? 'Answer the user's general procurement question using your general procurement knowledge. No company or demo records have been supplied for this request.'
+    ? "Answer the user's general procurement question using your general procurement knowledge. No company or demo records have been supplied for this request."
     : assistantMode
       ? 'Answer the procurement user question using the retrieved workspace evidence supplied below. The retrieval process may include selected rows and fields from available datasets; check its coverage notes carefully. Do not describe selected rows as the whole dataset. If the context says records or fields were omitted, state that limitation.'
       : 'Explain the supplied finding clearly to a procurement manager.';
@@ -57,7 +57,6 @@ export function hasUnsupportedNumbers(answer, prompt) {
   const tokens = (value) => (String(value).match(tokenPattern) || []).map(parseToken).filter(Boolean);
   const sameFigure = (a, b) => Math.abs(a.value - b.value) < 0.000001 && a.currency === b.currency && a.percent === b.percent;
   const allowed = tokens(evidence);
-  // Accept procurement units around explicit arithmetic, e.g. “15 bags × ₦50,000 per bag = ₦750,000”.
   const unit = String.raw`(?:\s+(?:bags?|units?|items?|pieces?|pcs?|kg|kgs|tonnes?|tons?|cartons?|cases?|packs?|per\s+[a-z]+))*`;
   const number = String.raw`(?:₦|\$|€|£)?\s*\d[\d,]*(?:\.\d+)?%?`;
   const equation = new RegExp(`(${number})${unit}\\s*([+\\-−×xX*/÷]|plus|minus|times|multiplied by|divided by)\\s*(${number})${unit}\\s*=\\s*(${number})${unit}`, 'g');
@@ -87,9 +86,6 @@ export function hasUnsupportedNumbers(answer, prompt) {
       derived.push({ value: stated.value, currency: stated.currency, percent: stated.percent });
     }
   }
-  // Numbered Markdown list markers are formatting, not procurement figures.
-  // Strip only a line-leading ordinal followed by whitespace; numbers inside
-  // sentences, dates, amounts, percentages, IDs, and equations remain guarded.
   const answerWithoutListMarkers = String(answer).replace(/^\s*\d+[.)]\s+/gm, '');
   return tokens(answerWithoutListMarkers).some((candidate) => {
     if (allowed.some((item) => sameFigure(item, candidate))) return false;
