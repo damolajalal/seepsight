@@ -1,8 +1,9 @@
 
 """Company-aware workspaces for Seepsight.
 
-Customer workspaces contain only data uploaded or connected by
-the authenticated company. Demonstration datasets are not loaded here.
+Customer workspaces contain only data uploaded or connected by the
+authenticated company. New or empty accounts may explore an isolated,
+read-only synthetic demo pack without persisting it as customer data.
 """
 
 import json
@@ -488,12 +489,10 @@ def current(allow_empty=False):
     """
     Return the active company's analysis workspace.
 
-    If no data has been connected:
-    - allow_empty=True returns None.
-    - allow_empty=False shows a friendly connection message
-      and stops the current page.
-
-    A workspace belonging to another company is never returned.
+    If no company analysis has been saved, attach the bundled read-only
+    demo workspace to this authenticated session. Existing company data
+    always takes precedence. A workspace belonging to another company
+    is never returned.
     """
 
     company_id, _ = _authenticated_company()
