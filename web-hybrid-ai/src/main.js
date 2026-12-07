@@ -238,15 +238,15 @@ window.addEventListener('message', (event) => {
       : 'Hybrid AI has retrieved relevant saved records for this question from your authenticated company workspace.';
     document.querySelector('#mode-label').textContent = demoMode ? 'JUDGE DEMO AI ASSISTANT' : 'COMPANY AI ASSISTANT';
     document.querySelector('#form-title').textContent = 'Ask Hybrid AI';
-    document.querySelector('#facts-label').firstChild.textContent = 'Retrieved company procurement evidence';
-    document.querySelector('#action-label').firstChild.textContent = 'Question supplied by the company workspace';
-    actionInput.placeholder = 'Your question is supplied by the company workspace.';
+    document.querySelector('#facts-label').firstChild.textContent = demoMode ? 'Retrieved demo procurement evidence' : 'Retrieved company procurement evidence';
+    document.querySelector('#action-label').firstChild.textContent = demoMode ? 'Question supplied by the judge demo' : 'Question supplied by the company workspace';
+    actionInput.placeholder = demoMode ? 'Your question is supplied by the judge demo.' : 'Your question is supplied by the company workspace.';
     submit.textContent = 'Ask Hybrid AI →';
     document.querySelector('#result-title').textContent = 'Hybrid AI response';
   }
   show(
     assistantMode
-      ? 'Your question-specific company evidence is ready. Choose your privacy setting, then select Ask Hybrid AI.'
+      ? (demoMode ? 'Your question-specific demo evidence is ready. Choose your privacy setting, then select Ask Hybrid AI.' : 'Your question-specific company evidence is ready. Choose your privacy setting, then select Ask Hybrid AI.')
       : 'A verified finding summary was received from your Seepsight workspace. Review the summary, choose your inference privacy setting, then select Explain finding.',
     assistantMode ? 'WORKSPACE LOADED' : 'FINDING LOADED'
   );
