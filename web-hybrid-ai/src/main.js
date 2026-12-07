@@ -202,7 +202,7 @@ window.addEventListener('message', (event) => {
   const fromTrustedOpener = event.source === window.opener && trustedStreamlitOrigins.has(event.origin);
   if (!fromParent && !fromTrustedOpener) return;
   const data = event.data;
-  const supportedTypes = new Set(['seepsight:explain-finding', 'seepsight:ask-hybrid-ai']);
+  const supportedTypes = new Set(['seepsight:explain-finding', 'seepsight:ask-hybrid-ai', 'seepsight:ask-hybrid-ai-demo']);
   if (!data || !supportedTypes.has(data.type) || data.version !== 1) return;
   const fields = {
     supplier: document.querySelector('#supplier'),
@@ -220,7 +220,8 @@ window.addEventListener('message', (event) => {
   for (const key of Object.keys(fields)) {
     if (typeof values[key] !== 'string' || values[key].length > limits[key]) return;
   }
-  assistantMode = data.type === 'seepsight:ask-hybrid-ai';
+  assistantMode = data.type === 'seepsight:ask-hybrid-ai' || data.type === 'seepsight:ask-hybrid-ai-demo';
+  const demoMode = data.type === 'seepsight:ask-hybrid-ai-demo';
   fields.supplier.value = values.supplier;
   fields.type.value = values.type;
   fields.facts.value = values.facts;
@@ -232,8 +233,10 @@ window.addEventListener('message', (event) => {
     document.querySelector('#question-display').hidden = false;
     document.querySelector('#question-display').textContent = `Question: ${values.action}`;
     document.querySelector('#hero-title').innerHTML = 'Ask better questions.<br><em>Stay grounded in evidence.</em>';
-    document.querySelector('#hero-copy').textContent = 'Hybrid AI has retrieved relevant saved records for this question from your authenticated company workspace.';
-    document.querySelector('#mode-label').textContent = 'COMPANY AI ASSISTANT';
+    document.querySelector('#hero-copy').textContent = demoMode
+      ? 'Hybrid AI has retrieved relevant records for this question from the selected synthetic Seepsight judge dataset.'
+      : 'Hybrid AI has retrieved relevant saved records for this question from your authenticated company workspace.';
+    document.querySelector('#mode-label').textContent = demoMode ? 'JUDGE DEMO AI ASSISTANT' : 'COMPANY AI ASSISTANT';
     document.querySelector('#form-title').textContent = 'Ask Hybrid AI';
     document.querySelector('#facts-label').firstChild.textContent = 'Retrieved company procurement evidence';
     document.querySelector('#action-label').firstChild.textContent = 'Question supplied by the company workspace';
