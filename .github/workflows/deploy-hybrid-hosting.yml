@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/company-auth
+      - fix/ask-gemini-demo-independent-answers
     paths:
       - "web-hybrid-ai/**"
       - "firebase.json"
