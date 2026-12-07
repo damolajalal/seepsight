@@ -93,6 +93,26 @@ for name, frame in (
 
 company_name = w.get("name", "Your company")
 
+if w.get("demo_mode"):
+    supplemental = w.get("supplemental_tables") or {}
+    st.info(
+        "SEEPSIGHT DEMO WORKSPACE · Illustrative procurement data. "
+        "Explore the dashboard, sample supplier register, investigation cases, "
+        "14 additional control checks, reports and Gemini."
+    )
+    with st.expander("Demo dataset coverage", expanded=False):
+        coverage = pd.DataFrame([
+            {"Source table": name.replace("_", " ").title(), "Sample records": len(frame)}
+            for name, frame in supplemental.items()
+            if isinstance(frame, pd.DataFrame)
+        ])
+        if not coverage.empty:
+            st.dataframe(coverage, hide_index=True, use_container_width=True)
+        st.caption(
+            "All supplemental records, including commodity reference values, are synthetic. "
+            "They are not live market quotations or real company transactions."
+        )
+
 
 # =========================================================
 # 3. EXECUTIVE HEADER
