@@ -397,3 +397,34 @@ def test_contract_price_control_skips_when_po_date_missing_for_dated_contract():
          "contract_end_date": "2026-12-31", "po_unit_price": 120, "contract_unit_price": 100},
     ])
     assert detect_contract_price_violations(data).empty
+
+
+def test_budget_commitment_detector_skips_overlapping_compatible_budget_scopes():
+    orders = pd.DataFrame([
+        {"po_id": "P1", "po_date": "2026-01-10", "po_total_amount": 700, "currency": "NGN"},
+        {"po_id": "P2", "po_date": "2026-01-20", "po_total_amount": 450, "currency": "NGN"},
+    ])
+    budgets = pd.DataFrame([
+        {"budget_id": "B1", "period_start": "2026-01-01", "period_end": "2026-01-31",
+         "budget_amount": 1000, "budget_status": "Approved", "currency": "NGN"},
+        {"budget_id": "B2", "period_start": "2026-01-15", "period_end": "2026-02-15",
+         "budget_amount": 500, "budget_status": "Approved", "currency": "NGN"},
+    ])
+    assert detect_purchase_commitments_over_budget(orders, budgets).empty
+
+
+def test_budget_commitment_detector_allows_overlapping_periods_with_distinct_departments():
+    orders = pd.DataFrame([
+        {"po_id": "P1", "po_date": "2026-01-10", "po_total_amount": 1200, "currency": "NGN", "department": "Food"},
+        {"po_id": "P2", "po_date": "2026-01-10", "po_total_amount": 300, "currency": "NGN", "department": "Transport"},
+    ])
+    budgets = pd.DataFrame([
+        {"budget_id": "B1", "period_start": "2026-01-01", "period_end": "2026-01-31",
+         "budget_amount": 1000, "budget_status": "Approved", "currency": "NGN", "department": "Food"},
+        {"budget_id": "B2", "period_start": "2026-01-01", "period_end": "2026-01-31",
+         "budget_amount": 500, "budget_status": "Approved", "currency": "NGN", "department": "Transport"},
+    ])
+    result = detect_purchase_commitments_over_budget(orders, budgets)
+    assert len(result) == 1
+    assert result.iloc[0]["budget_id"] == "B1"
+    assert result.iloc[0]["committed_amount"] == 1200
