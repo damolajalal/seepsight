@@ -1,0 +1,5 @@
+supplier,supplier_id,supplier_status,registration_date,performance_status
+Northstar Commodities,SUP-001,Approved,2023-04-10,Active
+Cedarline Supplies,SUP-002,Approved,2022-11-08,Active
+Sahel Agro,SUP-003,Approved,2024-02-12,Active
+Kano Industrial Traders,SUP-004,Suspended,2021-07-19,Review
