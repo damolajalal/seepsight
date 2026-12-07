@@ -503,6 +503,20 @@ def current(allow_empty=False):
         )
 
     mine = st.session_state.get("mine")
+    force_demo = (
+        str(st.session_state.get("seepsight_force_demo_workspace") or "")
+        == str(company_id)
+    )
+    if force_demo and not (
+        isinstance(mine, dict)
+        and mine.get("demo_mode")
+        and mine.get("company_id") == company_id
+    ):
+        # Switching to the demo is session-only. Keep no customer data in the
+        # active demo state; the saved company analysis remains in Firestore.
+        st.session_state.pop("mine", None)
+        st.session_state.pop("cases", None)
+        mine = None
 
     # Only the explicitly marked demo workspace created for this authenticated
     # company may be used as a non-persistent workspace.
@@ -530,7 +544,7 @@ def current(allow_empty=False):
         # to Firestore or changing the company's stored records.
         restore_error = False
         try:
-            mine = restore_latest(company_id)
+            mine = None if force_demo else restore_latest(company_id)
         except Exception:
             # A temporary Firestore read failure must not prevent exploration
             # of the bundled demo. Customer records are not modified.
