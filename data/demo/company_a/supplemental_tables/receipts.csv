@@ -1,0 +1,6 @@
+receipt_id,po_id,supplier_id,product_id,received_qty,accepted_qty,quality_status,rejected_qty,received_date
+DGRN-001,DPO-1001,SUP-001,PRD-01,800,780,Accepted,20,2026-09-15
+DGRN-002,DPO-1002,SUP-002,PRD-02,500,500,Accepted,0,2026-09-13
+DGRN-003,DPO-1003,SUP-003,PRD-03,800,760,Poor quality,40,2026-09-15
+DGRN-004,DPO-1004,SUP-001,PRD-04,300,300,Accepted,0,2026-09-18
+DGRN-005,DPO-1005,SUP-003,PRD-03,600,600,Accepted,0,2026-09-19
