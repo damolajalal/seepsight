@@ -468,3 +468,29 @@ def retrieve_workspace_context(workspace, question, cases=None, company_id=None)
         "Ask a more specific question to retrieve a narrower set of evidence."
     )
     return result[:_MAX_CONTEXT_CHARS - len(suffix)] + suffix
+
+
+
+def retrieve_demo_workspace_context(workspace, question, cases=None):
+    """Retrieve bounded evidence from the explicitly active, session-only demo pack.
+
+    This adapter never reads Firestore or company datasets. It deliberately
+    refuses non-demo workspaces so callers cannot bypass tenant isolation.
+    """
+    if not isinstance(workspace, dict) or not workspace.get("demo_mode"):
+        raise PermissionError("Demo retrieval requires the explicitly marked demo workspace.")
+    if str(workspace.get("kind") or "").strip().lower() != "demo":
+        raise PermissionError("The active workspace is not a demo workspace.")
+    context = retrieve_workspace_context(
+        workspace,
+        question,
+        cases=cases,
+        company_id=None,
+    )
+    notice = (
+        "DEMO DATA NOTICE: All records below are synthetic illustrative data, "
+        "not real company transactions. Treat findings and control-check results "
+        "as review signals, not proof of misconduct, confirmed loss, or recovered savings. "
+        "Demo case changes are session-local.\n\n"
+    )
+    return notice + context
