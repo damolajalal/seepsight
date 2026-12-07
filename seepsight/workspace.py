@@ -46,6 +46,25 @@ def _read(folder, name):
     return pd.read_csv(path)
 
 
+def _read_supplemental_tables(folder):
+    """Load bundled supplemental demo tables without requiring user uploads."""
+    directory = os.path.join(folder, "supplemental_tables")
+    tables = {}
+    if not os.path.isdir(directory):
+        return tables
+    for filename in sorted(os.listdir(directory)):
+        if not filename.lower().endswith(".csv"):
+            continue
+        name = os.path.splitext(filename)[0]
+        try:
+            frame = pd.read_csv(os.path.join(directory, filename))
+        except (OSError, UnicodeError, pd.errors.ParserError, ValueError):
+            continue
+        if not frame.empty:
+            tables[name] = frame
+    return tables
+
+
 def load_pack(folder, name, kind):
     """Load a Seepsight analysis data pack."""
 
@@ -69,7 +88,7 @@ def load_pack(folder, name, kind):
         "risk": _read(folder, "risk_orders.csv"),
         "explanations": _read(folder, "explanations.csv"),
         "scorecard": _read(folder, "scorecard.csv"),
-        "supplemental_tables": {},
+        "supplemental_tables": _read_supplemental_tables(folder),
     }
 
 
@@ -549,6 +568,11 @@ def current(allow_empty=False):
                 "purchase_orders": 2400,
                 "evidence_rows": 467,
                 "seeded_scenarios": 4,
+                "supplemental_dataset_count": len(mine.get("supplemental_tables") or {}),
+                "supplemental_rows": sum(
+                    len(frame) for frame in (mine.get("supplemental_tables") or {}).values()
+                    if isinstance(frame, pd.DataFrame)
+                ),
                 "ready_detectors": [
                     "Short delivery",
                     "Invoice price above PO price",
