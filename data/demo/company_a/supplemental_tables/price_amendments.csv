@@ -1,0 +1,3 @@
+amendment_id,po_id,old_unit_price,new_unit_price,amendment_date,approved_by,status
+AMD-001,DPO-1002,2400,2520,2026-09-10,Approver B,Pending
+AMD-002,DPO-1005,1750,1800,2026-09-09,Approver C,Approved
