@@ -7,7 +7,12 @@ w = workspace.current()
 company_id = w.get("company_id")
 ui.page_header(
     "Ask Seepsight",
-    "Ask questions grounded in your company's saved procurement analysis and evidence.",
+    (
+        "Ask questions about the illustrative demo findings and evidence. "
+        "For Firebase Gemini, open Ask Gemini Hybrid AI."
+        if w.get("demo_mode")
+        else "Ask questions grounded in your company's saved procurement analysis and evidence."
+    ),
 )
 account = st.session_state.get("seepsight_auth") or {}
 uid = str(account.get("uid") or "").strip()
@@ -19,7 +24,7 @@ if company_id and uid and not w.get("demo_mode"):
         # Fail closed: never send evidence when authorization cannot be verified.
         nvidia_authorized = False
 
-if account.get("role") == "owner" and company_id:
+if account.get("role") == "owner" and company_id and not w.get("demo_mode"):
     with st.expander("BigQuery connection setup", expanded=False):
         st.caption(
             "Use this company ID in the BigQuery enrichment allowlist in "
@@ -95,11 +100,18 @@ if question:
     # NVIDIA runs automatically only after the verified company owner has
     # recorded the one-time company-level disclosure acceptance.
     if not nvidia_authorized:
-        response += (
-            "\n\n**NVIDIA reasoning is not yet authorized for this company.** "
-            "Your verified Seepsight answer is shown above. A company owner can "
-            "enable automatic NVIDIA processing once in Settings."
-        )
+        if w.get("demo_mode"):
+            response += (
+                "\n\n**NVIDIA processing is disabled in the public demo workspace.** "
+                "This answer was calculated by Seepsight from the sample findings. "
+                "Use **Ask Gemini Hybrid AI** to try the Firebase Gemini experience."
+            )
+        else:
+            response += (
+                "\n\n**NVIDIA reasoning is not yet authorized for this company.** "
+                "Your verified Seepsight answer is shown above. A company owner can "
+                "enable automatic NVIDIA processing once in Settings."
+            )
     elif not nvidia_nim.is_configured():
         response += (
             "\n\n**NVIDIA AI was not run.** NVIDIA_API_KEY is not configured. "
