@@ -3,6 +3,8 @@
 from datetime import date, datetime
 from urllib.parse import urlsplit
 
+import json
+
 import pandas as pd
 import requests
 import streamlit as st
@@ -242,6 +244,50 @@ def _json_value(value):
     return str(value)
 
 
+
+def _safe_analysis_tables(pack):
+    """Serialize bounded analysis tables for the Cloudflare findings snapshot."""
+    table_limits = {
+        "evidence": 250,
+        "exposure": 150,
+        "monthly": 120,
+        "supplier_month": 200,
+        "commodity_month": 200,
+        "risk": 200,
+        "explanations": 100,
+        "scorecard": 100,
+    }
+    tables = {name: [] for name in table_limits}
+    byte_budget = 150_000
+    used_bytes = 2
+
+    for name, row_limit in table_limits.items():
+        frame = pack.get(name)
+        if not isinstance(frame, pd.DataFrame) or frame.empty:
+            continue
+
+        for record in frame.head(row_limit).to_dict("records"):
+            clean = {}
+            for key, value in record.items():
+                safe_value = _json_value(value)
+                if isinstance(safe_value, str):
+                    safe_value = safe_value[:500]
+                elif isinstance(safe_value, list):
+                    safe_value = [
+                        item[:120] if isinstance(item, str) else item
+                        for item in safe_value[:20]
+                    ]
+                clean[str(key)[:80]] = safe_value
+
+            encoded_size = len(json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
+            if used_bytes + encoded_size > byte_budget:
+                return tables
+            tables[name].append(clean)
+            used_bytes += encoded_size
+
+    return tables
+
+
 if st.button("Sync latest findings", use_container_width=True):
     try:
         pack = workspace.restore_latest(company_id)
@@ -278,6 +324,13 @@ if st.button("Sync latest findings", use_container_width=True):
                     "analysis_id": str(pack["analysis_id"]),
                     "results_status": "complete",
                     "findings": rows,
+                    "analysis_context": {
+                        "company_name": str(pack.get("name") or company_name)[:120],
+                        "currency": str(pack.get("cur") or "NGN")[:8],
+                        "kind": str(pack.get("kind") or "company")[:32],
+                        "dataset_group_id": str(pack.get("dataset_group_id") or "")[:160] or None,
+                    },
+                    "analysis_tables": _safe_analysis_tables(pack),
                 }
                 credentials = _provision_company_credentials()
                 response = requests.post(

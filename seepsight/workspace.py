@@ -63,6 +63,7 @@ def load_pack(folder, name, kind):
         "findings": _read(folder, "findings.csv"),
         "evidence": _read(folder, "evidence.csv"),
         "exposure": _read(folder, "exposure_by_supplier.csv"),
+        "commodity_month": _read(folder, "commodity_month.csv"),
         "monthly": _read(folder, "monthly_trend.csv"),
         "supplier_month": _read(folder, "supplier_month.csv"),
         "risk": _read(folder, "risk_orders.csv"),
@@ -160,7 +161,7 @@ def persist(pack, analysis_id):
     if not isinstance(pack, dict):
         raise TypeError("A valid company workspace is required.")
     company_id = pack.get("company_id")
-    table_names = ("findings", "evidence", "exposure", "monthly", "supplier_month", "risk", "explanations", "scorecard")
+    table_names = ("findings", "evidence", "exposure", "monthly", "supplier_month", "commodity_month", "risk", "explanations", "scorecard")
     tables = {}
     for name in table_names:
         frame = pack.get(name)
@@ -266,7 +267,7 @@ def restore_latest(company_id, analysis_id=None):
     }
     for name in (
         "findings", "evidence", "exposure", "monthly",
-        "supplier_month", "risk", "explanations", "scorecard",
+        "supplier_month", "commodity_month", "risk", "explanations", "scorecard",
     ):
         pack[name] = pd.DataFrame(tables.get(name, []))
 
