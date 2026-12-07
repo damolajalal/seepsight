@@ -1,10 +1,51 @@
 """Company-scoped, question-aware entry point for Seepsight Hybrid AI."""
 
+import logging
+from pathlib import Path
+
 import streamlit as st
 
 from seepsight import ask_engine, hybrid_ai, hybrid_retrieval, ui, workspace
 
-w = workspace.current(allow_empty=True)
+logger = logging.getLogger(__name__)
+auth = st.session_state.get("seepsight_auth") or {}
+company_workspace = workspace.current(allow_empty=True)
+DEMO_ROOT = Path(__file__).resolve().parents[1] / "data" / "demo"
+DEMO_OPTIONS = {
+    "Company A · Procurement risk demo": ("company_a", "Demo Company A"),
+    "Company B · Supplier performance demo": ("company_b", "Demo Company B"),
+}
+
+# A demo workspace is session-only and must never be treated as a customer's
+# persisted company analysis. Load the selected bundled pack directly.
+if company_workspace is not None and not company_workspace.get("demo_mode"):
+    data_source = st.radio(
+        "Evidence source",
+        ["My company workspace", "Synthetic demo dataset"],
+        horizontal=True,
+        key="hybrid_ai_evidence_source",
+    )
+else:
+    data_source = "Synthetic demo dataset"
+    st.info(
+        "No saved company analysis is currently loaded. You can still ask Gemini "
+        "questions about the read-only synthetic demo datasets."
+    )
+
+is_demo = data_source == "Synthetic demo dataset"
+if is_demo:
+    demo_label = st.selectbox(
+        "Choose demo dataset", list(DEMO_OPTIONS), key="hybrid_ai_demo_dataset"
+    )
+    folder_name, company_name = DEMO_OPTIONS[demo_label]
+    w = workspace.load_pack(str(DEMO_ROOT / folder_name), company_name, "demo")
+    w["demo_mode"] = True
+    w["session_only"] = True
+    w["company_id"] = None
+else:
+    w = company_workspace
+    company_name = str(w.get("name") or "Your company")
+
 ui.page_header(
     "Ask Gemini Hybrid AI",
     (
@@ -15,17 +56,7 @@ ui.page_header(
     ),
 )
 
-if w is None:
-    st.info("Connect your company's procurement data before asking Hybrid AI to analyse it.")
-    st.page_link(
-        "pages/connect.py",
-        label="Connect your data",
-        icon=":material/database_upload:",
-    )
-    st.stop()
-
-company_name = str(w.get("name") or "Your company")
-if w.get("demo_mode"):
+if is_demo:
     st.info(
         "Gemini runs only after you submit a question. For browsers without supported "
         "on-device Gemini, you can explicitly allow cloud fallback for that request "
@@ -48,14 +79,10 @@ if submitted:
         st.warning("Enter a question first.")
     else:
         try:
-            company_cases = workspace.cases()
-            # Demo records are bundled, synthetic and session-local. Do not
-            # query Firestore for company-specific saved datasets while answering
-            # questions about the shared demo pack.
-            active_company_id = (
-                None if w.get("demo_mode")
-                else (st.session_state.get("seepsight_auth") or {}).get("company_id")
-            )
+            # Demo records and case changes are session-local. Never request
+            # company cases or Firestore evidence for a synthetic demo question.
+            company_cases = None if is_demo else workspace.cases()
+            active_company_id = None if is_demo else auth.get("company_id")
             context = hybrid_retrieval.retrieve_workspace_context(
                 w, question.strip(), cases=company_cases,
                 company_id=active_company_id,
@@ -93,8 +120,12 @@ if submitted:
                 "question": question.strip(),
                 "context": context,
             }
-        except Exception as exc:
-            st.error("Could not prepare company evidence for this question. Check that your company workspace is available, then refresh and try again.")
+        except Exception:
+            logger.exception("Ask Hybrid AI failed to prepare evidence for the selected source.")
+            st.error(
+                "Could not prepare evidence from the selected workspace. "
+                "No procurement data has been changed. Please retry."
+            )
 
 pending = st.session_state.get("hybrid_ai_pending_request")
 if isinstance(pending, dict):
