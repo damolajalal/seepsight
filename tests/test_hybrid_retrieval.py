@@ -203,5 +203,30 @@ class HybridRetrievalTests(unittest.TestCase):
             retrieve_workspace_context(self.workspace, "  ")
 
 
+    def test_demo_adapter_is_read_only_and_marks_synthetic_evidence(self):
+        from unittest.mock import patch
+        from seepsight.hybrid_retrieval import retrieve_demo_workspace_context
+
+        demo = {"demo_mode": True, "kind": "demo", "name": "Demo"}
+        with patch(
+            "seepsight.hybrid_retrieval.retrieve_workspace_context",
+            return_value="Demo findings",
+        ) as retrieve:
+            result = retrieve_demo_workspace_context(demo, "Show risks", cases={})
+
+        self.assertIn("synthetic illustrative data", result)
+        self.assertIn("Demo findings", result)
+        self.assertIsNone(retrieve.call_args.kwargs["company_id"])
+        self.assertEqual(retrieve.call_args.kwargs["cases"], {})
+
+    def test_demo_adapter_rejects_company_workspace(self):
+        from seepsight.hybrid_retrieval import retrieve_demo_workspace_context
+
+        with self.assertRaises(PermissionError):
+            retrieve_demo_workspace_context(
+                {"demo_mode": False, "kind": "company"}, "Show risks"
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
