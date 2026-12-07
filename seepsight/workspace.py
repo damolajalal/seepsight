@@ -13,7 +13,7 @@ import time
 import pandas as pd
 import streamlit as st
 
-from seepsight import case_store, engine, firestore_db
+from seepsight import case_store, demo_controls, engine, firestore_db
 
 
 # =========================================================
@@ -564,6 +564,9 @@ def current(allow_empty=False):
             # Do not display legacy generated prose from the old demo export;
             # Gemini can produce a fresh explanation from the verified rows.
             mine["explanations"] = None
+            mine["demo_control_results"] = demo_controls.run(
+                mine.get("supplemental_tables") or {}
+            )
             mine["demo_profile"] = {
                 "purchase_orders": 2400,
                 "evidence_rows": 467,
