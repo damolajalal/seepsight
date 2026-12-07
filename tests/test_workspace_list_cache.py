@@ -57,9 +57,11 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
         }
         with patch.object(workspace, "restore_latest", return_value=None) as restore:
             self.assertFalse(workspace.has_company_data())
-            self.assertIsNone(workspace.current(allow_empty=True))
+            demo = workspace.current(allow_empty=True)
         self.assertEqual(restore.call_count, 2)
-        self.assertNotIn("mine", self.session)
+        self.assertTrue(demo["demo_mode"])
+        self.assertEqual(demo["name"], "Seepsight Demo Workspace")
+        self.assertIs(self.session["mine"], demo)
 
     def test_legacy_demo_kind_is_not_counted_as_persistent_company_data(self):
         self.session["seepsight_demo_mode"] = False
@@ -71,9 +73,11 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
         }
         with patch.object(workspace, "restore_latest", return_value=None) as restore:
             self.assertFalse(workspace.has_company_data())
-            self.assertIsNone(workspace.current(allow_empty=True))
+            demo = workspace.current(allow_empty=True)
         self.assertEqual(restore.call_count, 2)
-        self.assertNotIn("mine", self.session)
+        self.assertTrue(demo["demo_mode"])
+        self.assertEqual(demo["name"], "Seepsight Demo Workspace")
+        self.assertIs(self.session["mine"], demo)
 
     def test_restore_latest_rejects_legacy_demo_analysis(self):
         saved = {
