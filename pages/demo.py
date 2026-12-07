@@ -148,6 +148,7 @@ if isinstance(pending, dict):
         company_name,
         pending.get("context", ""),
         question=pending.get("question", ""),
+        demo=True,
     )
 
 
