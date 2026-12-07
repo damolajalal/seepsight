@@ -1,8 +1,12 @@
 """Company-scoped, question-aware entry point for Seepsight Hybrid AI."""
 
+import logging
+
 import streamlit as st
 
 from seepsight import ask_engine, hybrid_ai, hybrid_retrieval, ui, workspace
+
+logger = logging.getLogger(__name__)
 
 w = workspace.current(allow_empty=True)
 ui.page_header(
@@ -33,6 +37,12 @@ if w.get("demo_mode"):
     )
 question_key = "hybrid_ai_question"
 with st.form("hybrid_ai_question_form", clear_on_submit=False):
+    answer_mode = st.radio(
+        "What should Gemini use?",
+        ["Workspace evidence", "General procurement knowledge"],
+        horizontal=True,
+        help="Workspace evidence uses the active demo or company records. General knowledge answers independently without sending workspace records.",
+    )
     question = st.text_area(
         "Ask a question",
         key=question_key,
@@ -48,57 +58,64 @@ if submitted:
         st.warning("Enter a question first.")
     else:
         try:
-            company_cases = workspace.cases()
-            # Demo records are bundled, synthetic and session-local. Do not
-            # query Firestore for company-specific saved datasets while answering
-            # questions about the shared demo pack.
-            active_company_id = (
-                None if w.get("demo_mode")
-                else (st.session_state.get("seepsight_auth") or {}).get("company_id")
-            )
-            context = hybrid_retrieval.retrieve_workspace_context(
-                w, question.strip(), cases=company_cases,
-                company_id=active_company_id,
-            )
-            if w.get("demo_mode"):
+            context_mode = "general" if answer_mode == "General procurement knowledge" else "workspace"
+            if context_mode == "general":
                 context = (
-                    "DEMO DATA NOTICE: The following records are synthetic "
-                    "illustrative procurement data, not real company transactions. "
-                    "Treat findings as review signals, not proof of misconduct, "
-                    "confirmed loss, or recovered savings.\n\n" + context
+                    "GENERAL PROCUREMENT KNOWLEDGE MODE: No company or demo evidence "
+                    "was requested or supplied. Answer from general procurement knowledge. "
+                    "Do not claim to have reviewed Seepsight records or make company-specific "
+                    "assertions. Distinguish general guidance from verified facts."
                 )
-            # Add the same deterministic, workspace-verified calculations used by Ask Seepsight.
-            try:
-                verified = ask_engine.answer_question(w, question.strip())
-            except Exception:
-                verified = {
-                    "answer": "A verified analytical summary could not be prepared. Gemini should disclose any missing analysis and rely only on retrieved company evidence.",
-                    "table": None,
-                }
-            verified_answer = str(verified.get("answer") or "").strip()
-            verified_context = ""
-            if verified_answer:
-                verified_context += "\n\nVerified Seepsight analytical result for this question:\n" + verified_answer
-            verified_table = verified.get("table")
-            if verified_table is not None:
+            else:
+                company_cases = workspace.cases()
+                active_company_id = (
+                    None if w.get("demo_mode")
+                    else (st.session_state.get("seepsight_auth") or {}).get("company_id")
+                )
+                if w.get("demo_mode"):
+                    context = hybrid_retrieval.retrieve_demo_workspace_context(
+                        w, question.strip(), cases=company_cases
+                    )
+                else:
+                    context = hybrid_retrieval.retrieve_workspace_context(
+                        w, question.strip(), cases=company_cases,
+                        company_id=active_company_id,
+                    )
                 try:
-                    table_text = verified_table.to_string(index=False, max_rows=40, max_cols=14)
-                except (AttributeError, TypeError, ValueError):
-                    table_text = ""
-                if table_text:
-                    verified_context += "\n\nVerified Seepsight result table:\n" + table_text[:12000]
-            context = context[:max(0, 40000 - len(verified_context))] + verified_context
+                    verified = ask_engine.answer_question(w, question.strip())
+                except Exception:
+                    logger.exception("Ask Hybrid deterministic analysis unavailable")
+                    verified = {"answer": "", "table": None}
+                verified_answer = str(verified.get("answer") or "").strip()
+                verified_context = ""
+                if verified_answer:
+                    verified_context += "\n\nVerified Seepsight analytical result for this question:\n" + verified_answer
+                verified_table = verified.get("table")
+                if verified_table is not None:
+                    try:
+                        table_text = verified_table.to_string(index=False, max_rows=40, max_cols=14)
+                    except (AttributeError, TypeError, ValueError):
+                        table_text = ""
+                    if table_text:
+                        verified_context += "\n\nVerified Seepsight result table:\n" + table_text[:12000]
+                context = context[:max(0, 40000 - len(verified_context))] + verified_context
             st.session_state["hybrid_ai_pending_request"] = {
                 "company_name": company_name,
                 "question": question.strip(),
                 "context": context,
+                "context_mode": context_mode,
             }
-        except Exception as exc:
-            st.error("Could not prepare company evidence for this question. Check that your company workspace is available, then refresh and try again.")
-
+        except Exception:
+            logger.exception("Ask Hybrid evidence preparation failed")
+            st.error("Could not prepare the selected answer context. Your workspace data has not been changed. Refresh and try again; if it continues, share the time of the error with support.")
 pending = st.session_state.get("hybrid_ai_pending_request")
 if isinstance(pending, dict):
-    st.caption("The question-specific evidence has been prepared from the active company's saved workspace.")
+    if pending.get("context_mode") == "general":
+        st.caption("Independent procurement knowledge mode: no company or demo records are sent with this question.")
+    elif w.get("demo_mode"):
+        st.caption("Synthetic demo evidence has been prepared from the active demo workspace.")
+    else:
+        st.caption("Question-specific evidence has been prepared from the active company's saved workspace.")
     with st.expander("See which evidence context will be used", expanded=False):
         st.text(pending.get("context", ""))
     st.info(
@@ -110,6 +127,7 @@ if isinstance(pending, dict):
         pending["company_name"],
         pending["context"],
         question=pending["question"],
+        context_mode=pending.get("context_mode", "workspace"),
     )
 else:
     st.caption(
