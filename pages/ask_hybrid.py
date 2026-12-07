@@ -1,6 +1,7 @@
 """Workspace-scoped, question-aware entry point for Seepsight Hybrid AI."""
 
 import logging
+from pathlib import Path
 
 import streamlit as st
 
@@ -8,31 +9,39 @@ from seepsight import hybrid_ai, hybrid_retrieval, ui, workspace
 
 logger = logging.getLogger(__name__)
 
-w = workspace.current(allow_empty=True)
-if w is None:
-    ui.page_header(
-        "Ask Hybrid AI",
-        "Ask one question. Hybrid AI retrieves relevant saved procurement records.",
-    )
-    st.info("Connect your procurement data before asking Hybrid AI to analyse it.")
-    st.page_link(
-        "pages/connect.py",
-        label="Connect your data",
-        icon=":material/database_upload:",
-    )
-    st.stop()
-
-company_name = str(w.get("name") or "Your company")
-# Demo packs are temporary/read-only. Never send their retrieval request to
-# Firestore under the signed-in user's company ID.
-is_demo = (
-    str(w.get("kind") or "").strip().lower() == "demo"
-    or bool(w.get("session_only"))
-    or bool(st.session_state.get("seepsight_demo_mode"))
-    or "demo workspace" in company_name.casefold()
-)
+company_workspace = workspace.current(allow_empty=True)
 auth = st.session_state.get("seepsight_auth") or {}
-company_id = None if is_demo else auth.get("company_id")
+DEMO_ROOT = Path(__file__).resolve().parents[1] / "data" / "demo"
+DEMO_OPTIONS = {
+    "Company A · Procurement risk demo": ("company_a", "Demo Company A"),
+    "Company B · Supplier performance demo": ("company_b", "Demo Company B"),
+}
+
+# Ask Gemini can work with either the signed-in company's own workspace or
+# an explicitly selected, repository-owned synthetic demo pack.
+if company_workspace is not None:
+    data_source = st.radio(
+        "Evidence source",
+        ["My company workspace", "Synthetic demo dataset"],
+        horizontal=True,
+        key="hybrid_ai_evidence_source",
+    )
+else:
+    data_source = "Synthetic demo dataset"
+    st.info("No company analysis is currently loaded. You can still test Ask Gemini with the read-only demo data.")
+
+is_demo = data_source == "Synthetic demo dataset"
+if is_demo:
+    demo_label = st.selectbox("Choose demo dataset", list(DEMO_OPTIONS), key="hybrid_ai_demo_dataset")
+    folder_name, company_name = DEMO_OPTIONS[demo_label]
+    w = workspace.load_pack(str(DEMO_ROOT / folder_name), company_name, "demo")
+    w["session_only"] = True
+    w["company_id"] = None
+    company_id = None
+else:
+    w = company_workspace
+    company_name = str(w.get("name") or "Your company")
+    company_id = auth.get("company_id")
 
 ui.page_header(
     "Ask Gemini Hybrid AI",
