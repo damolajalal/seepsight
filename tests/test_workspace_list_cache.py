@@ -79,6 +79,38 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
         self.assertEqual(demo["name"], "Seepsight Demo Workspace")
         self.assertIs(self.session["mine"], demo)
 
+    def test_demo_case_updates_stay_in_session_without_firestore_writes(self):
+        import pandas as pd
+
+        self.session["seepsight_auth"] = {"company_id": "company-a"}
+        self.session["mine"] = {
+            "company_id": "company-a",
+            "kind": "demo",
+            "demo_mode": True,
+            "dataset_group_id": "seepsight-demo-v1",
+            "findings": pd.DataFrame([{"finding_id": "DEMO-001"}]),
+        }
+        with patch.object(workspace.case_store, "get_company_cases") as fetch, patch.object(
+            workspace.case_store, "save_company_case"
+        ) as save:
+            cases = workspace.cases()
+            case = cases["DEMO-001"]
+            case["status"] = "Investigating"
+            workspace.save_case("DEMO-001", case)
+
+        self.assertEqual(cases["DEMO-001"]["status"], "Investigating")
+        fetch.assert_not_called()
+        save.assert_not_called()
+
+    def test_demo_workspace_cannot_be_persisted_as_company_data(self):
+        pack = {
+            "company_id": "company-a",
+            "kind": "demo",
+            "demo_mode": True,
+        }
+        with self.assertRaises(PermissionError):
+            workspace.persist(pack, "seepsight-demo-v1")
+
     def test_restore_latest_rejects_legacy_demo_analysis(self):
         saved = {
             "analysis_id": "demo-analysis",
