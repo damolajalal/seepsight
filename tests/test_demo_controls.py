@@ -15,6 +15,7 @@ class DemoControlsTests(unittest.TestCase):
         cls.tables = workspace._read_supplemental_tables(cls.demo_folder)
 
     def test_all_registered_demo_source_tables_are_bundled(self):
+        self.assertIn("invoice_amount", self.tables["invoices"].columns)
         expected = {
             "orders", "receipts", "invoices", "approvals", "suppliers",
             "products", "inventory", "payments", "requisitions", "contracts",
