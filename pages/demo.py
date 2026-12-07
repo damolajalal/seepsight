@@ -5,6 +5,7 @@ reads or writes an authenticated company's Firestore workspace.
 """
 
 from pathlib import Path
+import uuid
 
 import streamlit as st
 
@@ -107,6 +108,11 @@ if question_text:
             cases={},
             company_id=None,
         )
+        context = str(context or "").replace(
+            "Authenticated company workspace:", "Temporary judge demo dataset:"
+        ).replace(
+            "current active company workspace", "selected temporary judge demo dataset"
+        )
         st.session_state[pending_key] = {
             "question": question_text,
             "context": str(context or "")[:40000],
@@ -143,6 +149,99 @@ if isinstance(pending, dict):
         pending.get("context", ""),
         question=pending.get("question", ""),
     )
+
+
+    st.divider()
+    st.markdown("### Gemini · Firebase AI Logic")
+    st.caption(
+        "Direct Firebase AI Logic inference using the same retrieved demo evidence. "
+        "On-device inference is preferred; cloud fallback is disabled unless you consent."
+    )
+    native_review_key = f"{workspace_key}:native_review"
+    native_pending_key = f"{workspace_key}:native_pending"
+    native_response_key = f"{workspace_key}:native_response"
+    if st.button(
+        "Prepare this question for Gemini",
+        key=f"{workspace_key}:native_prepare",
+        use_container_width=True,
+    ):
+        st.session_state[native_review_key] = {
+            "question": pending.get("question", ""),
+            "context": pending.get("context", ""),
+        }
+        st.session_state.pop(native_pending_key, None)
+        st.session_state.pop(native_response_key, None)
+
+    native_review = st.session_state.get(native_review_key)
+    if isinstance(native_review, dict):
+        with st.expander("Review evidence for direct Gemini inference", expanded=True):
+            st.text_area(
+                "Evidence supplied to Gemini",
+                value=native_review.get("context", ""),
+                height=220,
+                disabled=True,
+                key=f"{workspace_key}:native_evidence_preview",
+            )
+            with st.form(f"{workspace_key}:native_consent_form"):
+                native_allow_cloud = st.checkbox(
+                    "I consent to cloud fallback for this request if on-device inference is unavailable.",
+                    value=False,
+                )
+                native_send = st.form_submit_button(
+                    "Send reviewed demo evidence to Gemini",
+                    type="primary",
+                    use_container_width=True,
+                )
+            if native_send:
+                try:
+                    native_prompt = hybrid_ai.build_native_prompt(
+                        native_review.get("question", ""),
+                        native_review.get("context", ""),
+                    )
+                    st.session_state[native_pending_key] = {
+                        "request_id": uuid.uuid4().hex,
+                        "prompt": native_prompt,
+                        "allow_cloud": bool(native_allow_cloud),
+                    }
+                    st.session_state.pop(native_review_key, None)
+                    st.session_state.pop(native_response_key, None)
+                    st.rerun()
+                except ValueError as exc:
+                    st.warning(str(exc))
+
+    native_pending = st.session_state.get(native_pending_key)
+    if isinstance(native_pending, dict):
+        native_result = hybrid_ai.render_native_ai_request(
+            native_pending,
+            key=f"{workspace_key}:native_component",
+        )
+        native_component_response = (
+            getattr(native_result, "response", None)
+            if native_result is not None
+            else None
+        )
+        if (
+            isinstance(native_component_response, dict)
+            and native_component_response.get("requestId") == native_pending.get("request_id")
+        ):
+            st.session_state[native_response_key] = native_component_response
+        native_response = st.session_state.get(native_response_key)
+        if (
+            isinstance(native_response, dict)
+            and native_response.get("requestId") == native_pending.get("request_id")
+        ):
+            st.markdown("#### Gemini response")
+            if native_response.get("status") == "success":
+                st.markdown(native_response.get("text", ""))
+                route = native_response.get("inferenceSource")
+                if route == "on_device":
+                    st.caption("Firebase AI Logic confirmed on-device inference.")
+                elif route == "in_cloud":
+                    st.caption("Firebase AI Logic confirmed cloud inference after consent.")
+            else:
+                st.warning("Gemini could not complete this request. The demo evidence remains unchanged.")
+                if native_response.get("message"):
+                    st.caption(native_response.get("message"))
 
     st.divider()
     st.markdown("### NVIDIA NIM specialist review")
