@@ -248,7 +248,9 @@ window.addEventListener('message', (event) => {
   }
   show(
     assistantMode
-      ? 'Your question-specific company evidence is ready. Choose your privacy setting, then select Ask Hybrid AI.'
+      ? (/general procurement knowledge/i.test(values.type)
+        ? 'Your independent procurement question is ready. No company or demo records are included. Choose your privacy setting, then select Ask Hybrid AI.'
+        : 'Your question-specific workspace evidence is ready. Choose your privacy setting, then select Ask Hybrid AI.')
       : 'A verified finding summary was received from your Seepsight workspace. Review the summary, choose your inference privacy setting, then select Explain finding.',
     assistantMode ? 'WORKSPACE LOADED' : 'FINDING LOADED'
   );
