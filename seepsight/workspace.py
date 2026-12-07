@@ -510,7 +510,14 @@ def current(allow_empty=False):
         # Restore customer data first. If none exists, attach the bundled
         # read-only demo pack to this authenticated session without writing it
         # to Firestore or changing the company's stored records.
-        mine = restore_latest(company_id)
+        restore_error = False
+        try:
+            mine = restore_latest(company_id)
+        except Exception:
+            # A temporary Firestore read failure must not prevent exploration
+            # of the bundled demo. Customer records are not modified.
+            mine = None
+            restore_error = True
         if mine is not None:
             st.session_state["mine"] = mine
         else:
@@ -535,6 +542,8 @@ def current(allow_empty=False):
                 "Synthetic demonstration records. Findings are review signals, "
                 "not proof of misconduct, confirmed loss, or recovered savings."
             )
+            if restore_error:
+                mine["demo_fallback_notice"] = True
             st.session_state["mine"] = mine
             st.session_state["seepsight_demo_workspace"] = True
 
