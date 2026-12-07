@@ -33,7 +33,7 @@ def run(tables):
         )
 
     checks = {
-        "Duplicate invoices": lambda: control_detectors.detect_duplicate_invoices(invoices),
+        "Duplicate invoices": lambda: control_detectors.detect_duplicate_invoices(invoices.drop(columns=["invoice_id"], errors="ignore")),
         "Duplicate purchase orders": lambda: control_detectors.detect_duplicate_purchase_orders(orders),
         "Contract price violations": lambda: control_detectors.detect_contract_price_violations(orders),
         "Purchases from unapproved suppliers": lambda: control_detectors.detect_unapproved_supplier_purchases(orders),
