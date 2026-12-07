@@ -226,18 +226,23 @@ window.addEventListener('message', (event) => {
   fields.facts.value = values.facts;
   fields.action.value = values.action;
   if (assistantMode) {
+    const generalMode = /general procurement knowledge/i.test(values.type);
     document.querySelector('.fields').hidden = true;
     document.querySelector('#facts-label').hidden = true;
     document.querySelector('#action-label').hidden = true;
     document.querySelector('#question-display').hidden = false;
     document.querySelector('#question-display').textContent = `Question: ${values.action}`;
-    document.querySelector('#hero-title').innerHTML = 'Ask better questions.<br><em>Stay grounded in evidence.</em>';
-    document.querySelector('#hero-copy').textContent = 'Hybrid AI has retrieved relevant saved records for this question from your authenticated company workspace.';
-    document.querySelector('#mode-label').textContent = 'COMPANY AI ASSISTANT';
+    document.querySelector('#hero-title').innerHTML = generalMode
+      ? 'Understand procurement.<br><em>Make better decisions.</em>'
+      : 'Ask better questions.<br><em>Stay grounded in evidence.</em>';
+    document.querySelector('#hero-copy').textContent = generalMode
+      ? 'Gemini is answering from general procurement knowledge. No company or demo records are included in this request.'
+      : 'Hybrid AI has retrieved relevant records from your active Seepsight workspace.';
+    document.querySelector('#mode-label').textContent = generalMode ? 'GENERAL PROCUREMENT KNOWLEDGE' : 'WORKSPACE AI ASSISTANT';
     document.querySelector('#form-title').textContent = 'Ask Hybrid AI';
-    document.querySelector('#facts-label').firstChild.textContent = 'Retrieved company procurement evidence';
-    document.querySelector('#action-label').firstChild.textContent = 'Question supplied by the company workspace';
-    actionInput.placeholder = 'Your question is supplied by the company workspace.';
+    document.querySelector('#facts-label').firstChild.textContent = 'Retrieved procurement evidence';
+    document.querySelector('#action-label').firstChild.textContent = 'Question supplied by Seepsight';
+    actionInput.placeholder = 'Your question is supplied by Seepsight.';
     submit.textContent = 'Ask Hybrid AI →';
     document.querySelector('#result-title').textContent = 'Hybrid AI response';
   }
