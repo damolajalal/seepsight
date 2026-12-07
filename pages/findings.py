@@ -16,6 +16,39 @@ if not isinstance(evidence_frame, pd.DataFrame):
     evidence_frame = pd.DataFrame()
 ui.page_header("Findings", "Grouped procurement issues, with affected orders and supporting evidence.")
 
+if w.get("demo_mode"):
+    control_results = w.get("demo_control_results") or {}
+    st.markdown("### Additional demo control checks")
+    st.caption(
+        "These 14 supplemental checks run against the bundled synthetic procurement tables. "
+        "They demonstrate additional review workflows; they are not presented as proof of loss "
+        "or as enabled detectors for every customer upload."
+    )
+    control_summary = pd.DataFrame([
+        {
+            "Control check": label,
+            "Review candidates": len(frame) if isinstance(frame, pd.DataFrame) else 0,
+            "Sample result": (
+                "Review candidates found"
+                if isinstance(frame, pd.DataFrame) and not frame.empty
+                else "No candidate in this sample"
+            ),
+        }
+        for label, frame in control_results.items()
+    ])
+    if not control_summary.empty:
+        st.dataframe(control_summary, hide_index=True, use_container_width=True)
+        for label, frame in control_results.items():
+            count = len(frame) if isinstance(frame, pd.DataFrame) else 0
+            with st.expander(f"{label} · {count} review candidate(s)"):
+                if isinstance(frame, pd.DataFrame) and not frame.empty:
+                    st.dataframe(frame, hide_index=True, use_container_width=True)
+                else:
+                    st.caption(
+                        "No matching candidate was found in this illustrative sample. "
+                        "This is not a conclusion that the control is risk-free."
+                    )
+
 # ---------------------------------------------------------
 # Findings analytics: visual summaries live on this page.
 # ---------------------------------------------------------
