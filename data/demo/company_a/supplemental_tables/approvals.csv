@@ -1,0 +1,6 @@
+po_id,approval_requested_at,approval_completed_at,approver,approval_status
+DPO-1001,2026-09-01,2026-09-08,Approver A,Approved
+DPO-1002,2026-09-03,2026-09-04,Approver B,Approved
+DPO-1003,2026-09-04,2026-09-05,Approver C,Approved
+DPO-1004,2026-09-07,2026-09-08,Approver A,Approved
+DPO-1005,2026-09-09,2026-09-10,Approver C,Approved
