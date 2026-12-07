@@ -1,0 +1,4 @@
+quote_id,supplier,product,unit_price,currency,quote_date,quote_status
+Q-001,Northstar Commodities,Maize,1220,NGN,2026-08-20,Received
+Q-002,Cedarline Supplies,Fertiliser,2380,NGN,2026-08-21,Received
+Q-003,Sahel Agro,Rice,1760,NGN,2026-08-22,Received
