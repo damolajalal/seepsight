@@ -94,10 +94,10 @@ def test_unapproved_supplier_control_skips_without_supplier_master_status():
 
 def test_inventory_reorder_control_flags_stock_at_or_below_threshold():
     data = pd.DataFrame([
-        {"product_id": "ITEM-1", "stock_on_hand": 5, "reorder_level": 10},
-        {"product_id": "ITEM-2", "stock_on_hand": 10, "reorder_level": 10},
-        {"product_id": "ITEM-3", "stock_on_hand": 20, "reorder_level": 10},
-        {"product_id": "ITEM-4", "stock_on_hand": None, "reorder_level": 10},
+        {"product_id": "ITEM-1", "stock_on_hand": 5, "reorder_level": 10, "as_of_date": "2026-12-01"},
+        {"product_id": "ITEM-2", "stock_on_hand": 10, "reorder_level": 10, "as_of_date": "2026-12-01"},
+        {"product_id": "ITEM-3", "stock_on_hand": 20, "reorder_level": 10, "as_of_date": "2026-12-01"},
+        {"product_id": "ITEM-4", "stock_on_hand": None, "reorder_level": 10, "as_of_date": "2026-12-01"},
     ])
     findings = detect_inventory_reorder_risks(data)
     assert len(findings) == 2
@@ -108,6 +108,16 @@ def test_inventory_reorder_control_skips_when_threshold_missing():
     assert detect_inventory_reorder_risks(
         pd.DataFrame([{"product_id": "ITEM-1", "stock_on_hand": 1}])
     ).empty
+
+def test_inventory_reorder_control_requires_a_valid_snapshot_date():
+    data = pd.DataFrame([
+        {"product_id": "DATED", "stock_on_hand": 2, "reorder_level": 5, "as_of_date": "2026-12-01"},
+        {"product_id": "MISSING", "stock_on_hand": 1, "reorder_level": 5, "as_of_date": None},
+        {"product_id": "INVALID", "stock_on_hand": 1, "reorder_level": 5, "as_of_date": "not-a-date"},
+    ])
+    findings = detect_inventory_reorder_risks(data)
+    assert findings["product_id"].tolist() == ["DATED"]
+    assert str(findings.iloc[0]["as_of_date"]) == "2026-12-01"
 
 
 import pandas as pd
