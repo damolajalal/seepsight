@@ -164,9 +164,11 @@ def _company_workspace_list(company_id):
 
 
 def persist(pack, analysis_id):
-    """Persist the workspace and its evidence tables for the authenticated company."""
+    """Persist a customer workspace; the shared demo is always read-only."""
     if not isinstance(pack, dict):
         raise TypeError("A valid company workspace is required.")
+    if pack.get("demo_mode") or str(pack.get("kind", "")).strip().lower() == "demo":
+        raise PermissionError("The Seepsight Demo Workspace is read-only and cannot be saved as company data.")
     company_id = pack.get("company_id")
     table_names = ("findings", "evidence", "exposure", "monthly", "supplier_month", "commodity_month", "risk", "explanations", "scorecard")
     supplemental = pack.get("supplemental_tables", {})
@@ -325,8 +327,10 @@ def has_company_data():
     company_id, _ = _authenticated_company()
     mine = st.session_state.get("mine")
 
-    # Demo workspaces are deliberately ephemeral. Never count one as
-    # durable company data after Demo Mode has been switched off.
+    if isinstance(mine, dict) and mine.get("demo_mode") and mine.get("company_id") == company_id:
+        return True
+
+    # Discard only untrusted legacy session-only workspaces.
     if isinstance(mine, dict) and (
         mine.get("session_only")
         or str(mine.get("kind", "company")).strip().lower() == "demo"
@@ -366,6 +370,10 @@ def workspace_picker():
     st.write(company_name or "Your company")
 
     mine = st.session_state.get("mine")
+    if isinstance(mine, dict) and mine.get("demo_mode") and mine.get("company_id") == company_id:
+        st.caption("SEEPSIGHT DEMO WORKSPACE · illustrative procurement records")
+        st.info("You are exploring sample data. Your company's real records are kept separate.")
+        return
     if (
         isinstance(mine, dict)
         and mine.get("company_id") == company_id
@@ -478,26 +486,56 @@ def current(allow_empty=False):
 
     mine = st.session_state.get("mine")
 
+    # Only the explicitly marked demo workspace created for this authenticated
+    # company may be used as a non-persistent workspace.
+    if isinstance(mine, dict) and mine.get("demo_mode"):
+        if mine.get("company_id") != company_id:
+            raise PermissionError("This demo workspace belongs to another account.")
+        return mine
+
     if (
         not isinstance(mine, dict)
         or mine.get("session_only")
         or str(mine.get("kind", "company")).strip().lower() == "demo"
     ):
-        # Discard any stale non-persistent workspace from an older release.
         mine = None
         st.session_state.pop("mine", None)
-
-    if mine is not None:
         if mine.get("company_id") != company_id:
             raise PermissionError(
                 "This workspace does not belong to your company."
             )
 
     if mine is None:
-        # Restore only the latest workspace belonging to this authenticated company.
+        # Restore customer data first. If none exists, attach the bundled
+        # read-only demo pack to this authenticated session without writing it
+        # to Firestore or changing the company's stored records.
         mine = restore_latest(company_id)
         if mine is not None:
             st.session_state["mine"] = mine
+        else:
+            demo_folder = os.path.join(
+                os.path.dirname(os.path.dirname(__file__)),
+                "data", "demo", "company_a",
+            )
+            if not os.path.isfile(os.path.join(demo_folder, "run_log.json")):
+                raise FileNotFoundError("The bundled Seepsight demo dataset is unavailable.")
+            mine = load_pack(demo_folder, "Seepsight Demo Workspace", "demo")
+            mine["name"] = "Seepsight Demo Workspace"
+            mine["kind"] = "demo"
+            mine["demo_mode"] = True
+            mine["session_only"] = True
+            mine["company_id"] = company_id
+            mine["analysis_id"] = "seepsight-demo-v1"
+            mine["dataset_group_id"] = "seepsight-demo-v1"
+            mine["log"] = dict(mine.get("log") or {})
+            mine["log"]["demo_mode"] = True
+            mine["log"]["source_file"] = "Bundled illustrative procurement dataset"
+            mine["log"]["note"] = (
+                "Synthetic demonstration records. Findings are review signals, "
+                "not proof of misconduct, confirmed loss, or recovered savings."
+            )
+            st.session_state["mine"] = mine
+            st.session_state["seepsight_demo_workspace"] = True
 
     if mine is None:
         if allow_empty:
@@ -518,7 +556,7 @@ def current(allow_empty=False):
 
         st.stop()
 
-    # Never use a simulated or fallback workspace.
+    # Demo data is available for exploration, but is never persisted as a customer's analysis.
     return mine
 
 
@@ -542,9 +580,24 @@ def cases():
     all_cases = st.session_state.setdefault("cases", {})
 
     if cache_key not in all_cases:
-        all_cases[cache_key] = case_store.get_company_cases(
-            company_id, dataset_group_id=dataset_group_id
-        )
+        if mine.get("demo_mode"):
+            findings = mine.get("findings")
+            ids = (
+                findings["finding_id"].dropna().astype(str).tolist()
+                if isinstance(findings, pd.DataFrame) and "finding_id" in findings.columns
+                else []
+            )
+            all_cases[cache_key] = {
+                finding_id: {
+                    "status": "Open", "owner": "", "note": "",
+                    "due_date": "", "resolution_outcome": "", "history": [],
+                }
+                for finding_id in ids
+            }
+        else:
+            all_cases[cache_key] = case_store.get_company_cases(
+                company_id, dataset_group_id=dataset_group_id
+            )
 
     return all_cases[cache_key]
 
@@ -559,6 +612,10 @@ def save_case(finding_id, case):
     mine = current()
     dataset_group_id = mine.get("dataset_group_id") or mine.get("analysis_id")
     cache_key = f"{company_id}:{dataset_group_id}"
+    if mine.get("demo_mode"):
+        # Demo case changes are session-local and disappear when the session ends.
+        st.session_state.setdefault("cases", {}).setdefault(cache_key, {})[finding_id] = case
+        return True
     case_store.save_company_case(company_id, finding_id, case, dataset_group_id=dataset_group_id)
     st.session_state.setdefault("cases", {}).setdefault(
         cache_key, {}
