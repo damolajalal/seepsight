@@ -174,7 +174,11 @@ if question:
 
     # Optional BigQuery context remains supplementary and is not merged into
     # the evidence sent to NVIDIA by this request.
-    bigquery_result = bigquery_enrichment.enrich_question(question, company_id)
+    bigquery_result = (
+        {"status": "skipped"}
+        if w.get("demo_mode")
+        else bigquery_enrichment.enrich_question(question, company_id)
+    )
     if bigquery_result.get("status") == "ok":
         response += (
             "\n\n**Additional BigQuery reference** "
