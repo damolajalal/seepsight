@@ -7,7 +7,12 @@ from seepsight import ask_engine, hybrid_ai, hybrid_retrieval, ui, workspace
 w = workspace.current(allow_empty=True)
 ui.page_header(
     "Ask Gemini Hybrid AI",
-    "A separate Gemini-powered experience. Ask questions about your company's saved procurement evidence without using the NVIDIA Ask Seepsight conversation.",
+    (
+        "Ask Gemini about the demo findings, supplier records, payments, contracts, inventory "
+        "and 14 additional sample control checks."
+        if w is not None and w.get("demo_mode")
+        else "A separate Gemini-powered experience. Ask questions about your company's saved procurement evidence without using the NVIDIA Ask Seepsight conversation."
+    ),
 )
 
 if w is None:
