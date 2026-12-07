@@ -500,10 +500,11 @@ def current(allow_empty=False):
     ):
         mine = None
         st.session_state.pop("mine", None)
-        if mine.get("company_id") != company_id:
-            raise PermissionError(
-                "This workspace does not belong to your company."
-            )
+
+    if mine is not None and mine.get("company_id") != company_id:
+        raise PermissionError(
+            "This workspace does not belong to your company."
+        )
 
     if mine is None:
         # Restore customer data first. If none exists, attach the bundled
