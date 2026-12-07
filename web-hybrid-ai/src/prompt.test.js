@@ -84,3 +84,30 @@ test('allows explicit calculations when procurement units are written naturally'
   assert.equal(hasUnsupportedNumbers('Shortfall: 100 bags minus 85 bags = 15 bags. Potential exposure: 15 bags x ₦50,000 per bag = ₦750,000.', prompt), false);
   assert.equal(hasUnsupportedNumbers('Potential exposure: 15 bags × ₦50,000 per bag = ₦900,000.', prompt), true);
 });
+
+test('general procurement questions use model knowledge without claiming workspace evidence', () => {
+  const prompt = buildAssistantPrompt({
+    supplier: '',
+    findingType: 'General procurement knowledge — no workspace evidence',
+    verifiedFacts: 'GENERAL PROCUREMENT KNOWLEDGE MODE: No company or demo evidence was supplied.',
+    requestedAction: 'What is three-way matching?',
+  });
+
+  assert.match(prompt, /general procurement knowledge/i);
+  assert.match(prompt, /No company or demo records have been supplied/i);
+  assert.match(prompt, /Do not claim to have reviewed any Seepsight workspace/i);
+  assert.doesNotMatch(prompt, /Use only the supplied facts/);
+});
+
+test('workspace questions remain grounded in retrieved evidence', () => {
+  const prompt = buildAssistantPrompt({
+    supplier: 'Northstar Supplies',
+    findingType: 'Question-specific procurement workspace evidence',
+    verifiedFacts: 'Finding F-101: 12 units unmatched.',
+    requestedAction: 'Explain this discrepancy.',
+  });
+
+  assert.match(prompt, /retrieved workspace evidence/i);
+  assert.match(prompt, /Use only the supplied facts/);
+  assert.match(prompt, /F-101/);
+});
