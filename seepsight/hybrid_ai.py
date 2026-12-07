@@ -184,15 +184,19 @@ def render_answer_explainer(question, answer, company_name="", table=None):
     )
 
 
-def render_workspace_assistant(company_name, verified_facts, question=""):
-    """Open Ask Hybrid AI with question-specific records from the active company."""
+def render_workspace_assistant(company_name, verified_facts, question="", demo=False):
+    """Open Ask Hybrid AI with question-specific company or judge-demo evidence."""
+    is_demo = bool(demo)
     _render_context(
         {
-            "type": "seepsight:ask-hybrid-ai",
+            "type": "seepsight:ask-hybrid-ai-demo" if is_demo else "seepsight:ask-hybrid-ai",
             "supplier": company_name,
-            "findingType": "Question-specific company procurement evidence",
+            "findingType": (
+                "Question-specific synthetic judge-demo procurement evidence"
+                if is_demo else "Question-specific company procurement evidence"
+            ),
             "verifiedFacts": verified_facts,
-            "requestedAction": question or "Explain the retrieved company procurement evidence.",
+            "requestedAction": question or "Explain the retrieved procurement evidence.",
         },
         "There is no verified procurement context available for this question.",
     )
