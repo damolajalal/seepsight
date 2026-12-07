@@ -129,10 +129,21 @@ else:
     if isinstance(active_workspace, dict) and active_workspace.get("demo_mode"):
         st.sidebar.markdown("### Seepsight Demo Workspace")
         st.sidebar.caption("Illustrative procurement data · Ready to explore")
+        st.sidebar.caption("2,400 purchase orders · 467 evidence rows · 4 seeded scenarios")
         st.sidebar.info(
             "Demo records are isolated from company data. Changes to demo cases "
             "remain local to this session and are not saved as real company records."
         )
+        st.sidebar.warning(
+            "This demo demonstrates four ready procurement checks. Other control "
+            "checks still require their own supporting input tables; missing data "
+            "must not be interpreted as a clean result."
+        )
+        if active_workspace.get("demo_fallback_notice"):
+            st.sidebar.warning(
+                "Your saved workspace could not be checked just now. The demo is "
+                "available while we retry; your company records have not been changed."
+            )
     else:
         st.sidebar.caption("PRIVATE COMPANY WORKSPACE")
         st.sidebar.caption("Procurement data is stored under your authenticated company account.")
