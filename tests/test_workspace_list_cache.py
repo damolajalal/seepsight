@@ -79,6 +79,15 @@ class CompanyWorkspaceListCacheTests(unittest.TestCase):
         self.assertEqual(demo["name"], "Seepsight Demo Workspace")
         self.assertIs(self.session["mine"], demo)
 
+    def test_existing_company_can_switch_to_demo_without_restoring_or_overwriting_data(self):
+        self.session["seepsight_auth"] = {"company_id": "company-a"}
+        self.session["seepsight_force_demo_workspace"] = "company-a"
+        with patch.object(workspace, "restore_latest") as restore:
+            demo = workspace.current(allow_empty=True)
+        restore.assert_not_called()
+        self.assertTrue(demo["demo_mode"])
+        self.assertEqual(demo["company_id"], "company-a")
+
     def test_demo_case_updates_stay_in_session_without_firestore_writes(self):
         import pandas as pd
 
