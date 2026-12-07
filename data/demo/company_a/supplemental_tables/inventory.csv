@@ -1,0 +1,5 @@
+product_id,sku,warehouse,stock_on_hand,reorder_level,as_of_date
+PRD-01,MAIZE-001,Lagos Central,120,200,2026-11-28
+PRD-02,FERT-002,Abuja North,450,150,2026-11-28
+PRD-03,RICE-003,Kano Depot,80,100,2026-11-28
+PRD-04,BEANS-004,Lagos Central,0,75,2026-11-28
