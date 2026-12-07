@@ -129,15 +129,20 @@ else:
     if isinstance(active_workspace, dict) and active_workspace.get("demo_mode"):
         st.sidebar.markdown("### Seepsight Demo Workspace")
         st.sidebar.caption("Illustrative procurement data · Ready to explore")
-        st.sidebar.caption("2,400 purchase orders · 467 evidence rows · 4 seeded scenarios")
-        st.sidebar.info(
-            "Demo records are isolated from company data. Changes to demo cases "
-            "remain local to this session and are not saved as real company records."
+        profile = active_workspace.get("demo_profile") or {}
+        st.sidebar.caption("2,400 analysed purchase orders · 467 linked evidence rows")
+        st.sidebar.caption(
+            f"{profile.get('supplemental_dataset_count', 0)} supplemental source tables · "
+            "14 additional demo control checks"
         )
-        st.sidebar.warning(
-            "This demo demonstrates four ready procurement checks. Other control "
-            "checks still require their own supporting input tables; missing data "
-            "must not be interpreted as a clean result."
+        st.sidebar.info(
+            "Synthetic demonstration records only. Demo case changes remain local "
+            "to this session and cannot overwrite company records."
+        )
+        st.sidebar.caption(
+            "Four core detector pipelines are ready in the main analysis. The 14 "
+            "additional checks are demo-only examples using supplemental sample tables; "
+            "they are not claimed as enabled for every customer upload."
         )
         if active_workspace.get("demo_fallback_notice"):
             st.sidebar.warning(
