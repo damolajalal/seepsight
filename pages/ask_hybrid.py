@@ -38,10 +38,24 @@ if submitted:
     else:
         try:
             company_cases = workspace.cases()
+            # Demo records are bundled, synthetic and session-local. Do not
+            # query Firestore for company-specific saved datasets while answering
+            # questions about the shared demo pack.
+            active_company_id = (
+                None if w.get("demo_mode")
+                else (st.session_state.get("seepsight_auth") or {}).get("company_id")
+            )
             context = hybrid_retrieval.retrieve_workspace_context(
                 w, question.strip(), cases=company_cases,
-                company_id=(st.session_state.get("seepsight_auth") or {}).get("company_id"),
+                company_id=active_company_id,
             )
+            if w.get("demo_mode"):
+                context = (
+                    "DEMO DATA NOTICE: The following records are synthetic "
+                    "illustrative procurement data, not real company transactions. "
+                    "Treat findings as review signals, not proof of misconduct, "
+                    "confirmed loss, or recovered savings.\n\n" + context
+                )
             # Add the same deterministic, workspace-verified calculations used by Ask Seepsight.
             try:
                 verified = ask_engine.answer_question(w, question.strip())
