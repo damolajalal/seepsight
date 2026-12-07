@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from seepsight import hybrid_ai, hybrid_retrieval, ui, workspace
+from seepsight import ask_engine, hybrid_ai, hybrid_retrieval, ui, workspace
 
 logger = logging.getLogger(__name__)
 
@@ -100,12 +100,36 @@ if submitted:
                 )
 
         try:
+            # Match the working Ask Seepsight and judge-demo pipeline:
+            # deterministic analysis plus question-aware retrieval from the same
+            # selected workspace, then pass that combined evidence to Gemini.
+            deterministic = ask_engine.answer_question(w, question.strip())
             context = hybrid_retrieval.retrieve_workspace_context(
                 w,
                 question.strip(),
                 cases=company_cases,
                 company_id=company_id,
             )
+            context = str(context or "")
+            if is_demo:
+                context = context.replace(
+                    "Authenticated company workspace:", "Selected synthetic demo dataset:"
+                ).replace(
+                    "current active company workspace", "selected synthetic demo dataset"
+                )
+            answer = str(deterministic.get("answer") or "").strip()
+            if answer:
+                context += "\n\nDeterministic Seepsight answer:\n" + answer
+            table = deterministic.get("table")
+            if table is not None:
+                try:
+                    table_text = table.to_string(index=False, max_rows=25, max_cols=12)
+                except (AttributeError, TypeError, ValueError):
+                    table_text = ""
+                if table_text:
+                    context += "\n\nSupporting result table displayed by Seepsight:\n"
+                    context += table_text[:12000]
+            context = context[:40000]
             st.session_state[pending_key] = {
                 "company_name": company_name,
                 "question": question.strip(),
