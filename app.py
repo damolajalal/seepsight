@@ -121,20 +121,21 @@ else:
     # Display authenticated account information and branding.
     auth.require_auth()
 
-    # Demo workspaces are not part of the authenticated product. Clear any
-    # stale demo/session-only workspace left in a browser session by an older release.
-    st.session_state.pop("seepsight_demo_mode", None)
-    previous_workspace = st.session_state.get("mine")
-    if isinstance(previous_workspace, dict) and (
-        previous_workspace.get("session_only")
-        or str(previous_workspace.get("kind", "company")).strip().lower() == "demo"
-    ):
-        for key in ("mine", "seepsight_demo_workspace", "cases"):
-            st.session_state.pop(key, None)
+    # Restore the authenticated company's own analysis, or attach the bundled
+    # read-only demo workspace when the account has no procurement analysis.
+    active_workspace = workspace.current(allow_empty=True)
 
     ui.sidebar_header()
-    st.sidebar.caption("PRIVATE COMPANY WORKSPACE")
-    st.sidebar.caption("Procurement data is stored under your authenticated company account.")
+    if isinstance(active_workspace, dict) and active_workspace.get("demo_mode"):
+        st.sidebar.markdown("### Seepsight Demo Workspace")
+        st.sidebar.caption("Illustrative procurement data · Ready to explore")
+        st.sidebar.info(
+            "Demo records are isolated from company data. Changes to demo cases "
+            "remain local to this session and are not saved as real company records."
+        )
+    else:
+        st.sidebar.caption("PRIVATE COMPANY WORKSPACE")
+        st.sidebar.caption("Procurement data is stored under your authenticated company account.")
 
     # Render the selected workspace page.
     page.run()
