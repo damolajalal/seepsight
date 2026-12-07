@@ -1,6 +1,7 @@
 """Workspace-scoped, question-aware entry point for Seepsight Hybrid AI."""
 
 import logging
+import uuid
 from pathlib import Path
 
 import streamlit as st
@@ -53,7 +54,16 @@ ui.page_header(
     ),
 )
 
-question_key = "hybrid_ai_question"
+# Keep questions, evidence and Gemini responses isolated to the selected dataset.
+workspace_scope = (
+    f"demo:{folder_name}"
+    if is_demo
+    else f"company:{company_id}:{w.get('dataset_group_id') or w.get('analysis_id') or 'active'}"
+)
+pending_key = f"hybrid_ai_pending_request:{workspace_scope}"
+native_pending_key = f"hybrid_ai_native_pending:{workspace_scope}"
+native_response_key = f"hybrid_ai_native_response:{workspace_scope}"
+question_key = f"hybrid_ai_question:{workspace_scope}"
 
 with st.form("hybrid_ai_question_form", clear_on_submit=False):
     question = st.text_area(
@@ -64,13 +74,15 @@ with st.form("hybrid_ai_question_form", clear_on_submit=False):
         placeholder="e.g. Which suppliers have the highest exposure, and what evidence supports that?",
     )
     submitted = st.form_submit_button(
-        "Ask Gemini" if is_demo else "Continue to Hybrid AI",
+        "Ask Gemini",
         type="primary",
         use_container_width=True,
     )
 
 if submitted:
-    st.session_state.pop("hybrid_ai_pending_request", None)
+    st.session_state.pop(pending_key, None)
+    st.session_state.pop(native_pending_key, None)
+    st.session_state.pop(native_response_key, None)
     if not question.strip():
         st.warning("Enter a question first.")
     else:
@@ -94,7 +106,7 @@ if submitted:
                 cases=company_cases,
                 company_id=company_id,
             )
-            st.session_state["hybrid_ai_pending_request"] = {
+            st.session_state[pending_key] = {
                 "company_name": company_name,
                 "question": question.strip(),
                 "context": context,
@@ -108,7 +120,7 @@ if submitted:
                 "The data has not been changed. Please retry."
             )
 
-pending = st.session_state.get("hybrid_ai_pending_request")
+pending = st.session_state.get(pending_key)
 if isinstance(pending, dict):
     if pending.get("evidence_warning"):
         st.warning(pending["evidence_warning"])
@@ -118,16 +130,70 @@ if isinstance(pending, dict):
     )
     with st.expander("Review evidence context sent to Hybrid AI", expanded=False):
         st.text(pending.get("context", ""))
-    st.info(
-        "Unchecked means on-device inference only. You may explicitly allow Google cloud fallback "
-        "for this request if on-device inference is unavailable."
+    st.caption(
+        "Gemini receives the retrieved evidence shown above. Your selected company or demo dataset "
+        "remains the only evidence source for this request."
     )
-    hybrid_ai.render_workspace_assistant(
-        pending["company_name"],
-        pending["context"],
-        question=pending["question"],
-        demo=bool(pending.get("demo")),
-    )
+    with st.form(f"hybrid_ai_native_consent_form:{workspace_scope}"):
+        allow_cloud = st.checkbox(
+            "I consent to Google cloud fallback for this request if on-device Gemini is unavailable.",
+            value=False,
+            key=f"hybrid_ai_allow_cloud:{workspace_scope}",
+        )
+        send_to_gemini = st.form_submit_button(
+            "Send reviewed evidence to Gemini",
+            type="primary",
+            use_container_width=True,
+        )
+    if send_to_gemini:
+        try:
+            native_prompt = hybrid_ai.build_native_prompt(
+                pending.get("question", ""),
+                pending.get("context", ""),
+            )
+            st.session_state[native_pending_key] = {
+                "request_id": uuid.uuid4().hex,
+                "prompt": native_prompt,
+                "allow_cloud": bool(allow_cloud),
+            }
+            st.session_state.pop(native_response_key, None)
+        except ValueError as exc:
+            st.warning(str(exc))
+
+    native_pending = st.session_state.get(native_pending_key)
+    if isinstance(native_pending, dict):
+        native_result = hybrid_ai.render_native_ai_request(
+            native_pending,
+            key=f"hybrid_ai_native_component:{workspace_scope}",
+        )
+        component_response = (
+            getattr(native_result, "response", None)
+            if native_result is not None
+            else None
+        )
+        if (
+            isinstance(component_response, dict)
+            and component_response.get("requestId") == native_pending.get("request_id")
+        ):
+            st.session_state[native_response_key] = component_response
+
+        native_response = st.session_state.get(native_response_key)
+        if (
+            isinstance(native_response, dict)
+            and native_response.get("requestId") == native_pending.get("request_id")
+        ):
+            st.markdown("### Gemini response")
+            if native_response.get("status") == "success":
+                st.markdown(native_response.get("text", ""))
+                route = native_response.get("inferenceSource")
+                if route == "on_device":
+                    st.caption("Firebase AI Logic confirmed on-device Gemini inference.")
+                elif route == "in_cloud":
+                    st.caption("Firebase AI Logic confirmed cloud Gemini inference after your consent.")
+            else:
+                st.warning("Gemini could not complete this request. The selected dataset and its records remain unchanged.")
+                if native_response.get("message"):
+                    st.caption(native_response.get("message"))
 else:
     st.caption(
         "Ask a question to retrieve matching findings, evidence, supplier exposure, delivery and "
