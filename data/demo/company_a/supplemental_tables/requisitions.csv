@@ -1,0 +1,6 @@
+requisition_id,requisition_status,requested_by,request_date
+REQ-001,Approved,Buyer A,2026-08-28
+REQ-002,Approved,Buyer B,2026-08-29
+REQ-003,Rejected,Buyer C,2026-08-30
+REQ-004,Approved,Buyer A,2026-09-02
+REQ-005,Declined,Buyer C,2026-09-05
