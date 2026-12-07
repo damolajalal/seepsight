@@ -7,6 +7,16 @@ w = workspace.current()
 cur = w.get("cur", "NGN")
 ui.page_header("Suppliers", "Review supplier exposure, performance records and suppliers that may need attention.")
 
+if w.get("demo_mode"):
+    supplier_table = (w.get("supplemental_tables") or {}).get("suppliers")
+    if isinstance(supplier_table, pd.DataFrame) and not supplier_table.empty:
+        st.markdown("### Demo supplier register")
+        st.dataframe(supplier_table, hide_index=True, use_container_width=True)
+        st.caption(
+            "Synthetic supplier master records for demonstration only. Status and performance "
+            "must be checked against current supplier documentation in real deployments."
+        )
+
 ex = w.get("exposure")
 if isinstance(ex, pd.DataFrame) and not ex.empty:
     if {"supplier", "total"}.issubset(ex.columns):
