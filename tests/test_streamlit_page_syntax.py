@@ -11,6 +11,7 @@ class StreamlitPageSyntaxTests(unittest.TestCase):
         paths = [
             root / "app.py",
             root / "pages" / "analysis.py",
+            root / "pages" / "connect.py",
             root / "pages" / "ask.py",
             root / "pages" / "cases.py",
             root / "pages" / "findings.py",
