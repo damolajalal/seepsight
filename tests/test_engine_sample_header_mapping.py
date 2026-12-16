@@ -88,6 +88,10 @@ class SampleHeaderMappingTests(unittest.TestCase):
         self.assertEqual(float(ledger.loc[0, "invoice_qty"]), 10.0)
         self.assertEqual(float(ledger.loc[0, "invoice_unit_price"]), 110.0)
         self.assertEqual(float(ledger.loc[0, "received_qty"]), 8.0)
+        self.assertTrue(
+            {"approval_requested_at", "approval_completed_at"}.issubset(ledger.columns),
+            f"approval columns missing; mapping={mapping}; columns={list(ledger.columns)}; warnings={result['quality'].get('warnings')}",
+        )
         self.assertEqual(float(ledger.loc[0, "approval_days"]), 7.0)
 
         detector_status = result["quality"]["detectors"]
