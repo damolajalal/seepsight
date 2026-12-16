@@ -1,0 +1,84 @@
+"""Regression tests for universal single-table procurement onboarding."""
+
+import unittest
+
+import pandas as pd
+
+from seepsight import engine
+
+
+class UniversalFlatExportTests(unittest.TestCase):
+    def test_wide_export_maps_supplier_identity_and_direct_order_total(self):
+        frame = pd.DataFrame([{
+            "Purchase Order Number": "PO-0007",
+            "Supplier Name": "Northwind Supplies",
+            "Supplier Code": "SUP-09",
+            "Order Date": "2026-02-01",
+            "Quantity Ordered": "12",
+            "Total Order Value": "NGN 24,000",
+            "Delivery Date": "2026-02-04",
+            "Quantity Delivered": "10",
+            "Invoice Number": "INV-77",
+            "Invoice Amount": "NGN 24,000",
+            "Payment Reference": "PAY-44",
+            "Amount Paid": "NGN 12,000",
+        }])
+
+        mapping, _, _ = engine.suggest_mapping(frame, fields=engine.FLAT_FIELDS)
+        self.assertEqual(mapping["supplier"]["column"], "Supplier Name")
+        self.assertEqual(mapping["supplier_id"]["column"], "Supplier Code")
+        self.assertEqual(mapping["po_total_amount"]["column"], "Total Order Value")
+        self.assertIn("received_qty", mapping)
+        self.assertIn("payment_amount", mapping)
+
+        result = engine.onboard(df=frame, verbose=False, with_ml=False)
+        self.assertNotIn("stopped", result)
+        self.assertEqual(result["ledger"].loc[0, "po_id"], "PO-0007")
+        self.assertEqual(float(result["ledger"].loc[0, "po_total"]), 24000.0)
+        self.assertEqual(float(result["ledger"].loc[0, "received_qty"]), 10.0)
+
+    def test_direct_total_is_used_when_unit_price_is_not_supplied(self):
+        frame = pd.DataFrame([{
+            "PO Number": "PO-001",
+            "Vendor Name": "Example Vendor",
+            "PO Date": "2026-01-01",
+            "Ordered Quantity": "5",
+            "Total": "12500",
+        }])
+
+        result = engine.onboard(df=frame, verbose=False, with_ml=False)
+        self.assertNotIn("stopped", result)
+        self.assertEqual(float(result["ledger"].loc[0, "po_total"]), 12500.0)
+        self.assertTrue(pd.isna(result["ledger"].loc[0, "po_unit_price"]))
+
+    def test_unit_price_fallback_still_calculates_order_total(self):
+        frame = pd.DataFrame([{
+            "PO Number": "PO-002",
+            "Vendor Name": "Example Vendor",
+            "PO Date": "2026-01-01",
+            "Quantity": "5",
+            "Unit Price": "2500",
+        }])
+
+        result = engine.onboard(df=frame, verbose=False, with_ml=False)
+        self.assertNotIn("stopped", result)
+        self.assertEqual(float(result["ledger"].loc[0, "po_total"]), 12500.0)
+
+    def test_single_and_multi_table_order_totals_are_equivalent(self):
+        orders = pd.DataFrame([{
+            "PO Number": "PO-003",
+            "Vendor Name": "Example Vendor",
+            "PO Date": "2026-01-01",
+            "Quantity": "4",
+            "Total Order Amount": "10000",
+        }])
+        flat = engine.onboard(df=orders, verbose=False, with_ml=False)
+        multi = engine.onboard_tables({"orders": orders}, verbose=False, with_ml=False)
+        self.assertEqual(
+            float(flat["ledger"].loc[0, "po_total"]),
+            float(multi["ledger"].loc[0, "po_total"]),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
