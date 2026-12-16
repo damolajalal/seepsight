@@ -192,8 +192,14 @@ def build_chart(frame, question="", currency="NGN", title=None):
         plot = plot.groupby(issue, as_index=False)[exposure].sum().sort_values(exposure, ascending=False)
         if plot.empty:
             return None
-        fig = go.Figure(go.Waterfall(x=plot[issue], y=plot[exposure], measure=["relative"] * len(plot) + ["total"],
-                                     name="Exposure"))
+        labels = plot[issue].astype(str).tolist() + ["Total potential exposure"]
+        amounts = plot[exposure].astype(float).tolist()
+        fig = go.Figure(go.Waterfall(
+            x=labels,
+            y=amounts + [sum(amounts)],
+            measure=["relative"] * len(amounts) + ["total"],
+            name="Exposure",
+        ))
         fig.update_layout(title=title or "Potential exposure components")
     elif kind == "box" and actual:
         plot = data.copy()
@@ -231,8 +237,6 @@ def build_chart(frame, question="", currency="NGN", title=None):
         else:
             fig = px.bar(plot, x=value, y=group, orientation="h", title=title)
     fig.update_layout(template="plotly_white", margin=dict(l=20, r=20, t=55, b=20), height=380)
-    if value and value in getattr(fig, "layout", {}):
-        pass
     return fig
 
 
