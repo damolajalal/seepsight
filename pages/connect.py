@@ -683,9 +683,11 @@ for filename, frame in raw.items():
             candidate_mapping, _, _ = engine.suggest_mapping(
                 frame, fields=engine.FLAT_FIELDS
             )
-            has_order_identity = all(
-                field in candidate_mapping
-                for field in ("po_id", "supplier", "po_date", "ordered_qty")
+            has_order_identity = (
+                "po_id" in candidate_mapping
+                and ("supplier" in candidate_mapping or "supplier_id" in candidate_mapping)
+                and "po_date" in candidate_mapping
+                and "ordered_qty" in candidate_mapping
             )
             has_order_value = any(
                 field in candidate_mapping
