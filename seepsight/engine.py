@@ -164,7 +164,7 @@ CONTRACT = {
     "contract_unit_price": dict(kind="number", required=False, desc="Contracted unit price",
                                  names=["contractunitprice", "contractprice", "agreedunitprice", "contractrate"]),
     "contract_title": dict(kind="text", required=False, desc="Contract title", names=["contracttitle", "agreementtitle", "title"]),
-    "po_total_amount": dict(kind="number", required=False, desc="Purchase order total amount", names=["pototalamount", "ordertotalamount", "purchaseordertotal", "totalorderamount", "purchaseordertotalamount", "poamount", "orderamount", "extendedamount", "totalamount"]),
+    "po_total_amount": dict(kind="number", required=False, desc="Purchase order total amount", names=["pototalamount", "ordertotalamount", "purchaseordertotal", "totalorderamount", "purchaseordertotalamount", "poamount", "orderamount", "extendedamount", "totalamount", "total", "grandtotal", "totalvalue"]),
     "po_status": dict(kind="text", required=False, desc="Purchase order status", names=["postatus", "purchaseorderstatus", "orderstatus"]),
     "created_by": dict(kind="text", required=False, desc="Record creator", names=["createdby", "raisedbyuser", "creator"]),
     "last_updated": dict(kind="date", required=False, desc="Last record update timestamp", names=["lastupdated", "updatedat", "modifieddate", "lastmodified"]),
@@ -294,6 +294,16 @@ TABLE_FIELDS = {
     "budgets": ["budget_id", "period_start", "period_end", "budget_amount", "budget_status", "currency", "department", "category", "branch_id"],
     "market_prices": ["product", "product_id", "market_price_date", "market_price", "unit_of_measure", "currency", "market_region", "market_source", "market_source_url", "quality_grade"],
 }
+
+# A wide export may contain columns from several procurement entities. Use the
+# union of registered canonical fields for the flat-file mapper so a single
+# comprehensive table is not artificially restricted to the narrow order view.
+FLAT_FIELDS = list(dict.fromkeys(
+    field
+    for dataset_fields in TABLE_FIELDS.values()
+    for field in dataset_fields
+    if field in CONTRACT
+))
 
 # Extensible dataset catalogue. These definitions describe the procurement data
 # structures the onboarding layer can recognise; optional datasets do not block
