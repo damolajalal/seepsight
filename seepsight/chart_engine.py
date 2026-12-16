@@ -217,12 +217,24 @@ def build_chart(frame, question="", currency="NGN", title=None):
         plot = plot[plot[exposure] > 0]
         if plot.empty:
             return None
-        labels = list(dict.fromkeys(plot[supplier].astype(str).tolist() + plot[product].astype(str).tolist() + plot[issue].astype(str).tolist()))
-        ids = {name: i for i, name in enumerate(labels)}
+        node_keys = (
+            [("supplier", str(value)) for value in plot[supplier].dropna().unique()]
+            + [("product", str(value)) for value in plot[product].dropna().unique()]
+            + [("issue", str(value)) for value in plot[issue].dropna().unique()]
+        )
+        node_keys = list(dict.fromkeys(node_keys))
+        ids = {key: i for i, key in enumerate(node_keys)}
+        labels = [f"{kind.title()}: {value}" for kind, value in node_keys]
         sources, targets, values = [], [], []
         for _, row in plot.iterrows():
-            sources.extend([ids[str(row[supplier])], ids[str(row[product])]])
-            targets.extend([ids[str(row[product])], ids[str(row[issue])]])
+            sources.extend([
+                ids[("supplier", str(row[supplier]))],
+                ids[("product", str(row[product]))],
+            ])
+            targets.extend([
+                ids[("product", str(row[product]))],
+                ids[("issue", str(row[issue]))],
+            ])
             values.extend([float(row[exposure]), float(row[exposure])])
         fig = go.Figure(go.Sankey(node=dict(label=labels), link=dict(source=sources, target=targets, value=values)))
         fig.update_layout(title=title or "Supplier to commodity to issue flow")
