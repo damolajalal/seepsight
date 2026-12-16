@@ -50,6 +50,7 @@ class UniversalSupplierExposureTests(unittest.TestCase):
         self.assertEqual(mapping["supplier_id"]["column"], "Supplier ID")
         self.assertEqual(mapping["invoice_qty"]["column"], "Invoice Quantity")
         self.assertEqual(mapping["invoice_unit_price"]["column"], "Invoice Unit Price")
+        self.assertIn("received_qty", mapping, f"received quantity mapping missing; keys={list(mapping)}; mapping={mapping}; order_fields={engine.TABLE_FIELDS['orders']}")
         self.assertEqual(mapping["received_qty"]["column"], "Quantity Received")
 
         ledger = result["ledger"]
