@@ -31,6 +31,26 @@ class ChartSelectionTests(unittest.TestCase):
         })
         self.assertIsNone(chart_engine.build_chart(incomplete, "Compare actual price with market benchmark over time"))
 
+    def test_all_supported_chart_families_render_when_fields_exist(self):
+        cases = [
+            ("line", pd.DataFrame({"po_month": ["2026-01", "2026-02"], "spend": [100, 200]}), "spend trend over time"),
+            ("area", pd.DataFrame({"po_month": ["2026-01", "2026-02"], "spend": [100, 200]}), "cumulative spend trend over time"),
+            ("stacked", pd.DataFrame({"po_month": ["2026-01", "2026-02"], "finding_type": ["Late", "Short"], "spend": [100, 200]}), "issue composition over time"),
+            ("donut", pd.DataFrame({"supplier": ["A", "B"], "exposure": [100, 200]}), "supplier exposure share"),
+            ("scatter", pd.DataFrame({"x": [1, 2], "y": [3, 5]}), "correlation relationship"),
+            ("bubble", pd.DataFrame({"supplier": ["A", "B"], "spend": [1000, 2000], "exposure": [100, 300]}), "supplier risk spend exposure"),
+            ("heatmap", pd.DataFrame({"supplier": ["A", "A", "B", "B"], "finding_type": ["Late", "Short", "Late", "Short"], "exposure": [10, 20, 30, 40]}), "supplier issue matrix"),
+            ("dual_line", pd.DataFrame({"po_month": ["2026-01", "2026-02"], "avg_po_unit_price": [10, 12], "market_price": [9, 11]}), "actual versus market benchmark over time"),
+            ("dumbbell", pd.DataFrame({"supplier": ["A", "B"], "avg_po_unit_price": [10, 12], "market_price": [9, 11]}), "benchmark comparison by supplier"),
+            ("waterfall", pd.DataFrame({"finding_type": ["Late", "Overprice"], "exposure": [10, 20]}), "exposure components waterfall"),
+            ("box", pd.DataFrame({"avg_po_unit_price": [10, 12, 13, 50]}), "price distribution and outliers"),
+            ("sankey", pd.DataFrame({"supplier": ["A", "B"], "product": ["Rice", "Oil"], "finding_type": ["Late", "Short"], "exposure": [10, 20]}), "supplier to commodity to issue flow"),
+        ]
+        for expected, frame, question in cases:
+            with self.subTest(chart=expected):
+                self.assertEqual(chart_engine.select_chart(frame, question), expected)
+                self.assertIsNotNone(chart_engine.build_chart(frame, question))
+
     def test_no_chart_is_returned_for_unavailable_relationship_fields(self):
         frame = pd.DataFrame({"supplier": ["A"], "total": [10]})
         self.assertIsNone(chart_engine.build_chart(frame, "Show supplier to commodity to issue flow"))
