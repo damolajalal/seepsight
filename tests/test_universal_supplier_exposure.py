@@ -47,10 +47,10 @@ class UniversalSupplierExposureTests(unittest.TestCase):
         )
 
         mapping = result["mapping"]
-        self.assertEqual(mapping["orders.supplier_id"]["column"], "Supplier ID")
-        self.assertEqual(mapping["orders.invoice_qty"]["column"], "Invoice Quantity")
-        self.assertEqual(mapping["orders.invoice_unit_price"]["column"], "Invoice Unit Price")
-        self.assertEqual(mapping["orders.received_qty"]["column"], "Quantity Received")
+        self.assertEqual(mapping["supplier_id"]["column"], "Supplier ID")
+        self.assertEqual(mapping["invoice_qty"]["column"], "Invoice Quantity")
+        self.assertEqual(mapping["invoice_unit_price"]["column"], "Invoice Unit Price")
+        self.assertEqual(mapping["received_qty"]["column"], "Quantity Received")
 
         ledger = result["ledger"]
         self.assertEqual(ledger.loc[0, "supplier"], "Northstar Supplies Ltd")
