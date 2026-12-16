@@ -37,6 +37,22 @@ class UniversalFlatExportTests(unittest.TestCase):
         self.assertEqual(float(result["ledger"].loc[0, "po_total"]), 24000.0)
         self.assertEqual(float(result["ledger"].loc[0, "received_qty"]), 10.0)
 
+    def test_supplier_id_is_retained_as_label_when_no_supplier_name_exists(self):
+        frame = pd.DataFrame([{
+            "PO Number": "PO-005",
+            "Supplier ID": "SUP-005",
+            "PO Date": "2026-01-01",
+            "Quantity Ordered": "2",
+            "PO Unit Price": "500",
+        }])
+        result = engine.onboard(df=frame, verbose=False, with_ml=False)
+        self.assertNotIn("stopped", result)
+        self.assertEqual(result["ledger"].loc[0, "supplier"], "SUP-005")
+        self.assertIn(
+            "supplier display-name column was supplied",
+            " ".join(result["quality"]["warnings"]),
+        )
+
     def test_direct_total_is_used_when_unit_price_is_not_supplied(self):
         frame = pd.DataFrame([{
             "PO Number": "PO-001",
