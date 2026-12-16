@@ -1248,9 +1248,22 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
     raw = df if df is not None else read_any(path, sheet)
     mapping = _map_table(raw, FLAT_FIELDS, cfg, overrides)
     mapping = _ai_fill(raw, mapping, FLAT_FIELDS, client, model)
+    # When a source has only a stable supplier ID, retain that ID as the
+    # supplier display label rather than blocking the entire order analysis.
+    supplier_id_fallback = "supplier" not in mapping and "supplier_id" in mapping
+    if supplier_id_fallback:
+        mapping["supplier"] = {
+            **mapping["supplier_id"],
+            "source": "supplier ID fallback - no supplier display name supplied",
+        }
     unmapped = [c for c in raw.columns if c not in {i["column"] for i in mapping.values()}]
     needs = [f for f in FLAT_FIELDS if f not in mapping]
     typed = apply_mapping(raw, mapping)
+    flat_warnings = []
+    if supplier_id_fallback:
+        flat_warnings.append(
+            "No supplier display-name column was supplied; supplier IDs are used as labels until a supplier master can resolve them."
+        )
     dropped = {}
     if "po_id" in typed.columns:
         n0 = len(typed)
@@ -1262,7 +1275,7 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
             + merge_details["duplicate_order_ids_removed"]
         )
         dropped["order_merge_details"] = merge_details
-    result = _analyze(typed, mapping, unmapped, needs, len(raw), dropped, cfg, verbose, with_ml)
+    result = _analyze(typed, mapping, unmapped, needs, len(raw), dropped, cfg, verbose, with_ml, flat_warnings)
     # Keep the mapped, validated source rows available for durable ingestion.
     result["normalized_tables"] = {"orders": typed.copy()}
     result["source_tables"] = {"orders": raw.copy()}
@@ -1903,6 +1916,8 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
 
     o = o.drop(columns=["_key"], errors="ignore")
     needs = [f for f in TABLE_FIELDS["orders"] if f in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price") and f not in shown and f not in o.columns]
+    if "po_total_amount" in o.columns and o["po_total_amount"].notna().any():
+        needs = [field for field in needs if field != "po_unit_price"]
     result = _analyze(o, shown, unmapped_all, needs, len(raw_tables["orders"]), dropped, cfg, verbose, with_ml, warnings)
     control_findings, control_warnings = _multi_table_control_findings(
         typed_tables, control_source_tables, cfg
