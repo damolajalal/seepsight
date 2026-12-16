@@ -1288,8 +1288,45 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
         )
         dropped["order_merge_details"] = merge_details
     result = _analyze(typed, mapping, unmapped, needs, len(raw), dropped, cfg, verbose, with_ml, flat_warnings)
+    # A wide single-file export can contain several procurement entities in
+    # columns. Materialise those logical tables from the same rows so payment,
+    # supplier, contract and other registered controls are not silently ignored.
+    if not result.get("stopped"):
+        inline_tables = _extract_inline_procurement_tables(typed)
+        if len(inline_tables) > 1:
+            control_findings, control_warnings = _multi_table_control_findings(
+                inline_tables, {"orders": typed.copy()}, cfg
+            )
+            if control_warnings:
+                result["quality"]["warnings"].extend(control_warnings)
+            if len(control_findings):
+                existing = result.get("findings", pd.DataFrame())
+                result["findings"] = pd.concat(
+                    [existing, control_findings], ignore_index=True, sort=False
+                ).reset_index(drop=True)
+                result["findings"]["finding_id"] = [
+                    f"TRQ-{i + 1:05d}" for i in range(len(result["findings"]))
+                ]
+                result["trace_all"] = to_trace(result["findings"], cfg)
+            result["quality"].setdefault("detectors", {}).update(
+                _supplemental_control_readiness(inline_tables)
+            )
+            result["supplemental_tables"] = {
+                name: table.copy()
+                for name, table in inline_tables.items()
+                if name not in ("orders", "receipts", "invoices", "approvals")
+            }
+            result["dataset_types_received"] = list(inline_tables)
+        else:
+            result["supplemental_tables"] = {}
     # Keep the mapped, validated source rows available for durable ingestion.
-    result["normalized_tables"] = {"orders": typed.copy()}
+    result["normalized_tables"] = {
+        name: table.copy()
+        for name, table in (
+            inline_tables.items() if not result.get("stopped") and len(inline_tables) > 1
+            else {"orders": typed}.items()
+        )
+    }
     result["source_tables"] = {"orders": raw.copy()}
     return result
 
@@ -1729,6 +1766,113 @@ def _link_supplier_master(orders, suppliers):
                 f"{int(fallback.sum())} order row(s) use supplier IDs as display labels because no unambiguous supplier name was available."
             )
     return linked, stats, warnings
+
+def _extract_inline_procurement_tables(order_frame):
+    """Split a wide, one-row-per-PO export into logical entity views.
+
+    This does not change or duplicate the source records. It creates filtered
+    DataFrame views for registered controls so a single wide upload can use
+    the same reconciliation logic as separately uploaded tables.
+    """
+    if not isinstance(order_frame, pd.DataFrame) or order_frame.empty:
+        return {"orders": pd.DataFrame()}
+
+    specs = {
+        "suppliers": (
+            ["supplier_id", "supplier", "supplier_status", "supplier_country", "payment_terms"],
+            ["supplier_id", "supplier", "supplier_status", "supplier_country", "payment_terms"],
+        ),
+        "receipts": (
+            ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch",
+             "received_date", "received_qty", "accepted_qty", "rejected_qty",
+             "delivery_status", "quality_status", "grn_number", "warehouse"],
+            ["receipt_id", "received_date", "received_qty", "accepted_qty",
+             "rejected_qty", "delivery_status", "quality_status", "grn_number"],
+        ),
+        "invoices": (
+            ["invoice_id", "invoice_number", "po_id", "supplier_id", "supplier",
+             "product_id", "invoice_qty", "invoice_unit_price", "invoice_amount",
+             "tax_amount", "discount_amount", "invoice_date", "invoice_due_date",
+             "invoice_status", "currency"],
+            ["invoice_id", "invoice_number", "invoice_qty", "invoice_unit_price",
+             "invoice_amount", "invoice_date", "invoice_status"],
+        ),
+        "payments": (
+            ["payment_id", "payment_reference", "invoice_id", "po_id", "supplier_id",
+             "payment_date", "payment_amount", "payment_status", "payment_method",
+             "bank_reference", "processed_by", "currency"],
+            ["payment_id", "payment_reference", "payment_amount", "payment_date", "payment_status"],
+        ),
+        "approvals": (
+            ["approval_event_id", "po_id", "invoice_id", "approval_type", "approval_stage",
+             "approval_requested_at", "approval_completed_at", "approver_id",
+             "approver_name", "approval_status", "rejection_reason"],
+            ["approval_event_id", "approval_type", "approval_stage",
+             "approval_requested_at", "approval_completed_at", "approver_id",
+             "approver_name", "approval_status"],
+        ),
+        "contracts": (
+            ["contract_id", "supplier_id", "supplier", "product_id", "product",
+             "contract_title", "contract_category", "contract_start_date",
+             "contract_end_date", "contract_unit_price", "price_basis",
+             "price_change_requires_amendment", "contract_value", "contract_status",
+             "signed_by", "payment_terms", "currency"],
+            ["contract_id", "contract_unit_price", "contract_start_date",
+             "contract_end_date", "contract_status", "contract_value"],
+        ),
+        "inventory": (
+            ["inventory_id", "product_id", "branch_id", "sku", "warehouse",
+             "stock_on_hand", "opening_stock", "quantity_received", "quantity_issued",
+             "reorder_level", "as_of_date", "stock_value", "stock_status",
+             "last_restock_date"],
+            ["inventory_id", "stock_on_hand", "reorder_level", "as_of_date",
+             "stock_value", "stock_status"],
+        ),
+        "requisitions": (
+            ["requisition_id", "po_id", "requester", "requesting_department",
+             "department", "product_id", "requisition_date", "requisition_qty",
+             "requisition_unit_price", "estimated_total_amount", "needed_by_date",
+             "requisition_status", "approved_by", "approved_date"],
+            ["requisition_id", "requisition_status", "requisition_date",
+             "requisition_qty", "estimated_total_amount"],
+        ),
+        "returns": (
+            ["return_id", "po_id", "product_id", "supplier_id", "return_date",
+             "return_qty", "return_reason"],
+            ["return_id", "return_date", "return_qty", "return_reason"],
+        ),
+        "budgets": (
+            ["budget_id", "period_start", "period_end", "budget_amount",
+             "budget_status", "currency", "department", "category", "branch_id"],
+            ["budget_id", "budget_amount", "period_start", "period_end", "budget_status"],
+        ),
+        "market_prices": (
+            ["product", "product_id", "market_price_date", "market_price",
+             "unit_of_measure", "currency", "market_region", "market_source",
+             "market_source_url", "quality_grade"],
+            ["market_price", "market_price_date", "market_source"],
+        ),
+    }
+
+    tables = {"orders": order_frame.copy()}
+    for name, (columns, markers) in specs.items():
+        available = [column for column in columns if column in order_frame.columns]
+        marker_columns = [column for column in markers if column in order_frame.columns]
+        if not available or not marker_columns:
+            continue
+        marker_values = order_frame[marker_columns]
+        present = marker_values.notna() & marker_values.astype("string").apply(
+            lambda values: values.str.strip().ne("")
+        )
+        mask = present.any(axis=1)
+        if not mask.any():
+            continue
+        entity = order_frame.loc[mask, available].copy()
+        if name in {"suppliers", "contracts", "budgets", "market_prices"}:
+            entity = entity.drop_duplicates().reset_index(drop=True)
+        tables[name] = entity.reset_index(drop=True)
+    return tables
+
 
 def onboard_tables(files, sheets=None, overrides=None, config=None, client=None, model=None, verbose=True, with_ml=True):
     """Ingest multiple procurement datasets.
