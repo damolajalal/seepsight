@@ -40,9 +40,10 @@ CONTRACT = {
     "po_id": dict(kind="text", required=True, desc="Order / purchase order number",
                   names=["po", "poid", "pono", "ponumber", "poref", "orderno", "ordernumber", "orderid", "orderref",
                          "purchaseorder", "purchaseorderno", "purchaseorderid", "purchaseordernumber", "purchaseorderreference", "reference", "ref", "order", "docno", "documentno"]),
-    "supplier": dict(kind="text", required=True, desc="Supplier / vendor name",
-                     names=["supplier", "suppliername", "vendor", "vendorname", "seller", "payee", "creditor",
-                            "contractor", "supplierid", "vendorid", "vendorcode", "suppliercode"]),
+    "supplier": dict(kind="text", required=True, desc="Supplier / vendor display name",
+                     names=["supplier", "suppliername", "supplierlegalname", "supplierdisplayname",
+                            "vendor", "vendorname", "vendorlegalname", "vendorbusinessname",
+                            "seller", "payee", "creditor", "contractor"]),
     "po_date": dict(kind="date", required=True, desc="Date the order was placed",
                     names=["podate", "orderdate", "orderdt", "orderedon", "dateordered", "purchasedate", "dateoforder",
                            "createdon", "createddate", "orderplaced", "placedon", "dateraised"]),
@@ -104,7 +105,9 @@ CONTRACT = {
     # Extended procurement entities. These fields are optional in a flat order export;
     # they become available when their dedicated datasets are supplied.
     "supplier_id": dict(kind="text", required=False, desc="Stable supplier/vendor identifier",
-                         names=["supplierid", "vendorid", "suppliercode", "vendorcode", "suppliernumber", "vendornumber"]),
+                         names=["supplierid", "vendorid", "suppliercode", "vendorcode", "suppliernumber",
+                                "vendornumber", "supplierno", "vendono", "supplierref", "vendorref",
+                                "supplierkey", "vendorkey"]),
     "supplier_status": dict(kind="text", required=False, desc="Supplier active / approved status",
                              names=["supplierstatus", "vendorstatus", "status", "approvalstatus", "supplierstate"]),
     "supplier_country": dict(kind="text", required=False, desc="Supplier country",
@@ -272,7 +275,16 @@ FLAT_FIELDS = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "
                "promised_date", "received_date", "received_qty", "invoice_qty", "invoice_unit_price", "invoice_date",
                "approval_requested_at", "approval_completed_at"]
 TABLE_FIELDS = {
-    "orders": ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "branch_id", "branch", "department", "product", "product_id", "promised_date", "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id", "contract_id", "created_by", "approved_by", "last_updated"],
+    # Orders may arrive as a wide, denormalised export as well as a narrow PO
+    # master. Preserve inline receipt, invoice and approval measures when other
+    # datasets (such as a supplier master) are uploaded alongside that export.
+    "orders": list(dict.fromkeys([
+        "po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price",
+        "branch_id", "branch", "department", "product", "product_id", "promised_date",
+        "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id",
+        "contract_id", "created_by", "approved_by", "last_updated",
+        *FLAT_FIELDS,
+    ])),
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
     "invoices": ["invoice_id", "invoice_number", "po_id", "supplier_id", "product_id", "invoice_qty", "invoice_unit_price", "invoice_amount", "tax_amount", "discount_amount", "invoice_date", "invoice_due_date", "invoice_status", "currency"],
     "approvals": ["approval_event_id", "po_id", "invoice_id", "approval_type", "approval_stage", "approval_requested_at", "approval_completed_at", "approver_id", "approver_name", "approval_status", "rejection_reason"],
@@ -574,6 +586,15 @@ def mapping_candidates(df, fields=None, top_n=3):
         spec = CONTRACT[field]
         candidates = []
         for col in columns:
+            # Supplier identifiers must never be treated as supplier display
+            # names merely because the header contains the word "supplier".
+            # This distinction matters in wide exports containing both fields.
+            if field == "supplier":
+                header_tokens = _tokens(col)
+                if header_tokens and header_tokens[-1] in {
+                    "id", "code", "number", "no", "ref", "reference", "key"
+                }:
+                    continue
             ns = name_score(col, spec)
             if ns <= 0:
                 continue
@@ -1502,6 +1523,145 @@ def _supplemental_quality(name, raw, table, mapping):
     }
 
 
+def _link_supplier_master(orders, suppliers):
+    """Enrich order supplier identity from a supplier master without guessing.
+
+    Stable supplier IDs are preferred. Name-based linking is used only when a
+    normalised supplier name maps to exactly one master ID. Conflicting master
+    records are excluded and reported rather than arbitrarily selected.
+    """
+    linked = orders.copy() if isinstance(orders, pd.DataFrame) else pd.DataFrame()
+    master = suppliers.copy() if isinstance(suppliers, pd.DataFrame) else pd.DataFrame()
+    stats = {
+        "status": "not linked", "order_rows": int(len(linked)),
+        "supplier_ids_in_orders": 0, "matched_supplier_ids": 0,
+        "supplier_names_filled": 0, "supplier_name_conflicts": 0,
+        "ambiguous_master_ids": 0, "unmatched_supplier_ids": 0,
+        "supplier_ids_filled_from_names": 0,
+    }
+    warnings = []
+    if linked.empty:
+        return linked, stats, warnings
+    if master.empty:
+        if "supplier_id" in linked.columns:
+            if "supplier" not in linked.columns:
+                linked["supplier"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+            current = linked["supplier"].astype("string").str.strip()
+            ids = linked["supplier_id"].astype("string").str.strip()
+            fallback = (current.isna() | current.eq("")) & ids.notna() & ids.ne("")
+            linked.loc[fallback, "supplier"] = ids.loc[fallback]
+            if fallback.any():
+                warnings.append(
+                    f"{int(fallback.sum())} order row(s) use supplier IDs as display labels because no supplier master was supplied."
+                )
+        return linked, stats, warnings
+
+    if "supplier_id" in master.columns and "supplier" in master.columns:
+        lookup = master[["supplier_id", "supplier"]].copy()
+        lookup["_supplier_key"] = _id_key(lookup["supplier_id"])
+        lookup["_name_key"] = (
+            lookup["supplier"].astype("string").str.strip().str.casefold()
+        )
+        lookup = lookup[
+            lookup["_supplier_key"].notna()
+            & lookup["_name_key"].notna()
+            & lookup["_name_key"].ne("")
+        ]
+        name_counts = lookup.groupby("_supplier_key")["_name_key"].nunique()
+        ambiguous = set(name_counts[name_counts > 1].index)
+        stats["ambiguous_master_ids"] = len(ambiguous)
+        lookup = lookup[~lookup["_supplier_key"].isin(ambiguous)].drop_duplicates(
+            "_supplier_key"
+        )
+        name_by_id = lookup.set_index("_supplier_key")["supplier"]
+
+        if "supplier_id" in linked.columns:
+            order_keys = _id_key(linked["supplier_id"])
+            mapped_names = order_keys.map(name_by_id)
+            stats["supplier_ids_in_orders"] = int(order_keys.notna().sum())
+            stats["matched_supplier_ids"] = int(
+                (order_keys.notna() & mapped_names.notna()).sum()
+            )
+            if "supplier" not in linked.columns:
+                linked["supplier"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+            current = linked["supplier"].astype("string").str.strip()
+            blank = current.isna() | current.eq("")
+            fill = blank & mapped_names.notna()
+            linked.loc[fill, "supplier"] = mapped_names.loc[fill]
+            stats["supplier_names_filled"] = int(fill.sum())
+            current_after = linked["supplier"].astype("string").str.strip().str.casefold()
+            mapped_key = mapped_names.astype("string").str.strip().str.casefold()
+            conflict = current_after.notna() & current_after.ne("") & mapped_key.notna() & mapped_key.ne("") & current_after.ne(mapped_key)
+            stats["supplier_name_conflicts"] = int(conflict.sum())
+            unmatched = order_keys.notna() & mapped_names.isna()
+            stats["unmatched_supplier_ids"] = int(unmatched.sum())
+            if stats["supplier_name_conflicts"]:
+                warnings.append(
+                    f"{stats['supplier_name_conflicts']} order row(s) have supplier names that conflict with the supplier master for the same ID. Original order names were preserved; review the supplier master."
+                )
+            if stats["unmatched_supplier_ids"]:
+                warnings.append(
+                    f"{stats['unmatched_supplier_ids']} order row(s) contain supplier IDs that did not match an unambiguous supplier-master record."
+                )
+
+        # Fill missing order-side IDs from names only when each master name maps
+        # to exactly one supplier ID.
+        if "supplier" in linked.columns:
+            reverse = lookup.copy()
+            reverse["_name_key"] = reverse["supplier"].astype("string").str.strip().str.casefold()
+            reverse_counts = reverse.groupby("_name_key")["_supplier_key"].nunique()
+            ambiguous_names = set(reverse_counts[reverse_counts > 1].index)
+            reverse = reverse[~reverse["_name_key"].isin(ambiguous_names)].drop_duplicates("_name_key")
+            id_by_name = reverse.set_index("_name_key")["_supplier_key"]
+            if "supplier_id" not in linked.columns:
+                linked["supplier_id"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+            current_ids = linked["supplier_id"].astype("string").str.strip()
+            missing_ids = current_ids.isna() | current_ids.eq("")
+            name_keys = linked["supplier"].astype("string").str.strip().str.casefold()
+            inferred_ids = name_keys.map(id_by_name)
+            fill_ids = missing_ids & inferred_ids.notna()
+            linked.loc[fill_ids, "supplier_id"] = inferred_ids.loc[fill_ids]
+            stats["supplier_ids_filled_from_names"] = int(fill_ids.sum())
+
+        # If the source only contains an ID and the master has no unambiguous
+        # display name for it, retain the record under its stable ID.
+        if "supplier" not in linked.columns:
+            linked["supplier"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+        current = linked["supplier"].astype("string").str.strip()
+        blank = current.isna() | current.eq("")
+        if "supplier_id" in linked.columns:
+            ids = linked["supplier_id"].astype("string").str.strip()
+            fallback = blank & ids.notna() & ids.ne("")
+            linked.loc[fallback, "supplier"] = ids.loc[fallback]
+            if fallback.any():
+                warnings.append(
+                    f"{int(fallback.sum())} order row(s) use supplier IDs as display labels because no unambiguous supplier name was available."
+                )
+
+        stats["status"] = "linked" if stats["matched_supplier_ids"] or stats["supplier_ids_filled_from_names"] else "no matching supplier keys"
+    elif "supplier" in master.columns and "supplier" in linked.columns:
+        parent = master["supplier"].astype("string").str.strip().str.casefold()
+        child = linked["supplier"].astype("string").str.strip().str.casefold()
+        available = set(parent.dropna()) - {""}
+        stats["matched_supplier_ids"] = int(child.isin(available).sum())
+        stats["status"] = "matched by supplier name"
+
+    # Keep an ID-only supplier export usable for attribution when no display
+    # name can be resolved. The ID is clearly retained as the display label.
+    if "supplier_id" in linked.columns:
+        if "supplier" not in linked.columns:
+            linked["supplier"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+        current = linked["supplier"].astype("string").str.strip()
+        ids = linked["supplier_id"].astype("string").str.strip()
+        fallback = (current.isna() | current.eq("")) & ids.notna() & ids.ne("")
+        linked.loc[fallback, "supplier"] = ids.loc[fallback]
+        if fallback.any():
+            warnings.append(
+                f"{int(fallback.sum())} order row(s) use supplier IDs as display labels because no unambiguous supplier name was available."
+            )
+    return linked, stats, warnings
+
+
 def onboard_tables(files, sheets=None, overrides=None, config=None, client=None, model=None, verbose=True, with_ml=True):
     """Ingest multiple procurement datasets.
 
@@ -1528,6 +1688,19 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         raw = _fix_header(raw.copy())
         raw_tables[name] = raw
         fields = TABLE_FIELDS[name]
+        if name == "orders":
+            # A wide order export may carry receipt, invoice and approval
+            # measures inline. When a dedicated table for one of those
+            # domains is also uploaded, use that table as the source of truth
+            # and remove its competing aliases from the order-side mapper.
+            separate_fields = set()
+            if "receipts" in files:
+                separate_fields.update({"received_date", "received_qty"})
+            if "invoices" in files:
+                separate_fields.update({"invoice_qty", "invoice_unit_price", "invoice_date"})
+            if "approvals" in files:
+                separate_fields.update({"approval_requested_at", "approval_completed_at"})
+            fields = [field for field in fields if field not in separate_fields]
         mp = _map_table(raw, fields, cfg, (overrides or {}).get(name), label=f"{name}.")
         mp = _ai_fill(raw, mp, fields, client, model)
         for field, info in mp.items():
@@ -1563,6 +1736,21 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
             )
 
     orders = typed_tables.get("orders", pd.DataFrame())
+    orders, supplier_linkage, supplier_link_warnings = _link_supplier_master(
+        orders, typed_tables.get("suppliers", pd.DataFrame())
+    )
+    if not orders.empty:
+        typed_tables["orders"] = orders
+        if "orders" in dataset_quality:
+            dataset_quality["orders"]["supplier_master_linkage"] = supplier_linkage
+    warnings.extend(supplier_link_warnings)
+    raw_order_controls = control_source_tables.get("orders", pd.DataFrame())
+    if not raw_order_controls.empty:
+        raw_order_controls, _, raw_link_warnings = _link_supplier_master(
+            raw_order_controls, typed_tables.get("suppliers", pd.DataFrame())
+        )
+        control_source_tables["orders"] = raw_order_controls
+
     if "po_id" not in orders.columns or orders["po_id"].notna().sum() == 0:
         return dict(mapping=shown, unmapped=unmapped_all, needs_choice=["po_id"],
                     quality=dict(rows_in_file=len(raw_tables.get("orders", [])), rows_used=0, dropped={}, fields={}, detectors={}, warnings=warnings),
@@ -1673,7 +1861,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
                     for k, v in typed_tables.items() if k not in ("orders", "receipts", "invoices", "approvals")}
 
     o = o.drop(columns=["_key"], errors="ignore")
-    needs = [f for f in TABLE_FIELDS["orders"] if f in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price") and f not in shown]
+    needs = [f for f in TABLE_FIELDS["orders"] if f in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price") and f not in shown and f not in o.columns]
     result = _analyze(o, shown, unmapped_all, needs, len(raw_tables["orders"]), dropped, cfg, verbose, with_ml, warnings)
     control_findings, control_warnings = _multi_table_control_findings(
         typed_tables, control_source_tables, cfg
@@ -1884,9 +2072,45 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
 
     # 3. exposure by supplier
     leak = ev[ev["exposure_basis"] == "identified exposure"]
+    exposure_rows = []
     if len(leak):
         leak = leak.merge(result["findings"][["finding_id", "finding_type"]], on="finding_id")
-        (leak.pivot_table(index="supplier", columns="finding_type", values="exposure", aggfunc="sum", fill_value=0)
+        exposure_rows.extend(
+            leak[["supplier", "finding_type", "exposure"]].to_dict("records")
+        )
+
+    # Multi-table financial controls may have a validated monetary amount but
+    # no PO-level evidence row (for example, an invoice payment overage).
+    # Include only findings with a positive calculated leakage and an
+    # unambiguous single supplier; never allocate a multi-supplier total evenly.
+    base_exposure_types = {"Short delivery", "Invoice price above PO price"}
+    for finding in result["findings"].itertuples():
+        if finding.finding_type in base_exposure_types:
+            continue
+        amount = pd.to_numeric(pd.Series([getattr(finding, "leakage", 0.0)]), errors="coerce").iloc[0]
+        if pd.isna(amount) or float(amount) <= 0:
+            continue
+        names = getattr(finding, "supplier_names", None)
+        if isinstance(names, (list, tuple, set)):
+            names = [str(value).strip() for value in names if str(value).strip()]
+        else:
+            names = []
+        if len(names) == 1:
+            supplier_name = names[0]
+        elif getattr(finding, "entity", None) and str(finding.entity) != "Multiple suppliers":
+            supplier_name = str(finding.entity)
+        else:
+            continue
+        exposure_rows.append({
+            "supplier": supplier_name,
+            "finding_type": finding.finding_type,
+            "exposure": float(amount),
+        })
+
+    if exposure_rows:
+        exposure_frame = pd.DataFrame(exposure_rows)
+        (exposure_frame.pivot_table(index="supplier", columns="finding_type", values="exposure",
+                                    aggfunc="sum", fill_value=0)
              .assign(total=lambda t: t.sum(axis=1)).sort_values("total", ascending=False).reset_index()
              .to_csv(os.path.join(out_dir, "exposure_by_supplier.csv"), index=False))
 
@@ -2297,17 +2521,41 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     receipts = typed_tables.get("receipts", pd.DataFrame()).copy()
     budgets = typed_tables.get("budgets", pd.DataFrame()).copy()
 
-    def add(control, entity, evidence, po_id=None, first_seen=None):
+    def add(control, entity, evidence, po_id=None, first_seen=None,
+            leakage=0.0, orders_held=0.0, review_amount=0.0, severity="Low"):
         rows.append({
             "finding_type": control, "entity": str(entity or "Unassigned"),
-            "severity": "Low", "affected_orders": 1 if po_id else 0,
-            "leakage": 0.0, "orders_held": 0.0,
+            "severity": severity, "affected_orders": 1 if po_id else 0,
+            "leakage": float(leakage or 0.0), "orders_held": float(orders_held or 0.0),
+            "review_amount": float(review_amount or 0.0),
             "first_seen": first_seen, "last_seen": first_seen,
             "po_id": po_id, "po_ids": [po_id] if po_id else [],
             "supplier_count": 1 if entity else 0,
             "supplier_names": [str(entity)] if entity else [],
             "evidence": str(evidence),
         })
+
+    supplier_name_by_id = {}
+    if {"supplier_id", "supplier"}.issubset(suppliers.columns):
+        supplier_lookup = suppliers[["supplier_id", "supplier"]].copy()
+        supplier_lookup["_supplier_key"] = _id_key(supplier_lookup["supplier_id"])
+        supplier_lookup["_supplier_name"] = supplier_lookup["supplier"].astype("string").str.strip()
+        supplier_lookup = supplier_lookup[
+            supplier_lookup["_supplier_key"].notna()
+            & supplier_lookup["_supplier_name"].notna()
+            & supplier_lookup["_supplier_name"].ne("")
+        ]
+        name_counts = supplier_lookup.groupby("_supplier_key")["_supplier_name"].nunique()
+        ambiguous_supplier_keys = set(name_counts[name_counts > 1].index)
+        supplier_lookup = supplier_lookup[
+            ~supplier_lookup["_supplier_key"].isin(ambiguous_supplier_keys)
+        ].drop_duplicates("_supplier_key")
+        supplier_name_by_id = supplier_lookup.set_index("_supplier_key")["_supplier_name"].to_dict()
+
+    def _supplier_label(supplier_id):
+        if supplier_id is None or pd.isna(supplier_id):
+            return "Unlinked supplier"
+        return supplier_name_by_id.get(_id_key(pd.Series([supplier_id])).iloc[0], str(supplier_id))
 
     raw_orders = control_source_tables.get("orders", pd.DataFrame())
     if not raw_orders.empty:
@@ -2469,7 +2717,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         for item in budget_findings.itertuples():
             add("Purchase commitments exceed approved budget", item.budget_id or "Unidentified budget",
                 item.evidence + f"; commitment basis: {item.commitment_basis}.",
-                first_seen=item.period_start)
+                first_seen=item.period_start, review_amount=float(item.overrun_amount),
+                severity="Medium")
         if ("po_date" not in orders.columns or "currency" not in orders.columns
                 or not {"budget_amount", "period_start", "period_end", "budget_status"}.issubset(budgets.columns)):
             warnings.append("Budget commitment control skipped: approved dated budgets, currency, PO dates and comparable PO amounts are required.")
@@ -2534,14 +2783,16 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         else:
             unmatched = detect_payments_without_matching_invoice(payments, invoices)
             for item in unmatched.itertuples():
-                add("Payment without matching invoice", item.supplier_id or "Unlinked supplier",
+                add("Payment without matching invoice", _supplier_label(item.supplier_id),
                     item.evidence + f"; payment {item.payment_id or item.payment_reference}, invoice reference {item.invoice_id or 'missing'}, amount {item.payment_amount if pd.notna(item.payment_amount) else 'unknown'} {item.currency}.",
-                    first_seen=None)
+                    first_seen=None,
+                    review_amount=float(item.payment_amount) if pd.notna(item.payment_amount) else 0.0,
+                    severity="Medium")
             overages = detect_invoice_payment_overages(payments, invoices)
             for item in overages.itertuples():
-                add("Payments exceed invoice amount", item.supplier_id or "Unlinked supplier",
+                add("Payments exceed invoice amount", _supplier_label(item.supplier_id),
                     item.evidence + f"; invoice {item.invoice_id}: invoice amount {item.invoice_amount:g} {item.currency}, paid {item.paid_amount:g}, difference {item.overpayment_amount:g}.",
-                    first_seen=None)
+                    first_seen=None, leakage=float(item.overpayment_amount), severity="High")
             if not overages.empty and overages["invoice_id"].duplicated().any():
                 warnings.append("Payment reconciliation found repeated invoice identifiers; verify supplier and currency keys before acting.")
 
