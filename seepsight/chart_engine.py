@@ -20,7 +20,7 @@ ALIASES = {
     "spend": ("spend", "po_total", "po_total_amount", "purchase_value", "amount"),
     "exposure": ("exposure", "leakage", "potential_exposure", "total_exposure", "total"),
     "count": ("findings", "orders", "count", "transactions", "records"),
-    "actual": ("actual_price", "avg_po_unit_price", "invoice_unit_price", "po_unit_price", "market_price", "actual"),
+    "actual": ("actual_price", "avg_po_unit_price", "invoice_unit_price", "po_unit_price", "actual"),
     "benchmark": ("benchmark_price", "market_price", "reference_price", "contract_unit_price", "benchmark"),
     "x": ("x", "ordered_qty", "quantity", "spend"),
     "y": ("y", "exposure", "leakage", "price_gap_pct", "days_late"),
