@@ -38,6 +38,11 @@ def authenticated_pages():
                 default=True,
             ),
             st.Page(
+                "pages/analysis.py",
+                title="Analysis",
+                icon=":material/monitoring:",
+            ),
+            st.Page(
                 "pages/connect.py",
                 title="Connect your data",
                 icon=":material/database:",
