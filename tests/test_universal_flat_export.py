@@ -51,6 +51,18 @@ class UniversalFlatExportTests(unittest.TestCase):
         self.assertEqual(float(result["ledger"].loc[0, "po_total"]), 12500.0)
         self.assertTrue(pd.isna(result["ledger"].loc[0, "po_unit_price"]))
 
+    def test_generic_quantity_and_unit_price_map_to_purchase_order_fields(self):
+        frame = pd.DataFrame([{
+            "PO Number": "PO-004",
+            "Vendor Name": "Example Vendor",
+            "PO Date": "2026-01-01",
+            "Quantity": "5",
+            "Unit Price": "2500",
+        }])
+        mapping, _, _ = engine.suggest_mapping(frame, fields=engine.FLAT_FIELDS)
+        self.assertEqual(mapping["ordered_qty"]["column"], "Quantity")
+        self.assertEqual(mapping["po_unit_price"]["column"], "Unit Price")
+
     def test_unit_price_fallback_still_calculates_order_total(self):
         frame = pd.DataFrame([{
             "PO Number": "PO-002",
