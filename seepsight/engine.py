@@ -604,6 +604,23 @@ def mapping_candidates(df, fields=None, top_n=3):
                 score = ns * 0.95 if fit > 0 else 0
             if field == "approval_stage":
                 score = ns * 0.9 if fit > 0.5 else 0
+
+            # A flat export can contain both order and invoice fields. Generic
+            # headers such as "Quantity" and "Unit Price" describe the PO line
+            # unless the header explicitly identifies an invoice/billed value.
+            # In multi-file invoice mapping, PO fields are not in the candidate
+            # field set, so invoice-specific aliases remain fully available.
+            header_key = re.sub(r"[^a-z0-9]", "", str(col).casefold())
+            if "ordered_qty" in fields and "invoice_qty" in fields:
+                if field == "ordered_qty" and header_key in {"qty", "quantity", "units"}:
+                    score = max(score, 1.02)
+                elif field == "invoice_qty" and header_key in {"qty", "quantity", "units"}:
+                    score *= 0.35
+            if "po_unit_price" in fields and "invoice_unit_price" in fields:
+                if field == "po_unit_price" and header_key in {"unitprice", "unitcost", "priceperunit", "rate", "price"}:
+                    score = max(score, 1.02)
+                elif field == "invoice_unit_price" and header_key in {"unitprice", "unitcost", "priceperunit", "rate", "price"}:
+                    score *= 0.35
             candidates.append({"column": col, "confidence": round(float(score), 3),
                                "name_score": round(float(ns), 3), "content_fit": round(float(fit), 3)})
         ranked[field] = sorted(candidates, key=lambda x: x["confidence"], reverse=True)[:top_n]
