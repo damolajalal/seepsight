@@ -282,7 +282,7 @@ TABLE_FIELDS = {
         "po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price",
         "branch_id", "branch", "department", "product", "product_id", "promised_date",
         "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id",
-        "contract_id", "created_by", "approved_by", "last_updated", "supplier_status",
+        "contract_id", "created_by", "approved_by", "last_updated",
         *FLAT_FIELDS,
     ])),
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
@@ -1632,6 +1632,20 @@ def _link_supplier_master(orders, suppliers):
         available = set(parent.dropna()) - {""}
         stats["matched_supplier_ids"] = int(child.isin(available).sum())
         stats["status"] = "matched by supplier name"
+
+    # Keep an ID-only supplier export usable for attribution when no display
+    # name can be resolved. The ID is clearly retained as the display label.
+    if "supplier_id" in linked.columns:
+        if "supplier" not in linked.columns:
+            linked["supplier"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+        current = linked["supplier"].astype("string").str.strip()
+        ids = linked["supplier_id"].astype("string").str.strip()
+        fallback = (current.isna() | current.eq("")) & ids.notna() & ids.ne("")
+        linked.loc[fallback, "supplier"] = ids.loc[fallback]
+        if fallback.any():
+            warnings.append(
+                f"{int(fallback.sum())} order row(s) use supplier IDs as display labels because no unambiguous supplier name was available."
+            )
     return linked, stats, warnings
 
 
