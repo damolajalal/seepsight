@@ -1,7 +1,7 @@
 """Evidence-grounded procurement question workspace."""
 import streamlit as st
 
-from seepsight import ask_engine, bigquery_enrichment, hybrid_retrieval, nvidia_authorization, nvidia_nim, semantic_retrieval, ui, workspace
+from seepsight import ask_engine, bigquery_enrichment, chart_engine, hybrid_retrieval, nvidia_authorization, nvidia_nim, semantic_retrieval, ui, workspace
 
 w = workspace.current()
 company_id = w.get("company_id")
@@ -69,11 +69,20 @@ for index, suggestion in enumerate(suggestions):
     if cols[index % 2].button(suggestion, key=f"ask_suggestion_{index}", use_container_width=True):
         picked = suggestion
 
+last_question = ""
 for message in chat:
+    if message["role"] == "user":
+        last_question = message["content"]
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         if message.get("table") is not None:
             st.dataframe(message["table"], hide_index=True, use_container_width=True)
+            if message["role"] == "assistant":
+                figure = chart_engine.build_chart(
+                    message["table"], last_question, currency=w.get("cur", "NGN")
+                )
+                if figure is not None:
+                    st.plotly_chart(figure, use_container_width=True)
 
 with st.container(border=True):
     st.markdown("#### Your question")
@@ -213,6 +222,11 @@ if question:
         st.markdown(response)
         if table is not None:
             st.dataframe(table, hide_index=True, use_container_width=True)
+            figure = chart_engine.build_chart(
+                table, question, currency=w.get("cur", "NGN")
+            )
+            if figure is not None:
+                st.plotly_chart(figure, use_container_width=True)
 
 
 # NVIDIA semantic retrieval and Nemotron reasoning run automatically after
