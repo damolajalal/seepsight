@@ -80,7 +80,7 @@ def select_chart(frame, question=""):
     if any(t in q for t in ("composition", "breakdown over time", "stacked")) and date and issue and (spend or count):
         return "stacked"
     if any(t in q for t in ("trend", "over time", "monthly", "quarterly")) and date and (spend or exposure or count or actual):
-        return "line"
+        return "area" if "cumulative" in q else "line"
     if any(t in q for t in ("waterfall", "components of exposure", "exposure components")) and issue and exposure:
         return "waterfall"
     if any(t in q for t in ("share", "proportion", "percentage", "mix")) and (supplier or product or issue) and (spend or exposure or count):
