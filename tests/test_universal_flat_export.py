@@ -79,6 +79,33 @@ class UniversalFlatExportTests(unittest.TestCase):
         self.assertEqual(mapping["ordered_qty"]["column"], "Quantity")
         self.assertEqual(mapping["po_unit_price"]["column"], "Unit Price")
 
+    def test_single_wide_export_runs_invoice_payment_overage_control(self):
+        frame = pd.DataFrame([{
+            "PO Number": "PO-006",
+            "Supplier Name": "Maple Trading Ltd",
+            "Supplier ID": "SUP-006",
+            "PO Date": "2026-03-01",
+            "Quantity Ordered": "2",
+            "PO Unit Price": "100",
+            "Invoice Number": "INV-006",
+            "Invoice Amount": "100",
+            "Invoice Quantity": "2",
+            "Invoice Unit Price": "50",
+            "Payment Reference": "PAY-006",
+            "Payment Amount": "150",
+            "Payment Status": "Paid",
+            "Currency": "NGN",
+        }])
+        result = engine.onboard(df=frame, verbose=False, with_ml=False)
+        self.assertNotIn("stopped", result)
+        overages = result["findings"][
+            result["findings"]["finding_type"] == "Payments exceed invoice amount"
+        ]
+        self.assertEqual(len(overages), 1)
+        self.assertEqual(overages.iloc[0]["entity"], "Maple Trading Ltd")
+        self.assertAlmostEqual(float(overages.iloc[0]["leakage"]), 50.0)
+        self.assertIn("payments", result["normalized_tables"])
+
     def test_unit_price_fallback_still_calculates_order_total(self):
         frame = pd.DataFrame([{
             "PO Number": "PO-002",
