@@ -94,12 +94,47 @@ with tabs[4]:
 
 with tabs[5]:
     st.markdown("### Market references")
-    st.caption("Market comparisons require uploaded or connected benchmark records with a source, date, currency and comparable unit.")
-    if market_prices.empty:
-        st.info("No market-price reference table is connected. Seepsight will not invent market prices or present historical buying prices as live market benchmarks.")
+    st.caption("Comparisons are matched on product, month, currency and unit of measure. Only benchmark records with a recorded source are eligible.")
+    required_actual = {"product", "po_month", "avg_po_unit_price", "unit_of_measure", "currency"}
+    required_market = {"product", "market_price_date", "market_price", "unit_of_measure", "currency", "market_source"}
+    comparison = pd.DataFrame()
+    if required_actual.issubset(commodity_month.columns) and required_market.issubset(market_prices.columns):
+        actual = commodity_month[list(required_actual)].copy()
+        market = market_prices[list(required_market)].copy()
+        actual["_product_key"] = actual["product"].astype(str).str.strip().str.casefold()
+        market["_product_key"] = market["product"].astype(str).str.strip().str.casefold()
+        actual["_unit_key"] = actual["unit_of_measure"].astype(str).str.strip().str.casefold()
+        market["_unit_key"] = market["unit_of_measure"].astype(str).str.strip().str.casefold()
+        actual["_currency_key"] = actual["currency"].astype(str).str.strip().str.upper()
+        market["_currency_key"] = market["currency"].astype(str).str.strip().str.upper()
+        actual["_month"] = actual["po_month"].astype(str).str[:7]
+        market["_month"] = pd.to_datetime(market["market_price_date"], errors="coerce").dt.to_period("M").astype(str)
+        market["market_price"] = pd.to_numeric(market["market_price"], errors="coerce")
+        market = market.dropna(subset=["market_price", "_month", "market_source"])
+        market = market[market["market_source"].astype(str).str.strip().ne("")]
+        market = market.groupby(
+            ["_product_key", "_unit_key", "_currency_key", "_month"], as_index=False
+        ).agg(
+            market_price=("market_price", "mean"),
+            market_source=("market_source", lambda values: ", ".join(sorted(set(values.astype(str))))),
+        )
+        comparison = actual.merge(
+            market,
+            on=["_product_key", "_unit_key", "_currency_key", "_month"],
+            how="inner",
+        )
+        comparison["avg_po_unit_price"] = pd.to_numeric(comparison["avg_po_unit_price"], errors="coerce")
+        comparison = comparison.dropna(subset=["avg_po_unit_price", "market_price"])
+        comparison = comparison.rename(columns={"po_month": "month"})
+    if comparison.empty:
+        if market_prices.empty:
+            st.info("No market-price reference table is connected. Seepsight will not invent market prices or present historical buying prices as live market benchmarks.")
+        else:
+            st.info("No like-for-like comparison is available yet. Check that internal and market records share product, month, currency and unit, and that the benchmark source is recorded.")
+            st.dataframe(market_prices, hide_index=True, use_container_width=True)
     else:
-        show_chart(market_prices, "compare actual prices against market benchmark over time", "The available market records do not contain enough comparable fields.")
-        st.dataframe(market_prices, hide_index=True, use_container_width=True)
+        show_chart(comparison, "compare actual prices against market benchmark over time", "The matched records are not sufficient for a comparison chart.")
+        st.dataframe(comparison[["product", "month", "avg_po_unit_price", "market_price", "currency", "unit_of_measure", "market_source"]], hide_index=True, use_container_width=True)
 
 with tabs[6]:
     st.markdown("### Financial exposure")
