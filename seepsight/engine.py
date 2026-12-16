@@ -321,8 +321,8 @@ TABLE_FIELDS["orders"] = list(dict.fromkeys([
 # structures the onboarding layer can recognise; optional datasets do not block
 # analysis when a company does not maintain them.
 DATASET_REGISTRY = {
-    "orders": {"label": "Purchase orders", "required": ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price"],
-               "signals": ["po", "purchaseorder", "order", "orderedqty", "unitprice"]},
+    "orders": {"label": "Purchase orders", "required": ["po_id", "supplier", "po_date", "ordered_qty"],
+               "signals": ["po", "purchaseorder", "order", "orderedqty", "unitprice", "ordertotal", "poamount"]},
     "receipts": {"label": "Goods receipts / deliveries", "required": ["po_id"],
                  "signals": ["grn", "goodsreceipt", "receipt", "receivedqty", "delivery"]},
     "invoices": {"label": "Supplier invoices", "required": ["po_id"], "mapping_required": ["po_id", "invoice_qty", "invoice_unit_price"],
@@ -1558,7 +1558,8 @@ def _supplemental_quality(name, raw, table, mapping):
     missing_required = [field for field in required if field not in table.columns or table[field].notna().sum() == 0]
     # Alternative identifiers are acceptable where a dataset can use either a
     # stable code or a human-readable name/reference.
-    alternatives = {"suppliers": [["supplier_id", "supplier"]],
+    alternatives = {"orders": [["po_unit_price", "po_total_amount"]],
+                    "suppliers": [["supplier_id", "supplier"]],
                     "products": [["product_id", "sku", "product"]],
                     "inventory": [["product_id", "sku"]],
                     "payments": [["payment_id", "po_id"]],
@@ -1797,6 +1798,17 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         typed_tables["orders"] = orders
         if "orders" in dataset_quality:
             dataset_quality["orders"]["supplier_master_linkage"] = supplier_linkage
+            order_required = DATASET_REGISTRY["orders"]["required"]
+            missing_after_link = [
+                field for field in order_required
+                if field not in orders.columns or not orders[field].notna().any()
+            ]
+            dataset_quality["orders"]["missing_required_fields"] = missing_after_link
+            dataset_quality["orders"]["readiness"] = (
+                "ready for relationship review"
+                if not missing_after_link
+                else "incomplete - required fields missing"
+            )
     warnings.extend(supplier_link_warnings)
     raw_order_controls = control_source_tables.get("orders", pd.DataFrame())
     if not raw_order_controls.empty:
