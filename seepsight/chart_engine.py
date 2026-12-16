@@ -67,11 +67,13 @@ def select_chart(frame, question=""):
     x = _column(data, "x")
     y = _column(data, "y")
 
-    if any(t in q for t in ("flow", "from supplier to", "sankey")) and supplier and product and issue:
-        return "sankey"
+    if any(t in q for t in ("flow", "from supplier to", "sankey")):
+        return "sankey" if supplier and product and issue and exposure else None
     if any(t in q for t in ("distribution", "spread", "outlier", "quartile")) and actual:
         return "box"
-    if any(t in q for t in ("benchmark", "market price", "versus", " vs ")) and actual and benchmark:
+    if any(t in q for t in ("benchmark", "market price", "versus", " vs ")):
+        if not (actual and benchmark):
+            return None
         return "dual_line" if date else "dumbbell"
     if any(t in q for t in ("relationship", "correlation", "correlate")) and x and y:
         return "scatter"
