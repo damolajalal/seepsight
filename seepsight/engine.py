@@ -40,9 +40,8 @@ CONTRACT = {
     "po_id": dict(kind="text", required=True, desc="Order / purchase order number",
                   names=["po", "poid", "pono", "ponumber", "poref", "orderno", "ordernumber", "orderid", "orderref",
                          "purchaseorder", "purchaseorderno", "purchaseorderid", "purchaseordernumber", "purchaseorderreference", "reference", "ref", "order", "docno", "documentno"]),
-    "supplier": dict(kind="text", required=True, desc="Supplier / vendor name",
-                     names=["supplier", "suppliername", "vendor", "vendorname", "seller", "payee", "creditor",
-                            "contractor", "supplierid", "vendorid", "vendorcode", "suppliercode"]),
+    "supplier": dict(kind="text", required=True, desc="Supplier / vendor display name",
+                     names=["supplier", "suppliername", "vendor", "vendorname", "seller", "payee", "creditor", "contractor"]),
     "po_date": dict(kind="date", required=True, desc="Date the order was placed",
                     names=["podate", "orderdate", "orderdt", "orderedon", "dateordered", "purchasedate", "dateoforder",
                            "createdon", "createddate", "orderplaced", "placedon", "dateraised"]),
@@ -165,7 +164,7 @@ CONTRACT = {
     "contract_unit_price": dict(kind="number", required=False, desc="Contracted unit price",
                                  names=["contractunitprice", "contractprice", "agreedunitprice", "contractrate"]),
     "contract_title": dict(kind="text", required=False, desc="Contract title", names=["contracttitle", "agreementtitle", "title"]),
-    "po_total_amount": dict(kind="number", required=False, desc="Purchase order total amount", names=["pototalamount", "ordertotalamount", "purchaseordertotal", "totalorderamount"]),
+    "po_total_amount": dict(kind="number", required=False, desc="Purchase order total amount", names=["pototalamount", "ordertotalamount", "purchaseordertotal", "totalorderamount", "purchaseordertotalamount", "poamount", "orderamount", "extendedamount", "totalamount"]),
     "po_status": dict(kind="text", required=False, desc="Purchase order status", names=["postatus", "purchaseorderstatus", "orderstatus"]),
     "created_by": dict(kind="text", required=False, desc="Record creator", names=["createdby", "raisedbyuser", "creator"]),
     "last_updated": dict(kind="date", required=False, desc="Last record update timestamp", names=["lastupdated", "updatedat", "modifieddate", "lastmodified"]),
@@ -265,12 +264,18 @@ CONTRACT = {
     "branch_id": dict(kind="text", required=False, desc="Stable branch/site identifier", names=["branchid", "siteid", "locationid", "branchcode", "sitecode", "depotid"]),
 
 }
-REQUIRED = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price"]
+REQUIRED = ["po_id", "supplier", "po_date", "ordered_qty"]
 # Preserve the flat-file contract so new optional entities do not appear as missing
 # fields in the existing single-file onboarding screen.
-FLAT_FIELDS = ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "branch", "department", "product", "unit_of_measure",
-               "promised_date", "received_date", "received_qty", "invoice_qty", "invoice_unit_price", "invoice_date",
-               "approval_requested_at", "approval_completed_at"]
+FLAT_FIELDS = ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "po_total_amount", "currency",
+               "branch_id", "branch", "department", "product", "product_id", "unit_of_measure", "promised_date", "received_date",
+               "received_qty", "invoice_qty", "invoice_unit_price", "invoice_date", "invoice_amount", "approval_requested_at",
+               "approval_completed_at", "approval_event_id", "approval_type", "approval_stage", "approver_id", "approver_name",
+               "payment_id", "payment_reference", "payment_date", "payment_amount", "payment_status", "payment_method",
+               "contract_id", "contract_start_date", "contract_end_date", "contract_unit_price", "contract_value",
+               "contract_status", "quote_id", "quote_date", "quote_unit_price", "return_id", "return_date", "return_qty",
+               "return_reason", "budget_id", "period_start", "period_end", "budget_amount", "budget_status", "market_price",
+               "market_price_date", "market_source", "market_region"]
 TABLE_FIELDS = {
     "orders": ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "branch_id", "branch", "department", "product", "product_id", "promised_date", "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id", "contract_id", "created_by", "approved_by", "last_updated"],
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
@@ -715,7 +720,13 @@ def apply_mapping(df, mapping):
 def finalize_ledger(led):
     """Derive the measures the detectors use. Works on any table that already has contract field names."""
     led = led.copy()
-    led["po_total"] = led["ordered_qty"] * led["po_unit_price"]
+    if "po_unit_price" not in led.columns:
+        led["po_unit_price"] = np.nan
+    derived_total = led["ordered_qty"] * led["po_unit_price"]
+    if "po_total_amount" in led.columns:
+        led["po_total"] = led["po_total_amount"].combine_first(derived_total)
+    else:
+        led["po_total"] = derived_total
     led["po_month"] = led["po_date"].dt.to_period("M").astype(str)
     if {"received_date", "promised_date"} <= set(led.columns):
         led["days_late"] = (led["received_date"] - led["promised_date"]).dt.days
@@ -1149,6 +1160,9 @@ def _ai_fill(raw, mapping, fields, client, model):
 
 def _analyze(typed, shown_mapping, unmapped, needs, raw_rows, dropped, cfg, verbose, with_ml, extra_warnings=()):
     missing_required = [f for f in REQUIRED if f not in typed.columns]
+    has_order_value = any(f in typed.columns and typed[f].notna().any() for f in ("po_unit_price", "po_total_amount"))
+    if not has_order_value:
+        missing_required.append("po_unit_price or po_total_amount")
     if missing_required:
         report = quality_report(raw_rows, typed, shown_mapping, dropped, cfg)
         report["warnings"] = list(extra_warnings) + report["warnings"]
@@ -1157,7 +1171,12 @@ def _analyze(typed, shown_mapping, unmapped, needs, raw_rows, dropped, cfg, verb
         return dict(mapping=shown_mapping, unmapped=unmapped, needs_choice=needs, quality=report, ledger=typed,
                     findings=pd.DataFrame(), trace_all=pd.DataFrame(), risk=None,
                     stopped=f"Required fields not mapped: {missing_required}")
-    typed = typed.dropna(subset=["po_date", "ordered_qty", "po_unit_price"]).reset_index(drop=True)
+    typed = typed.dropna(subset=["po_date", "ordered_qty"]).reset_index(drop=True)
+    if "po_unit_price" not in typed.columns:
+        typed["po_unit_price"] = np.nan
+    if "po_total_amount" not in typed.columns:
+        typed["po_total_amount"] = np.nan
+    typed = typed[typed["po_unit_price"].notna() | typed["po_total_amount"].notna()].reset_index(drop=True)
     led = finalize_ledger(typed)
     report = quality_report(raw_rows, led, shown_mapping, dropped, cfg)
     report["warnings"] = list(extra_warnings) + report["warnings"]
@@ -1729,6 +1748,8 @@ def print_summary(mapping, unmapped, needs, report, findings, cfg=None, risk=Non
         flag = "" if i["confidence"] >= 0.8 else "   <-- check"
         print(f"  {f:28s} <- {i['column']!r:30s} confidence {i['confidence']:.2f} ({i['source']}){flag}")
     still = [f for f in needs if f in CONTRACT and CONTRACT[f]["required"]]
+    if "po_unit_price" in still and "po_total_amount" in mapping:
+        still.remove("po_unit_price")
     if still:
         print("\nREQUIRED FIELDS STILL NEEDING YOUR CHOICE:", ", ".join(still))
     if unmapped:
