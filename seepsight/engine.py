@@ -164,7 +164,7 @@ CONTRACT = {
     "contract_unit_price": dict(kind="number", required=False, desc="Contracted unit price",
                                  names=["contractunitprice", "contractprice", "agreedunitprice", "contractrate"]),
     "contract_title": dict(kind="text", required=False, desc="Contract title", names=["contracttitle", "agreementtitle", "title"]),
-    "po_total_amount": dict(kind="number", required=False, desc="Purchase order total amount", names=["pototalamount", "ordertotalamount", "purchaseordertotal", "totalorderamount", "purchaseordertotalamount", "poamount", "orderamount", "extendedamount", "totalamount", "total", "grandtotal", "totalvalue"]),
+    "po_total_amount": dict(kind="number", required=False, desc="Purchase order total amount", names=["pototalamount", "ordertotalamount", "purchaseordertotal", "totalorderamount", "purchaseordertotalamount", "poamount", "orderamount", "extendedamount", "totalamount", "total", "grandtotal", "totalvalue", "totalordervalue", "purchaseordervalue", "ordergrandtotal"]),
     "po_status": dict(kind="text", required=False, desc="Purchase order status", names=["postatus", "purchaseorderstatus", "orderstatus"]),
     "created_by": dict(kind="text", required=False, desc="Record creator", names=["createdby", "raisedbyuser", "creator"]),
     "last_updated": dict(kind="date", required=False, desc="Last record update timestamp", names=["lastupdated", "updatedat", "modifieddate", "lastmodified"]),
