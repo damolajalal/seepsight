@@ -639,6 +639,18 @@ def mapping_candidates(df, fields=None, top_n=3):
                     score = max(score, 1.02)
                 elif field == "invoice_unit_price" and header_key in {"unitprice", "unitcost", "priceperunit", "rate", "price"}:
                     score *= 0.35
+            # Inventory snapshots use quantity_received; PO receipt measures
+            # use received_qty. In an order-ledger schema, explicit receipt
+            # headers belong to received_qty, not the inventory movement field.
+            if "received_qty" in fields and "quantity_received" in fields:
+                receipt_headers = {
+                    "qtyreceived", "receivedqty", "quantityreceived",
+                    "receivedquantity", "qtydelivered", "quantitydelivered",
+                }
+                if field == "received_qty" and header_key in receipt_headers:
+                    score = max(score, 1.02)
+                elif field == "quantity_received" and header_key in receipt_headers:
+                    score *= 0.35
             candidates.append({"column": col, "confidence": round(float(score), 3),
                                "name_score": round(float(ns), 3), "content_fit": round(float(fit), 3)})
         ranked[field] = sorted(candidates, key=lambda x: x["confidence"], reverse=True)[:top_n]
