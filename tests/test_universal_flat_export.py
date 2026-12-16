@@ -87,7 +87,7 @@ class UniversalFlatExportTests(unittest.TestCase):
             "PO Date": "2026-03-01",
             "Quantity Ordered": "2",
             "PO Unit Price": "100",
-            "Invoice Number": "INV-006",
+            "Invoice ID": "INV-006",
             "Invoice Amount": "100",
             "Invoice Quantity": "2",
             "Invoice Unit Price": "50",
