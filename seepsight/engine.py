@@ -1540,7 +1540,20 @@ def _link_supplier_master(orders, suppliers):
         "supplier_ids_filled_from_names": 0,
     }
     warnings = []
-    if linked.empty or master.empty:
+    if linked.empty:
+        return linked, stats, warnings
+    if master.empty:
+        if "supplier_id" in linked.columns:
+            if "supplier" not in linked.columns:
+                linked["supplier"] = pd.Series(pd.NA, index=linked.index, dtype="object")
+            current = linked["supplier"].astype("string").str.strip()
+            ids = linked["supplier_id"].astype("string").str.strip()
+            fallback = (current.isna() | current.eq("")) & ids.notna() & ids.ne("")
+            linked.loc[fallback, "supplier"] = ids.loc[fallback]
+            if fallback.any():
+                warnings.append(
+                    f"{int(fallback.sum())} order row(s) use supplier IDs as display labels because no supplier master was supplied."
+                )
         return linked, stats, warnings
 
     if "supplier_id" in master.columns and "supplier" in master.columns:
@@ -1737,7 +1750,6 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
             raw_order_controls, typed_tables.get("suppliers", pd.DataFrame())
         )
         control_source_tables["orders"] = raw_order_controls
-        warnings.extend(raw_link_warnings)
 
     if "po_id" not in orders.columns or orders["po_id"].notna().sum() == 0:
         return dict(mapping=shown, unmapped=unmapped_all, needs_choice=["po_id"],
