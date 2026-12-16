@@ -85,6 +85,8 @@ def select_chart(frame, question=""):
         return "waterfall"
     if any(t in q for t in ("share", "proportion", "percentage", "mix")) and (supplier or product or issue) and (spend or exposure or count):
         return "donut"
+    if supplier and issue and exposure and any(t in q for t in ("intersection", "across", "matrix", "heatmap")):
+        return "heatmap"
     if any(t in q for t in ("supplier", "vendor")) and supplier and exposure:
         return "bubble" if spend and any(t in q for t in ("risk", "spend", "exposure")) else "bar"
     if any(t in q for t in ("commodity", "product", "item")) and product and (spend or actual or exposure):
