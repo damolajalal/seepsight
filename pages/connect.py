@@ -679,27 +679,25 @@ for filename, frame in raw.items():
         # also contains receipt, invoice, supplier, payment or contract columns.
         # Classify it by the information present, not by filename or one dataset
         # label selected from a mixed set of headers.
-        if len(raw) == 1:
-            candidate_mapping, _, _ = engine.suggest_mapping(
-                frame, fields=engine.FLAT_FIELDS
+        candidate_mapping, _, _ = engine.suggest_mapping(
+            frame, fields=engine.FLAT_FIELDS
+        )
+        has_order_identity = (
+            "po_id" in candidate_mapping
+            and ("supplier" in candidate_mapping or "supplier_id" in candidate_mapping)
+            and "po_date" in candidate_mapping
+            and "ordered_qty" in candidate_mapping
+        )
+        has_order_value = any(
+            field in candidate_mapping
+            for field in ("po_unit_price", "po_total_amount")
+        )
+        if has_order_identity and has_order_value:
+            kinds[filename] = "orders"
+            st.caption(
+                "Seepsight recognised this as a purchase-order ledger, including "
+                "any receipt, invoice, supplier, payment or contract fields in it."
             )
-            has_order_identity = (
-                "po_id" in candidate_mapping
-                and ("supplier" in candidate_mapping or "supplier_id" in candidate_mapping)
-                and "po_date" in candidate_mapping
-                and "ordered_qty" in candidate_mapping
-            )
-            has_order_value = any(
-                field in candidate_mapping
-                for field in ("po_unit_price", "po_total_amount")
-            )
-            if has_order_identity and has_order_value:
-                kinds[filename] = "orders"
-                st.caption(
-                    "Seepsight recognised this as a comprehensive procurement "
-                    "export. All recognised procurement fields will be mapped "
-                    "from this single table."
-                )
         if len(ranked) > 1:
             alternatives = ", ".join(f"{DATASET_LABELS[item['dataset']]} {item['confidence']:.0%}" for item in ranked[:3])
             st.caption(f"Other recognition signals: {alternatives}")
