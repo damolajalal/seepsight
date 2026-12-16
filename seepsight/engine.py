@@ -283,10 +283,7 @@ TABLE_FIELDS = {
         "branch_id", "branch", "department", "product", "product_id", "promised_date",
         "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id",
         "contract_id", "created_by", "approved_by", "last_updated",
-        *[
-            field for field in FLAT_FIELDS
-            if field not in {"approval_requested_at", "approval_completed_at"}
-        ],
+        *FLAT_FIELDS,
     ])),
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
     "invoices": ["invoice_id", "invoice_number", "po_id", "supplier_id", "product_id", "invoice_qty", "invoice_unit_price", "invoice_amount", "tax_amount", "discount_amount", "invoice_date", "invoice_due_date", "invoice_status", "currency"],
@@ -1678,6 +1675,19 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         raw = _fix_header(raw.copy())
         raw_tables[name] = raw
         fields = TABLE_FIELDS[name]
+        if name == "orders":
+            # A wide order export may carry receipt, invoice and approval
+            # measures inline. When a dedicated table for one of those
+            # domains is also uploaded, use that table as the source of truth
+            # and remove its competing aliases from the order-side mapper.
+            separate_fields = set()
+            if "receipts" in files:
+                separate_fields.update({"received_date", "received_qty"})
+            if "invoices" in files:
+                separate_fields.update({"invoice_qty", "invoice_unit_price", "invoice_date"})
+            if "approvals" in files:
+                separate_fields.update({"approval_requested_at", "approval_completed_at"})
+            fields = [field for field in fields if field not in separate_fields]
         mp = _map_table(raw, fields, cfg, (overrides or {}).get(name), label=f"{name}.")
         mp = _ai_fill(raw, mp, fields, client, model)
         for field, info in mp.items():
