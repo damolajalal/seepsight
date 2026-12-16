@@ -101,7 +101,10 @@ class UniversalFlatExportTests(unittest.TestCase):
         overages = result["findings"][
             result["findings"]["finding_type"] == "Payments exceed invoice amount"
         ]
-        self.assertEqual(len(overages), 1)
+        self.assertEqual(
+            len(overages), 1,
+            f"inline reconciliation did not produce overage; tables={ {name: table.to_dict('records') for name, table in result.get('normalized_tables', {}).items()} }; findings={result['findings'].to_dict('records')}; warnings={result['quality'].get('warnings')}",
+        )
         self.assertEqual(overages.iloc[0]["entity"], "Maple Trading Ltd")
         self.assertAlmostEqual(float(overages.iloc[0]["leakage"]), 50.0)
         self.assertIn("payments", result["normalized_tables"])
