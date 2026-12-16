@@ -238,7 +238,12 @@ def build_chart(frame, question="", currency="NGN", title=None):
             fig = px.bar(plot, x=group, y=value, title=title)
         else:
             fig = px.bar(plot, x=value, y=group, orientation="h", title=title)
-    fig.update_layout(template="plotly_white", margin=dict(l=20, r=20, t=55, b=20), height=380)
+    fig.update_layout(
+        template="plotly_white",
+        title=title or chart_title(question, kind),
+        margin=dict(l=20, r=20, t=65, b=25),
+        height=380,
+    )
     return fig
 
 
