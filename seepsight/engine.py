@@ -283,7 +283,10 @@ TABLE_FIELDS = {
         "branch_id", "branch", "department", "product", "product_id", "promised_date",
         "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id",
         "contract_id", "created_by", "approved_by", "last_updated",
-        *FLAT_FIELDS,
+        *[
+            field for field in FLAT_FIELDS
+            if field not in {"approval_requested_at", "approval_completed_at"}
+        ],
     ])),
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
     "invoices": ["invoice_id", "invoice_number", "po_id", "supplier_id", "product_id", "invoice_qty", "invoice_unit_price", "invoice_amount", "tax_amount", "discount_amount", "invoice_date", "invoice_due_date", "invoice_status", "currency"],
