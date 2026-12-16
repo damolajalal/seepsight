@@ -29,7 +29,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "streamlit>=1.56" firebase-admin
+          python -m pip install "streamlit>=1.56" firebase-admin "plotly>=5.20"
 
       - name: Run company authorization tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
