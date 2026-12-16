@@ -330,7 +330,23 @@ with st.form(f"case_{fid}"):
         )
         workspace.save_case(fid, case)
         st.rerun()
+with st.form(f"case_comment_{fid}", clear_on_submit=True):
+    comment = st.text_area(
+        "Add an investigation update",
+        placeholder="Record a supplier response, evidence review, follow-up action or next step.",
+        max_chars=4000,
+    )
+    if st.form_submit_button("Add update"):
+        clean_comment = str(comment or "").strip()
+        if clean_comment:
+            stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+            case["history"].append(f"{stamp}: follow-up comment — {clean_comment}")
+            workspace.save_case(fid, case)
+            st.rerun()
+        else:
+            st.warning("Enter an update before saving.")
+
 if case["history"]:
-    with st.expander("History of this case"):
+    with st.expander("Investigation activity history", expanded=True):
         for h in reversed(case["history"]):
             st.write("• " + h)
