@@ -13,14 +13,14 @@ import plotly.graph_objects as go
 
 
 ALIASES = {
-    "date": ("po_month", "month", "period", "date", "invoice_date", "payment_date"),
+    "date": ("po_month", "month", "period", "date", "invoice_date", "payment_date", "market_price_date"),
     "supplier": ("supplier", "supplier_name", "vendor", "entity"),
     "product": ("product", "commodity", "item", "sku"),
     "issue": ("finding_type", "issue", "issue_type", "category", "risk_type"),
     "spend": ("spend", "po_total", "po_total_amount", "purchase_value", "amount", "total"),
     "exposure": ("exposure", "leakage", "potential_exposure", "total_exposure"),
     "count": ("findings", "orders", "count", "transactions", "records"),
-    "actual": ("actual_price", "avg_po_unit_price", "invoice_unit_price", "po_unit_price", "actual"),
+    "actual": ("actual_price", "avg_po_unit_price", "invoice_unit_price", "po_unit_price", "market_price", "actual"),
     "benchmark": ("benchmark_price", "market_price", "reference_price", "contract_unit_price", "benchmark"),
     "x": ("x", "ordered_qty", "quantity", "spend"),
     "y": ("y", "exposure", "leakage", "price_gap_pct", "days_late"),
