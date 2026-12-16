@@ -1803,6 +1803,11 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
                 field for field in order_required
                 if field not in orders.columns or not orders[field].notna().any()
             ]
+            if not any(
+                field in orders.columns and orders[field].notna().any()
+                for field in ("po_unit_price", "po_total_amount")
+            ):
+                missing_after_link.append("po_unit_price or po_total_amount")
             dataset_quality["orders"]["missing_required_fields"] = missing_after_link
             dataset_quality["orders"]["readiness"] = (
                 "ready for relationship review"
