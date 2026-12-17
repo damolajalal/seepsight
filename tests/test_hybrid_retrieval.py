@@ -205,3 +205,30 @@ class HybridRetrievalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_comprehensive_saved_dataset_retrieval_uses_max_context_limit_and_discloses_omissions(self):
+        from unittest.mock import patch
+
+        dataset = {
+            "id": "dataset-1", "dataset_type": "orders",
+            "filename": "orders.csv", "record_count": 40,
+        }
+        records = [{"po_id": f"PO-{i:03d}", "supplier": "Apex"} for i in range(25)]
+        rows = {
+            "records": records, "scanned_count": 40, "total_count": 40,
+            "match_count": 40, "coverage_complete": True, "scan_limited": False,
+        }
+        with patch("seepsight.firestore_db.get_company_datasets", return_value=[dataset]), \
+             patch("seepsight.firestore_db.get_company_mapping", return_value={}), \
+             patch("seepsight.firestore_db.search_dataset_records", return_value=rows) as search:
+            result = retrieve_workspace_context(
+                self.workspace, "Give me a comprehensive analysis of all records",
+                company_id="company-1",
+            )
+
+        args, kwargs = search.call_args
+        self.assertEqual(kwargs["limit"], 25)
+        self.assertEqual(kwargs["scan_limit"], 5000)
+        self.assertEqual(args[2], [])
+        self.assertIn("only 25 of 40 matching rows were included", result)
