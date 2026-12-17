@@ -340,7 +340,7 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertIn("Payments exceed invoice amount", types)
 
 
-    def test_payment_without_matching_invoice_integrates(self):
+    def test_payment_without_matching_invoice_skips_when_supplier_context_is_unavailable_on_payment(self):
         result = engine.onboard_tables({
             "orders": pd.DataFrame([{
                 "po_id": "PO-301", "supplier": "Acme", "po_date": "2026-01-10",
@@ -357,7 +357,10 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
             }]),
         }, verbose=False, with_ml=False)
         findings = result["findings"]
-        self.assertIn("Payment without matching invoice", set(findings["finding_type"]))
+        # The invoice is linked to a supplier through its PO, but the payment
+        # has no supplier identity. Avoid claiming an unmatched payment when
+        # the supplier context cannot be compared across both source tables.
+        self.assertNotIn("Payment without matching invoice", set(findings["finding_type"]))
 
 
 if __name__ == "__main__":
