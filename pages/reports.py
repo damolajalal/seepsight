@@ -16,7 +16,6 @@ def _build_excel_report(summary_frame, records_frame):
     return buf.getvalue()
 
 w = workspace.current()
-cur = w.get("cur", "NGN")
 f = w.get("findings")
 if not isinstance(f, pd.DataFrame):
     f = pd.DataFrame()
@@ -32,8 +31,8 @@ summary = f.assign(Issue=f.apply(plain.title, axis=1),
                    Priority=f["severity"].map(ui.SEV_LABEL),
                    Status=f["finding_id"].map(lambda i: cs.get(i, {}).get("status", "Open")),
                    **{"Assigned to": f["finding_id"].map(lambda i: cs.get(i, {}).get("owner", "") or "Nobody yet")},
-                   **{f"Potential extra cost to review ({cur})": f["identified_exposure"].round(0),
-                      f"Value of orders awaiting attention ({cur})": f["order_value_held_up"].round(0)})
+                   **{"Potential extra cost to review": f["identified_exposure"].round(0),
+                      "Value of orders awaiting attention": f["order_value_held_up"].round(0)})
 summary = summary[["finding_id", "Issue", "Priority", "Status", "Assigned to",
                    f"Potential extra cost to review ({cur})", f"Value of orders awaiting attention ({cur})"]].rename(columns={"finding_id": "Reference"})
 st.markdown("### Issues identified")
