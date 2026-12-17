@@ -317,16 +317,69 @@ def answer_question(workspace, question):
         rows = [plain.what_we_found(row, _evidence_for(evidence, row.get("finding_id")), currency) for _, row in subset.iterrows()]
         return finish(f"I found {len(rows)} invoice-price finding(s):\n" + "\n".join(f"• {line}" for line in rows))
 
-    # Supplier performance and actions.
+    # Supplier performance questions include grouped findings. A grouped
+    # finding may name several suppliers; its group-level exposure must not be
+    # attributed in full to each supplier. Use supplier-level evidence amounts
+    # when available, otherwise report the finding-group count without an
+    # invented supplier-specific exposure.
     if matched_supplier:
-        subset = findings[findings.get("supplier", pd.Series(index=findings.index, dtype=str)).astype(str).str.casefold().eq(matched_supplier.casefold())]
+        if "supplier_names" in findings.columns:
+            grouped_match = findings["supplier_names"].map(
+                lambda values: isinstance(values, (list, tuple, set))
+                and any(
+                    str(value).casefold() == matched_supplier.casefold()
+                    for value in values
+                )
+            )
+        else:
+            grouped_match = pd.Series(False, index=findings.index)
+        if "supplier" in findings.columns:
+            direct_match = findings["supplier"].astype(str).str.casefold().eq(
+                matched_supplier.casefold()
+            )
+        else:
+            direct_match = pd.Series(False, index=findings.index)
+        if "entity" in findings.columns:
+            entity_match = findings["entity"].astype(str).str.casefold().eq(
+                matched_supplier.casefold()
+            )
+        else:
+            entity_match = pd.Series(False, index=findings.index)
+        subset = findings[direct_match | grouped_match | entity_match]
         if subset.empty:
             return finish(f"No findings are currently associated with {matched_supplier}.")
         table = subset[[c for c in ["finding_type", "po_id", "severity", "identified_exposure"] if c in subset.columns]].copy()
-        amount = pd.to_numeric(subset.get("identified_exposure", 0), errors="coerce").fillna(0).sum()
+        supplier_evidence = pd.DataFrame()
+        if {"supplier", "exposure"}.issubset(evidence.columns):
+            supplier_evidence = evidence[
+                evidence["supplier"].astype(str).str.casefold().eq(
+                    matched_supplier.casefold()
+                )
+            ]
+        if not supplier_evidence.empty:
+            amount = pd.to_numeric(
+                supplier_evidence["exposure"], errors="coerce"
+            ).fillna(0).sum()
+            exposure_text = (
+                f", with {_money(currency, amount)} in supplier-attributed "
+                "potential cost exposure to review"
+            )
+        elif "supplier" in findings.columns and direct_match.any():
+            amount = pd.to_numeric(
+                subset.loc[direct_match, "identified_exposure"], errors="coerce"
+            ).fillna(0).sum()
+            exposure_text = (
+                f", with {_money(currency, amount)} in recorded potential cost "
+                "exposure to review"
+            )
+        else:
+            exposure_text = (
+                ". Supplier-specific exposure is not separately available for "
+                "these grouped findings"
+            )
         return finish(
-            f"{matched_supplier} has {len(subset)} finding(s), with {_money(currency, amount)} in potential cost exposure to review. "
-            "Open each finding to inspect the source records before contacting the supplier.",
+            f"{matched_supplier} appears in {len(subset)} finding group(s){exposure_text}. "
+            "Open each finding and inspect its supplier-level source evidence before contacting the supplier.",
             table,
         )
 
