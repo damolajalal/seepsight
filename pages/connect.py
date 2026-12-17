@@ -877,10 +877,26 @@ if result and st.session_state.get("connect_check_signature") == check_signature
         st.success(f"Validation completed: {rows_used:,} of {rows_in:,} order rows are available for analysis.")
 
         dropped = quality.get("dropped", {})
-        if dropped:
+        if isinstance(dropped, dict) and dropped:
             for reason, count in dropped.items():
                 if count:
-                    st.write(f"• {str(reason).replace('_', ' ').capitalize()}: {count:,}")
+                    # Quality summaries can contain numeric counts as well as
+                    # explanatory values from different dataset validators.
+                    # Format numeric values with separators, but never let a
+                    # non-numeric value crash the entire upload workflow.
+                    try:
+                        numeric_count = float(count)
+                        display_count = (
+                            f"{int(numeric_count):,}"
+                            if numeric_count.is_integer()
+                            else f"{numeric_count:,}"
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        display_count = str(count)
+                    st.write(
+                        f"• {str(reason).replace('_', ' ').capitalize()}: "
+                        f"{display_count}"
+                    )
 
         warnings = quality.get("warnings", [])
         if warnings:
