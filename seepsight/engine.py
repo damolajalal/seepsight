@@ -380,6 +380,10 @@ DETECTORS = {   # fields each detector needs
     "Supplier performance decline": ["supplier", "po_date", "promised_date", "received_date"],
     "Defective goods": ["ordered_qty", "defective_units"],
     "Procurement compliance exception": ["compliance_status"],
+    "Missing delivery date": ["po_status", "received_date"],
+    "Missing defect information": ["po_status", "defective_units"],
+    "Invalid delivery date sequence": ["po_date", "received_date"],
+    "Delivery status inconsistency": ["po_status"],
 }
 
 # ---------------------------------------------------------------- reading files
@@ -874,6 +878,76 @@ def detect(led, config=None):
             po_id=row.get("po_id"), evidence=evidence,
         ))
 
+    # Delivery data-quality controls. Status is used to avoid treating expected
+    # missing dates on pending/cancelled orders as exceptions.
+    delivered_statuses = {"delivered", "complete", "completed", "received", "fulfilled"}
+    partial_statuses = {"partially delivered", "partial", "partially received", "part received"}
+    pending_statuses = {"pending", "open", "awaiting delivery", "not delivered", "in progress"}
+    cancelled_statuses = {"cancelled", "canceled", "void", "voided"}
+
+    if "po_status" in led.columns and "received_date" in led.columns:
+        for idx, row in led.iterrows():
+            status_value = row.get("po_status")
+            status = "" if pd.isna(status_value) else str(status_value).strip().casefold()
+            if status not in delivered_statuses | partial_statuses:
+                continue
+            if pd.isna(row.get("received_date")):
+                add_transaction(
+                    "Missing delivery date", idx,
+                    f"Order status is '{status_value}' but no delivery/receipt date is recorded. "
+                    "Confirm the goods-received record before treating delivery timing as established.",
+                )
+                rows[-1]["severity"] = "Medium"
+
+    if "defective_units" in led.columns and "po_status" in led.columns:
+        for idx, row in led.iterrows():
+            status_value = row.get("po_status")
+            status = "" if pd.isna(status_value) else str(status_value).strip().casefold()
+            if status in delivered_statuses | partial_statuses and pd.isna(row.get("defective_units")):
+                add_transaction(
+                    "Missing defect information", idx,
+                    f"Order status is '{status_value}' but defective-unit information is blank. "
+                    "Confirm whether an inspection was completed and record zero only when verified.",
+                )
+                rows[-1]["severity"] = "Low"
+
+    if "po_date" in led.columns and "received_date" in led.columns:
+        for idx, row in led.iterrows():
+            po_date, received_date = row.get("po_date"), row.get("received_date")
+            if pd.isna(po_date) or pd.isna(received_date):
+                continue
+            po_ts, received_ts = pd.to_datetime(po_date, errors="coerce"), pd.to_datetime(received_date, errors="coerce")
+            if pd.notna(po_ts) and pd.notna(received_ts) and received_ts < po_ts:
+                add_transaction(
+                    "Invalid delivery date sequence", idx,
+                    f"Recorded receipt date {received_ts.date()} is earlier than PO date {po_ts.date()}. "
+                    "Verify the source dates and date-format interpretation.",
+                )
+                rows[-1]["severity"] = "Medium"
+
+    if "po_status" in led.columns:
+        for idx, row in led.iterrows():
+            status_value = row.get("po_status")
+            status = "" if pd.isna(status_value) else str(status_value).strip().casefold()
+            received_date = row.get("received_date")
+            received_qty = row.get("received_qty")
+            ordered_qty = row.get("ordered_qty")
+            has_receipt = pd.notna(received_date) or (pd.notna(received_qty) and safe_amount(received_qty) > 0)
+            inconsistent = (
+                (status in pending_statuses | cancelled_statuses and has_receipt)
+                or (status in delivered_statuses and pd.notna(received_qty) and pd.notna(ordered_qty)
+                    and safe_amount(received_qty) < safe_amount(ordered_qty))
+                or (status in partial_statuses and pd.notna(received_qty) and pd.notna(ordered_qty)
+                    and safe_amount(received_qty) >= safe_amount(ordered_qty) > 0)
+            )
+            if inconsistent:
+                add_transaction(
+                    "Delivery status inconsistency", idx,
+                    f"Recorded order status '{status_value}' conflicts with the available receipt date/quantity. "
+                    "Reconcile the order status against the goods-received record.",
+                )
+                rows[-1]["severity"] = "Medium"
+
     # Defect and compliance controls. Missing values are unknown, never treated as zero/compliant.
     if available(["ordered_qty", "defective_units"]):
         for idx, row in led.iterrows():
@@ -1111,6 +1185,10 @@ def to_trace(findings, config=None):
                                         f"between the first and last {cfg['decline_window']} months",
         "Defective goods": f"Quality review rule: defect rate is defective units divided by ordered quantity; High >= {cfg['defect_high_rate']:.0%}, Medium >= {cfg['defect_medium_rate']:.0%}.",
         "Procurement compliance exception": "Compliance review rule: source status explicitly indicates non-compliance; verify against the applicable policy and records.",
+        "Missing delivery date": "Data-quality rule: a delivered or partially delivered order has no recorded receipt date; pending and cancelled orders are excluded.",
+        "Missing defect information": "Data-quality rule: a delivered or partially delivered order has no recorded defect inspection value; blank is unknown, not zero.",
+        "Invalid delivery date sequence": "Data-quality rule: recorded receipt date precedes the purchase-order date.",
+        "Delivery status inconsistency": "Data-quality rule: recorded fulfilment status conflicts with receipt date or quantity.",
         "Duplicate invoice": "Document control: repeated supplier invoice identifier with matching available material fields; review candidate only",
         "Duplicate purchase order": "Document control: repeated purchase-order identifier and matching available material fields; review candidate only",
         "Contract price violation": "Contract control: purchase-order unit price exceeds the matched contract rate within its supplied validity period",
