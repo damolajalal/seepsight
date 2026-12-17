@@ -228,7 +228,18 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
         if "ordered_qty" in work.columns else pd.Series(float("nan"), index=work.index)
     )
     valid_quantity = quantity.notna() & (quantity > 0)
-    potential_overcharge = (difference * quantity).where(valid_quantity)
+    if "currency" in work.columns:
+        currency_available = work["currency"].astype("string").str.strip().ne("").fillna(False)
+    else:
+        currency_available = pd.Series(False, index=work.index)
+    if "unit_of_measure" in work.columns:
+        unit_available = work["unit_of_measure"].astype("string").str.strip().ne("").fillna(False)
+    else:
+        unit_available = pd.Series(False, index=work.index)
+    # A price difference becomes a monetary estimate only with a positive
+    # quantity and explicit currency/unit context.
+    valid_amount = valid_quantity & currency_available & unit_available
+    potential_overcharge = (difference * quantity).where(valid_amount)
     rows = []
     for idx in work.index[valid]:
         row = work.loc[idx]
@@ -240,7 +251,7 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
             "po_unit_price": float(row["_po_price"]),
             "contract_unit_price": float(row["_contract_price"]),
             "difference_per_unit": float(row["_po_price"] - row["_contract_price"]),
-            "quantity": float(quantity.loc[idx]) if valid_quantity.loc[idx] else float("nan"),
+            "quantity": float(quantity.loc[idx]) if valid_amount.loc[idx] else float("nan"),
             "currency": str(row.get("currency", "")).strip().upper(),
             "unit_of_measure": str(row.get("unit_of_measure", "")).strip(),
             "potential_overcharge": float(potential_overcharge.loc[idx]) if pd.notna(potential_overcharge.loc[idx]) else float("nan"),
