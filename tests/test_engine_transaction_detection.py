@@ -273,7 +273,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "orders": pd.DataFrame(columns=[
                 "po_id", "supplier", "supplier_id", "po_date", "po_unit_price",
                 "po_total_amount", "ordered_qty", "currency", "contract_id",
-                "requisition_id",
+                "requisition_id", "product_id", "unit_of_measure",
             ]),
             "invoices": pd.DataFrame(columns=[
                 "invoice_id", "invoice_number", "supplier", "supplier_id",
@@ -286,7 +286,9 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             ]),
             "receipts": pd.DataFrame(columns=["po_id", "accepted_qty", "quality_status", "supplier_id", "currency", "product_id"]),
             "contracts": pd.DataFrame(columns=[
-                "contract_id", "contract_unit_price", "contract_end_date",
+                "contract_id", "supplier_id", "supplier", "product_id",
+                "baseline_unit_price", "contract_unit_price", "contract_end_date",
+                "currency", "unit_of_measure",
             ]),
             "returns": pd.DataFrame(columns=["return_id", "supplier_id"]),
             "requisitions": pd.DataFrame(columns=["requisition_id", "requisition_status"]),
@@ -304,8 +306,71 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
         readiness = engine._supplemental_control_readiness(tables)
 
-        self.assertEqual(len(readiness), 16)
+        self.assertEqual(len(readiness), 17)
         self.assertTrue(all(value == "ready" for value in readiness.values()))
+
+    def test_negotiated_savings_integrates_with_unambiguous_like_for_like_contract(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-SAV-001", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                "po_date": "2026-02-01", "ordered_qty": 100, "po_unit_price": 110,
+                "contract_id": "CON-SAV-001", "product_id": "ITEM-1",
+                "currency": "NGN", "unit_of_measure": "kg",
+            }]),
+            "contracts": pd.DataFrame([{
+                "contract_id": "CON-SAV-001", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                "product_id": "ITEM-1", "baseline_unit_price": 120,
+                "contract_unit_price": 100, "currency": "NGN", "unit_of_measure": "kg",
+                "contract_start_date": "2026-01-01", "contract_end_date": "2026-12-31",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        savings = findings[findings["finding_type"] == "Negotiated savings estimate"]
+        self.assertEqual(len(savings), 1)
+        row = savings.iloc[0]
+        self.assertEqual(row["estimated_savings"], 2000)
+        self.assertEqual(row["leakage"], 1000)
+        self.assertEqual(row["severity"], "Medium")
+        self.assertIn("not realised cash savings", row["evidence"])
+
+    def test_negotiated_savings_skips_ambiguous_contract_versions(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-SAV-002", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                "po_date": "2026-02-01", "ordered_qty": 100, "po_unit_price": 110,
+                "contract_id": "CON-SAV-002", "product_id": "ITEM-1",
+                "currency": "NGN", "unit_of_measure": "kg",
+            }]),
+            "contracts": pd.DataFrame([
+                {
+                    "contract_id": "CON-SAV-002", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                    "product_id": "ITEM-1", "baseline_unit_price": 120,
+                    "contract_unit_price": 100, "currency": "NGN", "unit_of_measure": "kg",
+                },
+                {
+                    "contract_id": "CON-SAV-002", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                    "product_id": "ITEM-1", "baseline_unit_price": 125,
+                    "contract_unit_price": 105, "currency": "NGN", "unit_of_measure": "kg",
+                },
+            ]),
+        }, verbose=False, with_ml=False)
+
+        self.assertNotIn("Negotiated savings estimate", set(result["findings"]["finding_type"]))
+        self.assertTrue(any("multiple contract records" in warning for warning in result["quality"]["warnings"]))
+
+    def test_negotiated_savings_readiness_requires_explicit_baseline_and_full_context(self):
+        readiness = engine._supplemental_control_readiness({
+            "orders": pd.DataFrame(columns=[
+                "contract_id", "supplier", "product_id", "po_date", "ordered_qty",
+                "po_unit_price", "currency", "unit_of_measure",
+            ]),
+            "contracts": pd.DataFrame(columns=[
+                "contract_id", "supplier", "product_id", "contract_unit_price",
+                "currency", "unit_of_measure",
+            ]),
+        })
+        self.assertTrue(readiness["Negotiated savings estimates"].startswith("skipped -"))
 
     def test_supplemental_readiness_skips_controls_when_evidence_fields_are_missing(self):
         tables = {
