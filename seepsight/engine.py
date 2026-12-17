@@ -3198,7 +3198,6 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 "contract_id", "product_id", "supplier_id", "supplier",
                 "currency", "unit_of_measure", "contract_unit_price",
                 "contract_start_date", "contract_end_date", "baseline_unit_price",
-                "unit_of_measure",
             ) if c in contracts.columns]
             contract_master = contracts[contract_fields].drop_duplicates()
             if contract_master.duplicated(join_keys).any():
