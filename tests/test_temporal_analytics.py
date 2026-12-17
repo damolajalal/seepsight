@@ -97,6 +97,41 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("percentage points", result["answer"])
         self.assertIn("2026-04 to 2026-06", result["answer"])
 
+    def test_cross_signal_supplier_deterioration_reports_quality_and_compliance(self):
+        rows = []
+        for month in range(1, 7):
+            rows.append({
+                "supplier": "Supplier A", "po_month": f"2026-{month:02d}", "orders": 10,
+                "late_rate": 0.05 if month <= 3 else 0.10,
+                "defect_rate": 0.02 if month <= 3 else 0.12,
+                "non_compliance_rate": 0.01 if month <= 3 else 0.08,
+            })
+            rows.append({
+                "supplier": "Supplier B", "po_month": f"2026-{month:02d}", "orders": 10,
+                "late_rate": 0.08, "defect_rate": 0.03, "non_compliance_rate": 0.02,
+            })
+        result = answer_question(
+            {"supplier_month": pd.DataFrame(rows)},
+            "Which suppliers are deteriorating?"
+        )
+        self.assertIn("Supplier A", result["answer"])
+        self.assertIn("Defect rate", result["table"]["Performance measure"].values)
+        self.assertIn("Compliance-failure rate", result["table"]["Performance measure"].values)
+        self.assertIn("Worsened", result["table"]["Direction"].values)
+        self.assertNotIn("risk score", result["answer"].lower())
+
+    def test_supplier_deterioration_requires_six_months_per_measure(self):
+        rows = [
+            {"supplier": "Supplier A", "po_month": f"2026-{month:02d}",
+             "orders": 10, "late_rate": 0.10}
+            for month in range(1, 5)
+        ]
+        result = answer_question(
+            {"supplier_month": pd.DataFrame(rows)},
+            "Which suppliers are deteriorating?"
+        )
+        self.assertIn("at least six dated monthly observations", result["answer"])
+
     def test_missing_supplier_month_history_is_not_replaced_by_company_totals(self):
         result = answer_question(
             {"monthly": pd.DataFrame([{"po_month": "2026-01", "orders": 10, "late_rate": 0.5}])},
@@ -297,8 +332,7 @@ class TemporalAnalyticsTests(unittest.TestCase):
                     0.50 if month == 7 and year == 2025 else 0.02
                 )
                 rows.append({
-                    "supplier": "Supplier A",
-                    "po_month": f"{year}-{month:02d}",
+                    "supplier": "Supplier A",                    "po_month": f"{year}-{month:02d}",
                     "orders": orders,
                     "late_rate": late_rate,
                 })
