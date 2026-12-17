@@ -184,6 +184,53 @@ def answer_question(workspace, question, currency="NGN", finish=None):
 
     monthly = _frame(workspace.get("monthly"))
     supplier_month = _frame(workspace.get("supplier_month"))
+    concentration_question = any(term in lower for term in (
+        "concentration", "concentrated", "dependence", "dependency", "reliance",
+        "reliant", "dominant supplier", "top supplier", "supplier share",
+        "single supplier", "supplier exposure",
+    ))
+    if concentration_question:
+        supplier_data = _frame(workspace.get("supplier_month"))
+        supplier_col = _column(supplier_data, ("supplier", "supplier_name", "vendor", "entity"))
+        spend_col = _column(supplier_data, ("spend", "total_spend", "po_total", "purchasing_value", "amount", "order_value"))
+        if supplier_data.empty or not supplier_col or not spend_col:
+            message = (
+                "Supplier concentration cannot be calculated from the available workspace. "
+                "Supplier-level spend history is required; order counts alone do not establish "
+                "financial dependence."
+            )
+            return (finish(message) if finish else {"answer": message, "table": None})
+        spend_values = _number(supplier_data, spend_col)
+        supplier_data = supplier_data.assign(_spend=spend_values)
+        supplier_data = supplier_data.dropna(subset=[supplier_col, "_spend"])
+        supplier_data = supplier_data[supplier_data["_spend"] >= 0].copy()
+        if supplier_data.empty or supplier_data["_spend"].sum() <= 0:
+            message = "Supplier concentration is unavailable because supplier-level spend is missing or non-positive."
+            return (finish(message) if finish else {"answer": message, "table": None})
+        supplier_spend = supplier_data.groupby(supplier_col, dropna=True)["_spend"].sum().sort_values(ascending=False)
+        total = float(supplier_spend.sum())
+        shares = supplier_spend / total
+        hhi = float((shares * 100).pow(2).sum())
+        result_table = pd.DataFrame({
+            "Supplier": supplier_spend.index.astype(str),
+            "Spend": supplier_spend.values,
+            "Share of recorded supplier spend (%)": shares.values * 100,
+        })
+        result_table["Cumulative share (%)"] = result_table["Share of recorded supplier spend (%)"].cumsum()
+        top1 = float(shares.iloc[:1].sum() * 100)
+        top3 = float(shares.iloc[:3].sum() * 100)
+        # HHI is a descriptive concentration indicator, not a legal competition assessment.
+        band = "high" if hhi >= 2500 else "moderate" if hhi >= 1500 else "lower"
+        message = (
+            f"The largest supplier accounts for {top1:.1f}% of recorded supplier spend; "
+            f"the top three account for {top3:.1f}%. The spend-based Herfindahl-Hirschman Index "
+            f"(HHI) is {hhi:,.0f}, indicating {band} concentration in this dataset across "
+            f"{len(supplier_spend)} suppliers. This is a descriptive screening metric, not a "
+            "finding of misconduct or a legal market-competition conclusion. It reflects only "
+            "suppliers and spend represented in the available records."
+        )
+        return (finish(message, result_table) if finish else {"answer": message, "table": result_table})
+
     if not supplier and _supplier_name(supplier_month, q):
         supplier = True
     commodity_month = _frame(workspace.get("commodity_month"))
