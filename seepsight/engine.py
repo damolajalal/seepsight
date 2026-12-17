@@ -2824,6 +2824,7 @@ def _supplemental_control_readiness(typed_tables):
     requisitions = fields("requisitions")
     inventory = fields("inventory")
     budgets = fields("budgets")
+    price_amendments = fields("price_amendments")
     payment_supplier_fields = payments.intersection({"supplier_id", "supplier"})
     invoice_supplier_fields = invoices.intersection({"supplier_id", "supplier"})
     supplier_context_compatible = (
@@ -2885,6 +2886,10 @@ def _supplemental_control_readiness(typed_tables):
             has("orders", "contract_id", "po_unit_price")
             and has("contracts", "contract_id", "contract_unit_price"),
             "needs linked order/contract IDs and both PO and contract unit prices",
+        ),
+        "Unapproved price amendments": (
+            has("price_amendments", "approval_status", "amended_unit_price"),
+            "needs price amendment records, amended unit prices and explicit approval status",
         ),
         "Purchases against expired contracts": (
             has("orders", "contract_id", "po_date")
@@ -2958,6 +2963,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_purchases_against_rejected_requisitions,
         detect_invoice_quantity_overbilling,
         detect_purchase_commitments_over_budget,
+        detect_unapproved_price_amendments,
     )
 
     rows, warnings = [], []
@@ -2968,6 +2974,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     inventory = typed_tables.get("inventory", pd.DataFrame()).copy()
     receipts = typed_tables.get("receipts", pd.DataFrame()).copy()
     budgets = typed_tables.get("budgets", pd.DataFrame()).copy()
+    price_amendments = typed_tables.get("price_amendments", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None,
             leakage=0.0, orders_held=0.0, review_amount=0.0, severity="Low"):
@@ -3094,6 +3101,24 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 add("Purchase from unapproved supplier", item.supplier,
                     item.evidence + f"; recorded status: {item.supplier_status}.",
                     po_id=item.po_id or None)
+
+    if not price_amendments.empty:
+        amendment_findings = detect_unapproved_price_amendments(price_amendments)
+        for item in amendment_findings.itertuples():
+            supplier = _supplier_label(item.supplier_id) if item.supplier_id else "Unassigned supplier"
+            price_change = (
+                f"; original unit price {item.original_unit_price:g}, amended unit price "
+                f"{item.amended_unit_price:g}, difference {item.difference_per_unit:g} per unit"
+                if pd.notna(item.original_unit_price) and pd.notna(item.difference_per_unit)
+                else f"; amended unit price {item.amended_unit_price:g}; original price not recorded"
+            )
+            add(
+                "Unapproved price amendment", supplier,
+                item.evidence + price_change,
+                po_id=item.po_id or None,
+                first_seen=item.effective_date,
+                severity="High",
+            )
 
     if not orders.empty and not contracts.empty:
         # A contract ID alone is not sufficient when the source also supplies
