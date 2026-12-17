@@ -638,7 +638,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             trend_rows = []
             for (product_name, unit_name), history in monthly.groupby(
                 [entity_col, "_unit"], dropna=True
-            ):                history = history.sort_values("_period")
+            ):
+                history = history.sort_values("_period")
                 if len(history) < 2:
                     continue
                 first = history.iloc[0]
@@ -1098,67 +1099,3 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                         frame["_calendar_month"] = frame["_period"].dt.month
                         frame["_year"] = frame["_period"].dt.year
                         annual_max = frame.groupby("_year")["_metric"].transform("max")
-                        annual_peaks = frame.loc[
-                            frame["_metric"].eq(annual_max), ["_year", "_calendar_month"]
-                        ].drop_duplicates()
-                        unique_peak_years = annual_peaks.groupby("_year")["_calendar_month"].nunique()
-                        annual_peaks = annual_peaks[
-                            annual_peaks["_year"].isin(unique_peak_years[unique_peak_years == 1].index)
-                        ]
-                        annual_peak_years = annual_peaks.groupby("_calendar_month")["_year"].nunique()
-                        if "orders" in frame.columns and ("rate" in label or "days" in label or "signal" in label):
-                            frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
-                            frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
-                            grouped = frame.groupby("_calendar_month").agg(
-                                weighted_total=("_weighted_metric", "sum"),
-                                metric_weight=("_metric_weight", "sum"),
-                                years=("_period", lambda s: s.dt.year.nunique()),
-                                orders=("orders", "sum"),
-                            ).reset_index()
-                            grouped["value"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
-                            grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
-                        else:
-                            grouped = frame.groupby("_calendar_month").agg(
-                                value=("_metric", "mean"),
-                                years=("_period", lambda s: s.dt.year.nunique()),
-                                orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
-                            ).reset_index()
-                        grouped["years"] = grouped["_calendar_month"].map(annual_peak_years).fillna(0).astype(int)
-                        grouped = grouped.sort_values("value", ascending=False)
-                        value_column = f"Average {label}"
-                        table = grouped.rename(columns={
-                            "_calendar_month": "Calendar month",
-                            "value": value_column,
-                            "years": "Years observed",
-                            "orders": "Orders",
-                        })
-                        top = table.iloc[0]
-                        month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
-                        observed = _format_metric(top[value_column], label, currency)
-                        if int(top["Years observed"]) < 2:
-                            message = (
-                                f"{month_name} has the highest recorded {label} in the available data at {observed}, "
-                                f"but it was the highest-risk month in only {int(top['Years observed'])} year(s). This is a peak observed month, "
-                                "not enough evidence to establish a recurring seasonal pattern."
-                            )
-                        else:
-                            message = (
-                                f"{month_name} was the highest {label} month in "
-                                f"{int(top['Years observed'])} observed year(s), with an overall average of {observed}. This supports a recurring "
-                                "calendar-month pattern in the available history, but does not prove scarcity caused it."
-                            )
-                    else:
-                        ranked = frame.sort_values("_metric", ascending=False)
-                        table = ranked[[period_col, "_metric"] + [
-                            col for col in ("orders", "spend", "late_rate", "late_orders", "fill_rate", "short_units", "shortfall_rate", "price_variance_orders", "price_variance_exposure", "slow_approval_orders", "approval_delay_rate", "potential_exposure", "avg_days_late", "avg_approval_days")
-                            if col in ranked.columns
-                        ]].rename(columns={period_col: "Period", "_metric": label.title()})
-                        top = ranked.iloc[0]
-                        message = (
-                            f"{top['_period'].strftime('%Y-%m')} has the highest recorded {label} "
-                            f"in the available monthly analysis."
-                        )
-                        if years < 2 and any(word in lower for word in ("season", "seasonal")):
-                            message += " Only one year is available, so this is not proof of seasonality."
-                    return (finish(message, table) if finish else {"answer": message, "table": table})
-    return None
