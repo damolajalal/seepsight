@@ -16,9 +16,9 @@ def _frame(value):
 
 def _money(currency, value):
     try:
-        return f"{currency} {float(value):,.2f}"
+        return f"{float(value):,.2f}"
     except (TypeError, ValueError):
-        return f"{currency} 0.00"
+        return "0.00"
 
 
 def _contains(text, patterns):
