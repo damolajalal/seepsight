@@ -232,6 +232,97 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         )
         return (finish(message, result_table) if finish else {"answer": message, "table": result_table})
 
+    deterioration_question = any(term in lower for term in (
+        "deteriorat", "declin", "worsen", "getting worse", "performance decline",
+        "supplier health", "supplier performance trend",
+    ))
+    if deterioration_question and not supplier_month.empty:
+        frame = supplier_month.copy()
+        supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
+        period_col = _column(frame, ("po_month", "month", "period", "date"))
+        if not supplier_col or not period_col:
+            message = "Supplier deterioration analysis needs supplier identifiers and dated supplier-month history."
+            return (finish(message) if finish else {"answer": message, "table": None})
+        frame["_period"] = _period(frame, period_col)
+        frame = frame.dropna(subset=[supplier_col, "_period"]).sort_values("_period")
+        # Higher values indicate worse performance. Compliance/fill rates are inverted.
+        signals = (
+            (("late_rate", "late_delivery_rate"), "Late-delivery rate", False),
+            (("defect_rate", "defective_rate", "defect_unit_rate"), "Defect rate", False),
+            (("non_compliance_rate", "compliance_failure_rate", "noncompliance_rate"), "Compliance-failure rate", False),
+            (("approval_delay_rate",), "Approval-delay rate", False),
+            (("shortfall_rate", "short_rate"), "Shortfall rate", False),
+            (("fill_rate", "delivery_fill_rate"), "Unfilled-quantity rate", True),
+            (("compliance_rate",), "Compliance-failure rate", True),
+        )
+        order_col = _column(frame, ("orders", "order_count", "po_count"))
+        trend_rows = []
+        for supplier_name, supplier_rows in frame.groupby(supplier_col, dropna=True):
+            supplier_rows = supplier_rows.sort_values("_period").copy()
+            for aliases, label, invert in signals:
+                metric_col = _column(supplier_rows, aliases)
+                if not metric_col:
+                    continue
+                supplier_rows["_signal"] = _number(supplier_rows, metric_col)
+                if invert:
+                    supplier_rows["_signal"] = 1.0 - supplier_rows["_signal"]
+                valid = supplier_rows.dropna(subset=["_signal"]).copy()
+                if len(valid) < 6:
+                    continue
+                early, recent = valid.iloc[:3], valid.iloc[-3:]
+                if order_col:
+                    early_weights = _number(early, order_col).clip(lower=0).fillna(0)
+                    recent_weights = _number(recent, order_col).clip(lower=0).fillna(0)
+                    if early_weights.sum() <= 0 or recent_weights.sum() <= 0:
+                        continue
+                    early_value = float((early["_signal"] * early_weights).sum() / early_weights.sum())
+                    recent_value = float((recent["_signal"] * recent_weights).sum() / recent_weights.sum())
+                    early_orders, recent_orders = int(early_weights.sum()), int(recent_weights.sum())
+                else:
+                    early_value, recent_value = float(early["_signal"].mean()), float(recent["_signal"].mean())
+                    early_orders, recent_orders = len(early), len(recent)
+                delta = recent_value - early_value
+                trend_rows.append({
+                    "Supplier": str(supplier_name), "Performance measure": label,
+                    "Early-period average": early_value, "Recent-period average": recent_value,
+                    "Change (percentage points)": delta * 100,
+                    "Direction": "Worsened" if delta > 0 else ("Improved" if delta < 0 else "Unchanged"),
+                    "Early window": f"{early['_period'].iloc[0]:%Y-%m} to {early['_period'].iloc[-1]:%Y-%m}",
+                    "Recent window": f"{recent['_period'].iloc[0]:%Y-%m} to {recent['_period'].iloc[-1]:%Y-%m}",
+                    "Early orders": early_orders, "Recent orders": recent_orders,
+                })
+        if trend_rows:
+            trend_table = pd.DataFrame(trend_rows)
+            trend_table = trend_table.sort_values(
+                ["Direction", "Change (percentage points)"],
+                ascending=[True, False],
+            )
+            worsening = trend_table[trend_table["Direction"] == "Worsened"]
+            if worsening.empty:
+                message = (
+                    "No deterioration was measured across the available supplier-month delivery, "
+                    "quality, compliance, approval or fulfilment signals. This does not prove that "
+                    "all suppliers are risk-free; unavailable measures and periods are excluded."
+                )
+            else:
+                worst = worsening.iloc[0]
+                affected = sorted(worsening["Supplier"].unique())
+                message = (
+                    f"{len(affected)} supplier(s) show at least one worsening measured performance signal. "
+                    f"The largest observed deterioration is {worst['Performance measure'].lower()} for "
+                    f"{worst['Supplier']}, up {worst['Change (percentage points)']:.1f} percentage points "
+                    f"from {worst['Early window']} to {worst['Recent window']}. "
+                    "The comparison uses order-weighted first and latest three-month windows where order counts "
+                    "are available. It is a screening trend, not a causal finding or a composite supplier-risk score."
+                )
+            return (finish(message, trend_table.head(30)) if finish else {"answer": message, "table": trend_table.head(30)})
+        message = (
+            "Supplier deterioration cannot be assessed reliably: each performance measure needs at least "
+            "six dated monthly observations per supplier, with usable order counts when weighting is available. "
+            "Missing metrics are excluded, not treated as zero."
+        )
+        return (finish(message) if finish else {"answer": message, "table": None})
+
     if not supplier and _supplier_name(supplier_month, q):
         supplier = True
     commodity_month = _frame(workspace.get("commodity_month"))
@@ -547,8 +638,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             trend_rows = []
             for (product_name, unit_name), history in monthly.groupby(
                 [entity_col, "_unit"], dropna=True
-            ):
-                history = history.sort_values("_period")
+            ):                history = history.sort_values("_period")
                 if len(history) < 2:
                     continue
                 first = history.iloc[0]
