@@ -7,6 +7,7 @@ from seepsight.control_detectors import (
     detect_purchases_against_expired_contracts,
     detect_repeated_supplier_returns,
     detect_unapproved_supplier_purchases,
+    compare_supplier_quotations,
 )
 
 
@@ -612,3 +613,40 @@ def test_invoice_receipt_quantity_reconciliation_skips_one_sided_product_keys():
         {"po_id": "PO-1", "accepted_qty": 100},
     ])
     assert detect_invoice_quantity_overbilling(invoices, receipts).empty
+
+
+def test_supplier_quotes_compare_only_like_for_like_currency_and_units():
+    quotes = pd.DataFrame([
+        {"requisition_id": "REQ-1", "product_id": "RICE", "supplier": "Alpha", "quote_unit_price": 100, "currency": "NGN", "unit_of_measure": "bag"},
+        {"requisition_id": "REQ-1", "product_id": "RICE", "supplier": "Beta", "quote_unit_price": 120, "currency": "NGN", "unit_of_measure": "bag"},
+        {"requisition_id": "REQ-1", "product_id": "RICE", "supplier": "Gamma", "quote_unit_price": 90, "currency": "USD", "unit_of_measure": "bag"},
+        {"requisition_id": "REQ-1", "product_id": "RICE", "supplier": "Delta", "quote_unit_price": 80, "currency": "NGN", "unit_of_measure": "carton"},
+    ])
+    result = compare_supplier_quotations(quotes)
+    assert len(result) == 1
+    assert result.iloc[0]["supplier_count"] == 2
+    assert result.iloc[0]["lowest_supplier"] == "Alpha"
+    assert result.iloc[0]["highest_supplier"] == "Beta"
+    assert result.iloc[0]["spread_amount"] == 20
+    assert result.iloc[0]["spread_pct"] == 20
+
+
+def test_supplier_quote_comparison_uses_latest_quote_per_supplier():
+    quotes = pd.DataFrame([
+        {"requisition_id": "REQ-2", "product_id": "OIL", "supplier": "Alpha", "quote_unit_price": 100, "currency": "NGN", "quote_date": "2026-01-01"},
+        {"requisition_id": "REQ-2", "product_id": "OIL", "supplier": "Alpha", "quote_unit_price": 110, "currency": "NGN", "quote_date": "2026-01-03"},
+        {"requisition_id": "REQ-2", "product_id": "OIL", "supplier": "Beta", "quote_unit_price": 130, "currency": "NGN", "quote_date": "2026-01-02"},
+    ])
+    result = compare_supplier_quotations(quotes)
+    assert len(result) == 1
+    assert result.iloc[0]["lowest_quote"] == 110
+    assert result.iloc[0]["highest_quote"] == 130
+
+
+def test_supplier_quote_comparison_skips_duplicate_supplier_quotes_without_dates():
+    quotes = pd.DataFrame([
+        {"requisition_id": "REQ-3", "product_id": "SUGAR", "supplier": "Alpha", "quote_unit_price": 100, "currency": "NGN"},
+        {"requisition_id": "REQ-3", "product_id": "SUGAR", "supplier": "Alpha", "quote_unit_price": 105, "currency": "NGN"},
+        {"requisition_id": "REQ-3", "product_id": "SUGAR", "supplier": "Beta", "quote_unit_price": 120, "currency": "NGN"},
+    ])
+    assert compare_supplier_quotations(quotes).empty
