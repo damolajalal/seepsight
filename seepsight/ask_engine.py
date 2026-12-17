@@ -330,6 +330,8 @@ def answer_question(workspace, question):
             rows = []
             for _, row in subset.iterrows():
                 details = []
+                supporting = _evidence_for(evidence, row.get("finding_id"))
+                evidence_row = supporting.iloc[0] if not supporting.empty else {}
                 for field, field_label in (
                     ("supplier", "Supplier"),
                     ("po_id", "PO"),
@@ -338,6 +340,8 @@ def answer_question(workspace, question):
                     ("payment_reference", "Payment reference"),
                 ):
                     value = row.get(field)
+                    if value is None or pd.isna(value) or not str(value).strip():
+                        value = evidence_row.get(field)
                     if value is not None and not pd.isna(value) and str(value).strip():
                         details.append(f"{field_label}: {value}")
                 amount = row.get("identified_exposure")
