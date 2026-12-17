@@ -20,7 +20,6 @@ ui.page_header("Findings", "Grouped procurement issues, with affected orders and
 # Findings analytics: visual summaries live on this page.
 # ---------------------------------------------------------
 findings_chart = f.copy() if isinstance(f, pd.DataFrame) else pd.DataFrame()
-currency = cur or "NGN"
 
 st.markdown("### Findings at a glance")
 st.caption(
@@ -107,7 +106,7 @@ else:
         if exposure_by_type.abs().sum() > 0:
             st.markdown("**Potential exposure by issue type**")
             st.bar_chart(exposure_by_type.sort_values(ascending=False), height=260)
-            st.caption(f"Amounts shown in {currency}; verify supporting transactions before treating them as losses.")
+            st.caption("Amounts are shown as numbers only; verify supporting transactions before treating them as losses.")
         else:
             st.caption("No recorded potential exposure values are available for charting.")
 
