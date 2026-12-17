@@ -35,6 +35,25 @@ def _confirmed_payment_rows(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.loc[status.isin(_SETTLED_PAYMENT_STATUSES)].copy()
 
 
+def _payment_invoice_context_columns(payments: pd.DataFrame, invoices: pd.DataFrame):
+    """Return comparable supplier/currency keys, or None when context mismatches."""
+    columns = []
+    payment_columns, invoice_columns = set(payments.columns), set(invoices.columns)
+    supplier_fields = {"supplier_id", "supplier"}
+    p_supplier, i_supplier = payment_columns & supplier_fields, invoice_columns & supplier_fields
+    if "supplier_id" in p_supplier and "supplier_id" in i_supplier:
+        columns.append("supplier_id")
+    elif "supplier" in p_supplier and "supplier" in i_supplier:
+        columns.append("supplier")
+    elif p_supplier or i_supplier:
+        return None
+    if ("currency" in payment_columns) != ("currency" in invoice_columns):
+        return None
+    if "currency" in payment_columns:
+        columns.append("currency")
+    return columns
+
+
 def _duplicate_groups(
     frame: pd.DataFrame,
     keys: Iterable[str],
@@ -366,18 +385,16 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
     ].copy()
 
     keys = ["_invoice_key"]
-    for col, key in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
-        in_payments, in_invoices = col in p.columns, col in i.columns
-        if in_payments != in_invoices:
-            # A shared invoice number is insufficient when one side has
-            # supplier/currency context that cannot be checked on the other.
-            return pd.DataFrame(columns=columns)
-        if in_payments:
-            p[key] = _normalise_text(p[col])
-            i[key] = _normalise_text(i[col])
-            p = p[p[key].notna() & p[key].ne("")]
-            i = i[i[key].notna() & i[key].ne("")]
-            keys.append(key)
+    context_columns = _payment_invoice_context_columns(p, i)
+    if context_columns is None:
+        return pd.DataFrame(columns=columns)
+    for col in context_columns:
+        key = f"_{col}_key"
+        p[key] = _normalise_text(p[col])
+        i[key] = _normalise_text(i[col])
+        p = p[p[key].notna() & p[key].ne("")]
+        i = i[i[key].notna() & i[key].ne("")]
+        keys.append(key)
 
     paid = p.groupby(keys, dropna=False)["_paid"].sum().reset_index(name="paid_amount")
     # Keep display values tied to the exact normalized reconciliation key.
@@ -427,14 +444,14 @@ def detect_payments_without_matching_invoice(payments: pd.DataFrame,
     p = _confirmed_payment_rows(p)
 
     context_keys = []
-    for column, key in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
-        in_payments, in_invoices = column in p.columns, column in i.columns
-        if in_payments != in_invoices:
-            return pd.DataFrame(columns=columns)
-        if in_payments:
-            p[key] = _normalise_text(p[column])
-            i[key] = _normalise_text(i[column])
-            context_keys.append(key)
+    context_columns = _payment_invoice_context_columns(p, i)
+    if context_columns is None:
+        return pd.DataFrame(columns=columns)
+    for column in context_columns:
+        key = f"_{column}_key"
+        p[key] = _normalise_text(p[column])
+        i[key] = _normalise_text(i[column])
+        context_keys.append(key)
 
     p["_invoice_key"] = _normalise_text(p["invoice_id"])
     i["_invoice_key"] = _normalise_text(i["invoice_id"])
