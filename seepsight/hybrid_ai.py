@@ -218,7 +218,7 @@ function hasUnsupportedNumbers(answer, prompt) {
   };
   const tokens = (value) => (String(value).match(tokenPattern) || []).map(parseToken).filter(Boolean);
   const answerForNumericCheck = String(answer).replace(/^\s*\d+[.)]\s+/gm, "");
-  const sameFigure = (a, b) => Math.abs(a.value - b.value) < 0.000001 && a.currency === b.currency && a.percent === b.percent;
+  const sameFigure = (a, b) => Math.abs(a.value - b.value) < 0.000001 && a.percent === b.percent;
   const allowed = tokens(evidence);
   const unit = "(?:\\s+(?:bags?|units?|items?|pieces?|pcs?|kg|kgs|tonnes?|tons?|cartons?|cases?|packs?|per\\s+[a-z]+))*";
   const number = "(?:₦|NGN|USD|EUR|GBP|\\$|€|£)?\\s*\\d[\\d,]*(?:\\.\\d+)?%?";
