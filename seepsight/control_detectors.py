@@ -17,6 +17,24 @@ def _normalise_text(series: pd.Series) -> pd.Series:
     return series.astype("string").str.strip().str.casefold()
 
 
+_SETTLED_PAYMENT_STATUSES = {
+    "paid", "partially paid", "partially_paid", "settled", "cleared",
+    "completed", "complete", "successful", "success", "processed", "posted",
+}
+
+
+def _confirmed_payment_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep only confirmed payments when a status field is supplied.
+
+    Without a status field, retain legacy behaviour but callers must treat the
+    result as a source-ledger reconciliation, not proof of bank settlement.
+    """
+    if "payment_status" not in frame.columns:
+        return frame.copy()
+    status = _normalise_text(frame["payment_status"])
+    return frame.loc[status.isin(_SETTLED_PAYMENT_STATUSES)].copy()
+
+
 def _duplicate_groups(
     frame: pd.DataFrame,
     keys: Iterable[str],
@@ -275,15 +293,20 @@ def detect_duplicate_payments(frame: pd.DataFrame) -> pd.DataFrame:
     """
     columns = ["control", "source_rows", "payment_reference", "supplier_id",
                "currency", "payment_amount", "record_count", "evidence"]
-    key = "payment_reference" if "payment_reference" in frame.columns else "payment_id"
-    if key not in frame.columns or frame.empty:
+    if not ({"payment_reference", "payment_id"} & set(frame.columns)) or frame.empty:
         return pd.DataFrame(columns=columns)
     work = frame.copy()
-    work["_reference"] = _normalise_text(work[key])
+    reference = pd.Series(pd.NA, index=work.index, dtype="string")
+    for column in ("payment_reference", "payment_id"):
+        if column in work.columns:
+            candidate = work[column].astype("string").str.strip()
+            reference = reference.fillna(candidate.where(candidate.ne("")))
+    work["_reference"] = reference.str.casefold()
     work = work[work["_reference"].notna() & work["_reference"].ne("")]
     if "payment_status" in work.columns:
         status = _normalise_text(work["payment_status"])
-        work = work[~status.isin({"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"})]
+        excluded = {"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"}
+        work = work[~status.isin(excluded)]
     context = []
     for col, normalized in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
         if col in work.columns:
@@ -331,10 +354,7 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
     p["_paid"] = pd.to_numeric(p["payment_amount"], errors="coerce")
     i["_invoice_total"] = pd.to_numeric(i["invoice_amount"], errors="coerce")
 
-    if "payment_status" in p.columns:
-        status = p["payment_status"].astype("string").str.strip().str.casefold()
-        excluded = {"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"}
-        p = p[~status.isin(excluded)]
+    p = _confirmed_payment_rows(p)
 
     p = p[
         p["_invoice_key"].notna() & p["_invoice_key"].ne("")
@@ -404,9 +424,7 @@ def detect_payments_without_matching_invoice(payments: pd.DataFrame,
 
     p = payments.copy()
     i = invoices.copy()
-    if "payment_status" in p.columns:
-        status = _normalise_text(p["payment_status"])
-        p = p[~status.isin({"void", "voided", "reversed", "failed", "cancelled", "canceled", "rejected"})]
+    p = _confirmed_payment_rows(p)
 
     context_keys = []
     for column, key in (("supplier_id", "_supplier_key"), ("currency", "_currency_key")):
