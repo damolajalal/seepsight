@@ -888,3 +888,57 @@ def detect_purchase_commitments_over_budget(orders: pd.DataFrame, budgets: pd.Da
             continue
         rows.append({"budget_id": str(b.get("budget_id", "")), "period_start": b["_start"], "period_end": b["_end"], "currency": str(b["_currency"]), "budget_amount": float(b["_amount"]), "committed_amount": total, "overrun_amount": over, "commitment_basis": "estimated from ordered quantity × PO unit price" if estimated else "recorded PO total", "evidence": f"Approved budget {b['_amount']:g} {b['_currency']} is exceeded by PO commitments of {total:g} {b['_currency']} from {b['_start'].date()} to {b['_end'].date()}; this is committed value, not paid expenditure. Verify scope, amendments, cancellations and period boundaries."})
     return pd.DataFrame(rows, columns=cols)
+
+
+def detect_unapproved_price_amendments(frame: pd.DataFrame) -> pd.DataFrame:
+    """Flag price amendments explicitly marked as unapproved or rejected.
+
+    Blank/unknown approval states are not treated as approval. Only explicit
+    non-approved states are findings; missing status is reported as a coverage
+    limitation by the caller/readiness layer.
+    """
+    columns = [
+        "control", "amendment_id", "po_id", "contract_id", "supplier_id",
+        "product_id", "original_unit_price", "amended_unit_price",
+        "difference_per_unit", "approval_status", "effective_date", "evidence",
+    ]
+    required = {"approval_status", "amended_unit_price"}
+    if frame.empty or not required.issubset(frame.columns):
+        return pd.DataFrame(columns=columns)
+    work = frame.copy()
+    status = work["approval_status"].astype("string").str.strip().str.casefold()
+    rejected = {
+        "pending", "rejected", "declined", "denied", "not approved",
+        "unapproved", "unauthorised", "unauthorized", "draft",
+    }
+    mask = status.isin(rejected)
+    amended = pd.to_numeric(work["amended_unit_price"], errors="coerce")
+    original = pd.to_numeric(
+        work["original_unit_price"] if "original_unit_price" in work else pd.Series(index=work.index, dtype="float64"),
+        errors="coerce",
+    )
+    rows = []
+    for idx in work.index[mask & amended.notna() & (amended >= 0)]:
+        row = work.loc[idx]
+        old = original.loc[idx]
+        new = amended.loc[idx]
+        difference = float(new - old) if pd.notna(old) and old >= 0 else float("nan")
+        rows.append({
+            "control": "Unapproved price amendment",
+            "amendment_id": str(row.get("amendment_id", "")),
+            "po_id": str(row.get("po_id", "")),
+            "contract_id": str(row.get("contract_id", "")),
+            "supplier_id": str(row.get("supplier_id", "")),
+            "product_id": str(row.get("product_id", "")),
+            "original_unit_price": float(old) if pd.notna(old) and old >= 0 else float("nan"),
+            "amended_unit_price": float(new),
+            "difference_per_unit": difference,
+            "approval_status": str(row.get("approval_status", "")),
+            "effective_date": row.get("effective_date"),
+            "evidence": (
+                f"Price amendment {row.get('amendment_id', 'not identified')} has approval status "
+                f"{row.get('approval_status')!r}; amended unit price {new:g}. "
+                "Verify delegated authority, signed approval and whether the amended price was applied."
+            ),
+        })
+    return pd.DataFrame(rows, columns=columns)
