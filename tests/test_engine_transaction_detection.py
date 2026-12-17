@@ -261,7 +261,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
         statuses = result["quality"]["detectors"]
 
-        self.assertEqual(len(statuses), 28)
+        self.assertEqual(len(statuses), 29)
         self.assertIn("Short delivery", statuses)
         self.assertIn("Invoice quantity exceeds accepted receipt", statuses)
         self.assertTrue(
@@ -298,7 +298,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
         readiness = engine._supplemental_control_readiness(tables)
 
-        self.assertEqual(len(readiness), 14)
+        self.assertEqual(len(readiness), 15)
         self.assertTrue(all(value == "ready" for value in readiness.values()))
 
     def test_supplemental_readiness_skips_controls_when_evidence_fields_are_missing(self):
