@@ -297,6 +297,9 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "quotations": pd.DataFrame(columns=[
                 "requisition_id", "quote_unit_price", "currency", "product_id", "supplier_id",
             ]),
+            "price_amendments": pd.DataFrame(columns=[
+                "approval_status", "amended_unit_price",
+            ]),
         }
 
         readiness = engine._supplemental_control_readiness(tables)
