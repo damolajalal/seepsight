@@ -3216,9 +3216,19 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                     comparison["contract_unit_price"] = comparison["_contract_unit_price"]
                     findings = detect_contract_price_violations(comparison)
                     for item in findings.itertuples():
-                        add("Contract price violation", item.supplier,
-                            item.evidence + f"; PO unit price {item.po_unit_price:g}, contract unit price {item.contract_unit_price:g}, difference {item.difference_per_unit:g} per unit.",
-                            po_id=item.po_id or None)
+                        variance_amount = (
+                            item.potential_overcharge
+                            if pd.notna(item.potential_overcharge) else 0.0
+                        )
+                        add(
+                            "Contract price violation", item.supplier,
+                            item.evidence + f"; PO unit price {item.po_unit_price:g}, contract unit price {item.contract_unit_price:g}, difference {item.difference_per_unit:g} per unit."
+                            + (f" Quantity {item.quantity:g}; potential variance {variance_amount:g} {item.currency}."
+                               if variance_amount > 0 else " Quantity-based variance is unavailable."),
+                            po_id=item.po_id or None,
+                            leakage=variance_amount,
+                            severity="Medium" if variance_amount > 0 else "Low",
+                        )
                 if "_contract_baseline_unit_price" in comparison.columns and "_contract_unit_price" in comparison.columns:
                     # Use only the explicit baseline and negotiated rate recorded on the
                     # matched contract; similarly named PO fields cannot replace them.
@@ -3226,17 +3236,15 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                     comparison["contract_unit_price"] = comparison["_contract_unit_price"]
                     savings_estimates = calculate_negotiated_savings(comparison)
                     for item in savings_estimates.itertuples():
-                        potential_leakage = (
-                            item.estimated_savings_leakage
-                            if pd.notna(item.estimated_savings_leakage) else 0.0
-                        )
                         add(
                             "Negotiated savings estimate", item.supplier,
                             item.evidence,
                             po_id=item.po_id or None,
                             first_seen=item.po_date if hasattr(item, "po_date") else None,
-                            leakage=potential_leakage,
-                            severity="Medium" if potential_leakage > 0 else "Low",
+                            # Price variance is recorded once on the contract-price
+                            # finding; savings estimates must not duplicate exposure.
+                            leakage=0.0,
+                            severity="Low",
                             estimated_savings=item.estimated_negotiated_savings,
                         )
                 if "contract_end_date" not in contract_master.columns:
