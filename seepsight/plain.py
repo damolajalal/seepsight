@@ -72,15 +72,15 @@ def what_we_found(f, ev, cur):
         if len(ev) and "invoice_qty" in ev.columns:
             units = max(units, float((ev["invoice_qty"] - ev["received_qty"]).clip(lower=0).sum()))
         return (f"{n:,} purchase order(s) {supplier_phrase} have a combined quantity shortfall "
-                f"of {units:g} unit(s). Estimated value to review: {cur} {float(f['identified_exposure']):,.2f}.")
+                f"of {units:g} unit(s). Estimated value to review: {float(f['identified_exposure']):,.2f}.")
     if t == "Invoice price above PO price":
         pct = (ev["invoice_unit_price"] / ev["po_unit_price"] - 1).mean() * 100 if len(ev) else 0
         return (f"{n:,} purchase order(s) {supplier_phrase} show invoice prices above the agreed rate "
-                f"(average difference {pct:.4f}%). Potential extra cost to review: {cur} {float(f['identified_exposure']):,.2f}.")
+                f"(average difference {pct:.4f}%). Potential extra cost to review: {float(f['identified_exposure']):,.2f}.")
     if t == "Slow approvals":
         d = ev["approval_days"].mean() if len(ev) else 0
         return (f"{n:,} purchase order(s) {supplier_phrase} exceeded the finance approval time limit "
-                f"(average wait {d:.2f} days). Order value awaiting attention: {cur} {float(f['order_value_held_up']):,.2f}.")
+                f"(average wait {d:.2f} days). Order value awaiting attention: {float(f['order_value_held_up']):,.2f}.")
     if t == "Late delivery":
         days = pd.to_numeric(ev["days_late"], errors="coerce").dropna() if len(ev) and "days_late" in ev else pd.Series(dtype=float)
         detail = f" The longest recorded delay is {days.max():g} day(s)." if len(days) else ""
