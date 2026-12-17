@@ -6,14 +6,15 @@ import pandas as pd
 
 
 _TABLES = {
-    "findings": ("findings", ("finding", "issue", "risk", "priority", "severity", "exposure", "problem")),
-    "evidence": ("evidence", ("evidence", "proof", "invoice", "purchase order", "receipt", "delivery")),
-    "exposure": ("exposure", ("supplier", "vendor", "spend", "exposure", "concentration", "top")),
-    "monthly": ("monthly", ("trend", "monthly", "month", "over time", "delivery trend")),
-    "supplier_month": ("supplier_month", ("supplier", "vendor", "monthly", "performance", "trend")),
-    "risk_orders": ("risk", ("order", "orders", "late", "delay", "short", "risk", "delivery")),
-    "explanations": ("explanations", ("explanation", "why", "reason", "cause", "model")),
-    "scorecard": ("scorecard", ("scorecard", "score", "performance", "supplier rating", "kpi")),
+    "findings": ("findings", ("finding", "issue", "risk", "priority", "severity", "exposure", "problem", "anomaly", "anomalies", "exception", "audit", "compliance", "defect", "quality")),
+    "evidence": ("evidence", ("evidence", "proof", "invoice", "purchase order", "receipt", "delivery", "defect", "quality", "compliance")),
+    "exposure": ("exposure", ("supplier", "vendor", "spend", "exposure", "concentration", "top", "saving", "savings", "cost")),
+    "monthly": ("monthly", ("trend", "monthly", "month", "over time", "delivery trend", "spend trend", "price trend")),
+    "supplier_month": ("supplier_month", ("supplier", "vendor", "monthly", "performance", "trend", "scorecard")),
+    "risk_orders": ("risk", ("order", "orders", "late", "delay", "short", "risk", "delivery", "anomaly", "outlier", "exception")),
+    "commodity_month": ("commodity_month", ("commodity", "product", "item", "sku", "unit price", "buying price", "price trend", "price volatility")),
+    "explanations": ("explanations", ("explanation", "why", "reason", "cause", "model", "driver")),
+    "scorecard": ("scorecard", ("scorecard", "score", "performance", "supplier rating", "kpi", "quality", "compliance")),
 }
 
 
@@ -134,6 +135,10 @@ def _append_saved_dataset_context(sections, company_id, question, terms, compreh
         selected_types.update({"contracts", "quotations"})
     if any(word in q for word in ("return", "dispute", "claim", "rejected")):
         selected_types.update({"returns", "invoices"})
+    if any(word in q for word in ("anomaly", "anomalies", "outlier", "exception", "audit", "compliance", "defect", "quality")):
+        selected_types.update({"orders", "receipts", "suppliers"})
+    if any(word in q for word in ("saving", "savings", "negotiated", "unit price", "price trend", "price volatility")):
+        selected_types.update({"orders", "invoices", "products"})
     if comprehensive:
         selected_types = {str(item.get("dataset_type") or "") for item in datasets}
     if not selected_types:
@@ -315,12 +320,17 @@ def retrieve_workspace_context(workspace, question, cases=None, company_id=None)
 
     # Broad questions receive a compact cross-workspace view; specific questions
     # receive only tables whose subject matches the question.
-    broad = any(word in q for word in ("overview", "summarise", "summary", "all risks", "overall", "across", "workspace"))
+    broad = any(word in q for word in (
+        "overview", "summarise", "summarize", "summary", "all risks", "overall",
+        "across", "workspace", "full analysis", "complete analysis",
+    ))
     comprehensive = broad or any(
         phrase in q for phrase in (
             "compare", "versus", " vs ", "entire dataset", "whole dataset",
             "all records", "all data", "all suppliers", "supplier risk",
-            "supplier with risk", "suppliers at risk",
+            "supplier with risk", "suppliers at risk", "anomaly scan",
+            "anomaly detection", "all anomalies", "full audit", "audit all",
+            "analyse all", "analyze all", "comprehensive analysis",
         )
     )
     if broad:
@@ -416,6 +426,8 @@ def retrieve_workspace_context(workspace, question, cases=None, company_id=None)
             "price_amendments": ("amendment", "price change", "revised price"),
             "budgets": ("budget", "commitment", "overrun"),
             "market_prices": ("market", "benchmark", "commodity price"),
+            "quality": ("quality", "defect", "damaged", "rejected", "inspection"),
+            "compliance": ("compliance", "policy", "non-compliant", "non compliant", "audit"),
         }
         for name, frame in supplemental.items():
             if not isinstance(frame, pd.DataFrame) or frame.empty:
