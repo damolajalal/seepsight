@@ -470,3 +470,58 @@ class MarketPriceOnboardingTests(unittest.TestCase):
         self.assertEqual(
             with_date["Inventory at or below reorder level"], "ready"
         )
+
+
+def test_contract_matching_does_not_cross_supplier_or_currency_context():
+    supplier_mismatch = engine.onboard_tables({
+        "orders": pd.DataFrame([{
+            "po_id": "PO-CONTEXT-1", "supplier": "Alpha", "supplier_id": "SUP-A",
+            "po_date": "2026-04-10", "ordered_qty": 5, "po_unit_price": 150,
+            "contract_id": "CON-SHARED", "product_id": "ITEM-1", "currency": "NGN",
+        }]),
+        "contracts": pd.DataFrame([{
+            "contract_id": "CON-SHARED", "supplier": "Beta", "supplier_id": "SUP-B",
+            "product_id": "ITEM-1", "contract_unit_price": 100, "currency": "NGN",
+        }]),
+    }, verbose=False, with_ml=False)
+    assert "Contract price violation" not in set(supplier_mismatch["findings"]["finding_type"])
+
+    currency_mismatch = engine.onboard_tables({
+        "orders": pd.DataFrame([{
+            "po_id": "PO-CONTEXT-2", "supplier": "Alpha", "supplier_id": "SUP-A",
+            "po_date": "2026-04-10", "ordered_qty": 5, "po_unit_price": 150,
+            "contract_id": "CON-SHARED", "product_id": "ITEM-1", "currency": "NGN",
+        }]),
+        "contracts": pd.DataFrame([{
+            "contract_id": "CON-SHARED", "supplier": "Alpha", "supplier_id": "SUP-A",
+            "product_id": "ITEM-1", "contract_unit_price": 100, "currency": "USD",
+        }]),
+    }, verbose=False, with_ml=False)
+    assert "Contract price violation" not in set(currency_mismatch["findings"]["finding_type"])
+
+
+def test_contract_matching_uses_supplier_currency_and_unit_when_available():
+    result = engine.onboard_tables({
+        "orders": pd.DataFrame([{
+            "po_id": "PO-CONTEXT-3", "supplier": "Alpha", "supplier_id": "SUP-A",
+            "po_date": "2026-04-10", "ordered_qty": 5, "po_unit_price": 150,
+            "contract_id": "CON-SHARED", "product_id": "ITEM-1",
+            "currency": "NGN", "unit_of_measure": "carton",
+        }]),
+        "contracts": pd.DataFrame([
+            {
+                "contract_id": "CON-SHARED", "supplier": "Alpha", "supplier_id": "SUP-A",
+                "product_id": "ITEM-1", "contract_unit_price": 100,
+                "currency": "USD", "unit_of_measure": "carton",
+            },
+            {
+                "contract_id": "CON-SHARED", "supplier": "Alpha", "supplier_id": "SUP-A",
+                "product_id": "ITEM-1", "contract_unit_price": 120,
+                "currency": "NGN", "unit_of_measure": "carton",
+            },
+        ]),
+    }, verbose=False, with_ml=False)
+    findings = result["findings"]
+    contract_findings = findings[findings["finding_type"] == "Contract price violation"]
+    assert len(contract_findings) == 1
+    assert "contract unit price 120" in contract_findings.iloc[0]["evidence"]
