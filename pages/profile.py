@@ -6,7 +6,7 @@ w = workspace.current()
 ui.page_header("Company profile", "Details of the workspace you are viewing.")
 log = w["log"]
 ui.card(f"<h4>{w['name']}</h4>Workspace type: <b>{'Demonstration (simulated data)' if w['kind'] == 'demo' else 'Your uploaded records'}</b><br>"
-        f"Currency: <b>{w['cur']}</b><br>Records reviewed: <b>{log['rows_used']:,}</b><br>Reviewed on: <b>{log['analysed_at_utc']} (UTC)</b>")
+        f"Records reviewed: <b>{log['rows_used']:,}</b><br>Reviewed on: <b>{log['analysed_at_utc']} (UTC)</b>")
 
 st.markdown("### Your information and privacy")
 st.write(
