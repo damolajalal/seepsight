@@ -525,3 +525,26 @@ def test_contract_matching_uses_supplier_currency_and_unit_when_available():
     contract_findings = findings[findings["finding_type"] == "Contract price violation"]
     assert len(contract_findings) == 1
     assert "contract unit price 120" in contract_findings.iloc[0]["evidence"]
+
+
+def test_unapproved_price_amendment_integrates_as_high_severity_finding():
+    result = engine.onboard_tables({
+        "orders": pd.DataFrame([{
+            "po_id": "PO-AMD-1", "supplier": "Alpha", "supplier_id": "SUP-A",
+            "po_date": "2026-05-01", "ordered_qty": 10, "po_unit_price": 125,
+        }]),
+        "suppliers": pd.DataFrame([{
+            "supplier_id": "SUP-A", "supplier": "Alpha", "supplier_status": "Approved",
+        }]),
+        "price_amendments": pd.DataFrame([{
+            "amendment_id": "AMD-1", "po_id": "PO-AMD-1", "supplier_id": "SUP-A",
+            "original_unit_price": 100, "amended_unit_price": 125,
+            "effective_date": "2026-05-01", "approval_status": "Pending",
+            "currency": "NGN",
+        }]),
+    }, verbose=False, with_ml=False)
+    findings = result["findings"]
+    amendment = findings[findings["finding_type"] == "Unapproved price amendment"]
+    assert len(amendment) == 1
+    assert amendment.iloc[0]["severity"] == "High"
+    assert "difference 25 per unit" in amendment.iloc[0]["evidence"]
