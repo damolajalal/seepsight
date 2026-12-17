@@ -366,6 +366,8 @@ DEFAULT_CONFIG = dict(
     decline_days=2.0,            # supplier delay must worsen by more than this many days
     decline_window=3,            # compare the first and last N months
     min_months=6,                # months of history needed for the decline detector
+    defect_high_rate=0.10,       # review severity threshold; configurable per company
+    defect_medium_rate=0.03,     # review severity threshold; configurable per company
     accept_score=0.60,           # minimum confidence to accept a column match automatically
 )
 
@@ -376,6 +378,8 @@ DETECTORS = {   # fields each detector needs
     "Late delivery": ["supplier", "promised_date", "received_date"],
     "Overdue order awaiting receipt confirmation": ["supplier", "promised_date"],
     "Supplier performance decline": ["supplier", "po_date", "promised_date", "received_date"],
+    "Defective goods": ["ordered_qty", "defective_units"],
+    "Procurement compliance exception": ["compliance_status"],
 }
 
 # ---------------------------------------------------------------- reading files
@@ -815,9 +819,13 @@ def quality_report(raw_rows, ledger, mapping, dropped, config):
         bad = int((ledger["received_date"] < ledger["po_date"]).sum())
         if bad:
             q["warnings"].append(f"{bad} orders show goods received BEFORE the order date.")
-    for f in ("ordered_qty", "po_unit_price", "received_qty", "invoice_qty", "invoice_unit_price"):
+    for f in ("ordered_qty", "po_unit_price", "received_qty", "invoice_qty", "invoice_unit_price", "defective_units"):
         if f in ledger.columns and (ledger[f] < 0).any():
             q["warnings"].append(f"{int((ledger[f] < 0).sum())} negative values in '{f}'.")
+    if {"defective_units", "ordered_qty"} <= set(ledger.columns):
+        invalid_defects = ledger["defective_units"].notna() & ledger["ordered_qty"].gt(0) & (ledger["defective_units"] > ledger["ordered_qty"])
+        if invalid_defects.any():
+            q["warnings"].append(f"{int(invalid_defects.sum())} orders report more defective units than ordered units; validate these source records.")
     for f, info in mapping.items():
         if f in ledger.columns and info.get("column") is not None:
             pass
@@ -865,6 +873,46 @@ def detect(led, config=None):
             last_seen=row.get("invoice_date", row.get("po_date")),
             po_id=row.get("po_id"), evidence=evidence,
         ))
+
+    # Defect and compliance controls. Missing values are unknown, never treated as zero/compliant.
+    if available(["ordered_qty", "defective_units"]):
+        for idx, row in led.iterrows():
+            quantity = safe_amount(row.get("ordered_qty"))
+            defects_value = row.get("defective_units")
+            if quantity <= 0 or pd.isna(defects_value):
+                continue
+            defects = safe_amount(defects_value)
+            if defects <= 0:
+                continue
+            defect_rate = defects / quantity
+            if defect_rate >= float(cfg["defect_high_rate"]):
+                severity = "High"
+            elif defect_rate >= float(cfg["defect_medium_rate"]):
+                severity = "Medium"
+            else:
+                severity = "Low"
+            add_transaction(
+                "Defective goods", idx,
+                f"{defects:g} defective unit(s) recorded from {quantity:g} ordered "
+                f"({defect_rate:.1%} defect rate). Review the inspection and receipt records.",
+            )
+            rows[-1]["severity"] = severity
+
+    if available(["compliance_status"]):
+        non_compliant_values = {
+            "no", "non-compliant", "non compliant", "noncompliant", "not compliant",
+            "failed", "fail", "false", "0", "rejected", "breach", "nonconforming",
+        }
+        for idx, row in led.iterrows():
+            status = str(row.get("compliance_status") or "").strip().casefold()
+            if status not in non_compliant_values:
+                continue
+            add_transaction(
+                "Procurement compliance exception", idx,
+                f"Source compliance status is '{row.get('compliance_status')}'; "
+                "verify the applicable policy, supporting documentation and approval.",
+            )
+            rows[-1]["severity"] = "Medium"
 
     # Short receipt and/or overbilling: one finding for each affected purchase order.
     if available(["supplier", "ordered_qty", "received_qty"]):
@@ -1060,6 +1108,8 @@ def to_trace(findings, config=None):
         "Overdue order awaiting receipt confirmation": "Overdue purchase order without a recorded goods-received date; lateness is unconfirmed",
         "Supplier performance decline": f"Trend rule: average delivery delay rose by more than {cfg['decline_days']:g} days "
                                         f"between the first and last {cfg['decline_window']} months",
+        "Defective goods": f"Quality review rule: defect rate is defective units divided by ordered quantity; High >= {cfg['defect_high_rate']:.0%}, Medium >= {cfg['defect_medium_rate']:.0%}.",
+        "Procurement compliance exception": "Compliance review rule: source status explicitly indicates non-compliance; verify against the applicable policy and records.",
         "Duplicate invoice": "Document control: repeated supplier invoice identifier with matching available material fields; review candidate only",
         "Duplicate purchase order": "Document control: repeated purchase-order identifier and matching available material fields; review candidate only",
         "Contract price violation": "Contract control: purchase-order unit price exceeds the matched contract rate within its supplied validity period",
