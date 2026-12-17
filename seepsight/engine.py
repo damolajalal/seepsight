@@ -169,6 +169,8 @@ CONTRACT = {
                                  names=["contractstartdate", "validfrom", "effectivedate", "startdate"]),
     "contract_end_date": dict(kind="date", required=False, desc="Contract expiry date",
                                names=["contractenddate", "validto", "expirydate", "expirationdate", "enddate"]),
+    "baseline_unit_price": dict(kind="number", required=False, desc="Explicit pre-negotiation baseline unit price for savings comparison",
+                                 names=["baselineunitprice", "prenegotiationunitprice", "precontractunitprice", "historicalbaselineprice", "benchmarkbaselineunitprice"]),
     "contract_unit_price": dict(kind="number", required=False, desc="Contracted unit price",
                                  names=["contractunitprice", "contractprice", "agreedunitprice", "contractrate"]),
     "contract_title": dict(kind="text", required=False, desc="Contract title", names=["contracttitle", "agreementtitle", "title"]),
@@ -294,7 +296,7 @@ TABLE_FIELDS = {
     "inventory": ["inventory_id", "product_id", "branch_id", "sku", "warehouse", "stock_on_hand", "opening_stock", "quantity_received", "quantity_issued", "reorder_level", "as_of_date", "stock_value", "stock_status", "last_restock_date"],
     "payments": ["payment_id", "payment_reference", "invoice_id", "po_id", "supplier_id", "payment_date", "payment_amount", "payment_status", "payment_method", "bank_reference", "processed_by", "currency"],
     "requisitions": ["requisition_id", "po_id", "requester", "requesting_department", "department", "product_id", "requisition_date", "requisition_qty", "requisition_unit_price", "estimated_total_amount", "needed_by_date", "requisition_status", "approved_by", "approved_date"],
-    "contracts": ["contract_id", "supplier_id", "supplier", "product_id", "product", "contract_title", "contract_category", "contract_start_date", "contract_end_date", "contract_unit_price", "price_basis", "price_change_requires_amendment", "contract_value", "contract_status", "signed_by", "payment_terms", "currency"],
+    "contracts": ["contract_id", "supplier_id", "supplier", "product_id", "product", "contract_title", "contract_category", "contract_start_date", "contract_end_date", "baseline_unit_price", "contract_unit_price", "unit_of_measure", "price_basis", "price_change_requires_amendment", "contract_value", "contract_status", "signed_by", "payment_terms", "currency"],
     "quotations": ["quote_id", "requisition_id", "supplier_id", "supplier", "product_id", "quote_date", "quote_unit_price", "currency", "unit_of_measure"],
     "returns": ["return_id", "po_id", "product_id", "supplier_id", "return_date", "return_qty", "return_reason"],
     "branches": ["branch_id", "branch", "state", "region", "address", "city", "branch_type", "manager_name", "opened_date", "branch_status"],
@@ -2873,6 +2875,10 @@ def _supplemental_control_readiness(typed_tables):
         "po_total_amount" in orders
         or {"ordered_qty", "po_unit_price"} <= orders
     )
+    contract_savings_supplier_compatible = (
+        {"supplier_id"} <= orders and {"supplier_id"} <= contracts
+        or {"supplier"} <= orders and {"supplier"} <= contracts
+    )
 
     checks = {
         "Duplicate invoices": (
@@ -2887,6 +2893,12 @@ def _supplemental_control_readiness(typed_tables):
             has("orders", "contract_id", "po_unit_price")
             and has("contracts", "contract_id", "contract_unit_price"),
             "needs linked order/contract IDs and both PO and contract unit prices",
+        ),
+        "Negotiated savings estimates": (
+            has("orders", "contract_id", "supplier", "product_id", "po_date", "ordered_qty", "po_unit_price", "currency", "unit_of_measure")
+            and has("contracts", "contract_id", "product_id", "baseline_unit_price", "contract_unit_price", "currency", "unit_of_measure")
+            and contract_savings_supplier_compatible,
+            "needs a dated PO and an unambiguous matching contract with an explicit pre-negotiation baseline, negotiated rate, supplier, product, currency and unit context",
         ),
         "Unapproved price amendments": (
             has("price_amendments", "approval_status", "amended_unit_price"),
@@ -2971,6 +2983,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_invoice_quantity_overbilling,
         detect_purchase_commitments_over_budget,
         detect_unapproved_price_amendments, compare_supplier_quotations,
+        calculate_negotiated_savings,
     )
 
     rows, warnings = [], []
@@ -2985,12 +2998,14 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     quotations = typed_tables.get("quotations", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None,
-            leakage=0.0, orders_held=0.0, review_amount=0.0, severity="Low"):
+            leakage=0.0, orders_held=0.0, review_amount=0.0, severity="Low",
+            estimated_savings=0.0):
         rows.append({
             "finding_type": control, "entity": str(entity or "Unassigned"),
             "severity": severity, "affected_orders": 1 if po_id else 0,
             "leakage": float(leakage or 0.0), "orders_held": float(orders_held or 0.0),
             "review_amount": float(review_amount or 0.0),
+            "estimated_savings": float(estimated_savings or 0.0),
             "first_seen": first_seen, "last_seen": first_seen,
             "po_id": po_id, "po_ids": [po_id] if po_id else [],
             "supplier_count": 1 if entity else 0,
@@ -3182,7 +3197,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             contract_fields = [c for c in (
                 "contract_id", "product_id", "supplier_id", "supplier",
                 "currency", "unit_of_measure", "contract_unit_price",
-                "contract_start_date", "contract_end_date",
+                "contract_start_date", "contract_end_date", "baseline_unit_price",
+                "unit_of_measure",
             ) if c in contracts.columns]
             contract_master = contracts[contract_fields].drop_duplicates()
             if contract_master.duplicated(join_keys).any():
@@ -3196,6 +3212,22 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                         add("Contract price violation", item.supplier,
                             item.evidence + f"; PO unit price {item.po_unit_price:g}, contract unit price {item.contract_unit_price:g}, difference {item.difference_per_unit:g} per unit.",
                             po_id=item.po_id or None)
+                if "baseline_unit_price" in comparison.columns:
+                    savings_estimates = calculate_negotiated_savings(comparison)
+                    for item in savings_estimates.itertuples():
+                        potential_leakage = (
+                            item.estimated_savings_leakage
+                            if pd.notna(item.estimated_savings_leakage) else 0.0
+                        )
+                        add(
+                            "Negotiated savings estimate", item.supplier,
+                            item.evidence,
+                            po_id=item.po_id or None,
+                            first_seen=item.po_date if hasattr(item, "po_date") else None,
+                            leakage=potential_leakage,
+                            severity="Medium" if potential_leakage > 0 else "Low",
+                            estimated_savings=item.estimated_negotiated_savings,
+                        )
                 if "contract_end_date" not in contract_master.columns:
                     warnings.append("Expired-contract control skipped: the contracts dataset has no mapped contract expiry date.")
                 else:
