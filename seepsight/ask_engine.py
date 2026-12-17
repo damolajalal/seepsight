@@ -108,7 +108,7 @@ def answer_question(workspace, question):
     )
 
     # List/count questions about the full set of findings.
-    if _contains(text, [r"how many", r"number of", r"count", r"all findings", r"list (?:the )?(?:issues|findings)", r"what did you find"]):
+    if _contains(text, [r"how many", r"number of", r"count", r"all findings", r"list (?:the )?(?:issues|findings)", r"what did you find"]) and not _contains(text, [r"invoice", r"overbill", r"overpric", r"price discrep", r"short deliver", r"quantity short", r"missing quantit", r"not fully receiv", r"under.?deliver", r"late deliver", r"delivery delay", r"slow approv", r"approval delay"]):
         counts = (
             findings.groupby(["finding_type", "severity"], dropna=False)
             .size().reset_index(name="count")
