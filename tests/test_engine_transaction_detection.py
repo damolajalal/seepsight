@@ -77,6 +77,39 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertEqual(set(late_evidence["po_id"]), {"PO-SMALL-001", "PO-SMALL-002"})
         self.assertEqual(set(late_evidence["supplier"]), {"Example Supplier", "Another Supplier"})
 
+    def test_statistical_price_outlier_compares_within_product_peers(self):
+        ledger = pd.DataFrame([
+            {"po_id": f"PO-P{i}", "supplier": f"Supplier {i%2}", "product": "Rice",
+             "po_unit_price": price, "ordered_qty": 10, "po_total": price * 10}
+            for i, price in enumerate([100, 101, 99, 102, 98, 1000])
+        ])
+        findings = engine.detect(ledger)
+        outliers = findings[findings["finding_type"] == "Statistical unit-price outlier"]
+        self.assertEqual(int(outliers.iloc[0]["affected_orders"]), 1)
+        evidence = engine.build_evidence(ledger, findings, engine.DEFAULT_CONFIG)
+        self.assertIn("PO-P5", evidence["po_id"].tolist())
+        self.assertIn("robust z-score", outliers.iloc[0]["evidence"])
+
+    def test_unusual_quantity_is_detected_with_sufficient_peer_history(self):
+        ledger = pd.DataFrame([
+            {"po_id": f"PO-Q{i}", "supplier": "Supplier A", "category": "Packaging",
+             "po_unit_price": 10, "ordered_qty": qty, "po_total": qty * 10}
+            for i, qty in enumerate([10, 11, 9, 12, 8, 100])
+        ])
+        findings = engine.detect(ledger)
+        outliers = findings[findings["finding_type"] == "Unusual order quantity"]
+        self.assertEqual(int(outliers.iloc[0]["affected_orders"]), 1)
+        self.assertIn("PO-Q5", outliers.iloc[0]["evidence"])
+
+    def test_statistical_outlier_skips_small_peer_samples(self):
+        ledger = pd.DataFrame([
+            {"po_id": f"PO-S{i}", "supplier": "Supplier A", "product": "Steel",
+             "po_unit_price": price, "ordered_qty": 10, "po_total": price * 10}
+            for i, price in enumerate([100, 101, 99, 102, 1000])
+        ])
+        findings = engine.detect(ledger)
+        self.assertNotIn("Statistical unit-price outlier", set(findings["finding_type"]))
+
     def test_supplier_trend_without_quantity_fields_does_not_crash(self):
         dates = pd.date_range("2025-01-01", periods=6, freq="MS")
         ledger = pd.DataFrame({
