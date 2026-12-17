@@ -139,5 +139,22 @@ class AskEngineTests(unittest.TestCase):
         self.assertIn("severity", result["answer"].lower())
 
 
+    def test_category_count_questions_do_not_return_workspace_wide_count(self):
+        cases = [
+            ("How many invoice price discrepancies were found?", "1 invoice-price finding"),
+            ("How many late deliveries were found?", "1 late-delivery finding"),
+            ("How many short deliveries were found?", "1 short-delivery finding"),
+        ]
+        for question, expected in cases:
+            with self.subTest(question=question):
+                result = answer_question(self.workspace, question)
+                self.assertIn(expected, result["answer"])
+                self.assertNotIn("I found 3 procurement finding(s)", result["answer"])
+
+    def test_unqualified_findings_count_remains_workspace_wide(self):
+        result = answer_question(self.workspace, "How many findings were found?")
+        self.assertIn("I found 3 procurement finding(s)", result["answer"])
+
+
 if __name__ == "__main__":
     unittest.main()
