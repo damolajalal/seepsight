@@ -43,6 +43,8 @@ class AskEngineTests(unittest.TestCase):
         result = answer_question(self.workspace, "Which supplier has the highest potential exposure?")
         self.assertIn("Northstar Supplies", result["answer"])
         self.assertIn("120,000.00", result["answer"])
+        self.assertNotIn("NGN", result["answer"])
+        self.assertNotIn("₦", result["answer"])
         self.assertIsNotNone(result["table"])
 
     def test_supplier_specific_question_uses_grouped_finding_supplier_names(self):
