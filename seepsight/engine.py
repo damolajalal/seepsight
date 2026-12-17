@@ -3096,16 +3096,54 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                     po_id=item.po_id or None)
 
     if not orders.empty and not contracts.empty:
-        join_keys = [key for key in ("contract_id", "product_id") if key in orders.columns and key in contracts.columns]
-        if "contract_id" in join_keys:
+        # A contract ID alone is not sufficient when the source also supplies
+        # product, supplier, currency or unit context. Match every comparable
+        # context field, and skip rather than silently apply a mismatched master.
+        join_keys = ["contract_id"] if "contract_id" in orders.columns and "contract_id" in contracts.columns else []
+        context_problem = None
+        for key in ("product_id",):
+            left, right = key in orders.columns, key in contracts.columns
+            if left != right:
+                context_problem = f"{key} is present on only one side"
+                break
+            if left and key not in join_keys:
+                join_keys.append(key)
+        supplier_key = None
+        if "supplier_id" in orders.columns or "supplier_id" in contracts.columns:
+            if "supplier_id" in orders.columns and "supplier_id" in contracts.columns:
+                supplier_key = "supplier_id"
+            elif "supplier" in orders.columns and "supplier" in contracts.columns:
+                supplier_key = "supplier"
+            else:
+                context_problem = context_problem or "supplier identity is not comparable across orders and contracts"
+        elif "supplier" in orders.columns or "supplier" in contracts.columns:
+            if "supplier" in orders.columns and "supplier" in contracts.columns:
+                supplier_key = "supplier"
+            else:
+                context_problem = context_problem or "supplier identity is present on only one side"
+        if supplier_key and supplier_key not in join_keys:
+            join_keys.append(supplier_key)
+        for key in ("currency", "unit_of_measure"):
+            left, right = key in orders.columns, key in contracts.columns
+            if left != right:
+                context_problem = context_problem or f"{key} is present on only one side"
+            elif left and key not in join_keys:
+                join_keys.append(key)
+
+        if "contract_id" not in join_keys:
+            warnings.append("Contract controls skipped: orders and contracts do not share a mapped contract_id.")
+        elif context_problem:
+            warnings.append(f"Contract price and expiry controls skipped: {context_problem}; map comparable fields before matching.")
+        else:
             contract_fields = [c for c in (
-                "contract_id", "product_id", "contract_unit_price",
+                "contract_id", "product_id", "supplier_id", "supplier",
+                "currency", "unit_of_measure", "contract_unit_price",
                 "contract_start_date", "contract_end_date",
             ) if c in contracts.columns]
-            contract_master = contracts[contract_fields].copy()
-            contract_master = contract_master.drop_duplicates()
+            contract_master = contracts[contract_fields].drop_duplicates()
             if contract_master.duplicated(join_keys).any():
-                warnings.append("Contract price control skipped: multiple contract records match the same contract/product key; resolve contract versions before comparison.")
+                warnings.append("Contract price control skipped: multiple contract records match the same contract/product/supplier/currency/unit key; resolve contract versions before comparison.")
+                warnings.append("Expired-contract control skipped: multiple contract records match the same contract/product/supplier/currency/unit key; resolve contract versions before assessment.")
             else:
                 comparison = orders.merge(contract_master, on=join_keys, how="left", suffixes=("", "_contract"))
                 if "contract_unit_price" in comparison.columns:
@@ -3114,22 +3152,20 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                         add("Contract price violation", item.supplier,
                             item.evidence + f"; PO unit price {item.po_unit_price:g}, contract unit price {item.contract_unit_price:g}, difference {item.difference_per_unit:g} per unit.",
                             po_id=item.po_id or None)
-        else:
-            warnings.append("Contract price control skipped: orders and contracts do not share a mapped contract_id.")
-        if "contract_id" in join_keys:
-            expiry_fields = [c for c in ("contract_id", "product_id", "contract_end_date") if c in contracts.columns]
-            expiry_master = contracts[expiry_fields].drop_duplicates()
-            if expiry_master.duplicated(join_keys).any():
-                warnings.append("Expired-contract control skipped: multiple contract records match the same contract/product key; resolve contract versions before assessing expiry.")
-            elif "contract_end_date" not in expiry_master.columns:
-                warnings.append("Expired-contract control skipped: the contracts dataset has no mapped contract expiry date.")
-            else:
-                expiry_comparison = orders.merge(expiry_master, on=join_keys, how="left", suffixes=("", "_contract"))
-                expiry_findings = detect_purchases_against_expired_contracts(expiry_comparison)
-                for item in expiry_findings.itertuples():
-                    add("Purchase against expired contract", item.supplier,
-                        item.evidence + f"; PO {item.po_id}, contract {item.contract_id}, PO date {item.po_date}, contract expiry {item.contract_end_date}.",
-                        po_id=item.po_id or None, first_seen=item.po_date)
+                if "contract_end_date" not in contract_master.columns:
+                    warnings.append("Expired-contract control skipped: the contracts dataset has no mapped contract expiry date.")
+                else:
+                    expiry_fields = [c for c in contract_fields if c in (
+                        "contract_id", "product_id", "supplier_id", "supplier",
+                        "currency", "unit_of_measure", "contract_end_date",
+                    )]
+                    expiry_master = contracts[expiry_fields].drop_duplicates()
+                    expiry_comparison = orders.merge(expiry_master, on=join_keys, how="left", suffixes=("", "_contract"))
+                    expiry_findings = detect_purchases_against_expired_contracts(expiry_comparison)
+                    for item in expiry_findings.itertuples():
+                        add("Purchase against expired contract", item.supplier,
+                            item.evidence + f"; PO {item.po_id}, contract {item.contract_id}, PO date {item.po_date}, contract expiry {item.contract_end_date}.",
+                            po_id=item.po_id or None, first_seen=item.po_date)
     if not receipts.empty:
         quality_findings = detect_rejected_or_poor_quality_receipts(receipts)
         for item in quality_findings.itertuples():
