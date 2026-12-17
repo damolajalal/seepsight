@@ -699,25 +699,29 @@ def detect_invoice_quantity_overbilling(
         return pd.DataFrame(columns=columns)
 
     invoice, receipt = invoices.copy(), receipts.copy()
-    context_pairs = (
-        ("supplier_id", "supplier_id"),
-        ("supplier", "supplier"),
-        ("currency", "currency"),
-        ("unit_of_measure", "unit_of_measure"),
-    )
     context = []
-    for left, right in context_pairs:
-        left_present, right_present = left in invoice.columns, right in receipt.columns
+    has_supplier_ids = (
+        "supplier_id" in invoice.columns and "supplier_id" in receipt.columns
+    )
+    has_supplier_names = (
+        "supplier" in invoice.columns and "supplier" in receipt.columns
+    )
+    any_supplier_context = bool(
+        {"supplier_id", "supplier"} & (set(invoice.columns) | set(receipt.columns))
+    )
+    if has_supplier_ids:
+        context.append("supplier_id")
+    elif has_supplier_names:
+        context.append("supplier")
+    elif any_supplier_context:
+        return pd.DataFrame(columns=columns)
+
+    for column in ("currency", "unit_of_measure"):
+        left_present, right_present = column in invoice.columns, column in receipt.columns
         if left_present != right_present:
             return pd.DataFrame(columns=columns)
         if left_present:
-            # Prefer stable supplier IDs; if both names and IDs exist, the ID
-            # is sufficient and avoids splitting spelling variants.
-            if left in {"supplier", "supplier_id"} and (
-                "supplier_id" in invoice.columns and "supplier_id" in receipt.columns
-            ):
-                continue
-            context.append(left)
+            context.append(column)
 
     invoice["_qty"] = pd.to_numeric(invoice["invoice_qty"], errors="coerce")
     receipt["_qty"] = pd.to_numeric(receipt[receipt_qty], errors="coerce")
