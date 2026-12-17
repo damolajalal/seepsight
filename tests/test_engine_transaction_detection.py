@@ -315,7 +315,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
                 "po_id": "PO-SAV-001", "supplier": "Supplier A", "supplier_id": "SUP-A",
                 "po_date": "2026-02-01", "ordered_qty": 100, "po_unit_price": 110,
                 "contract_id": "CON-SAV-001", "product_id": "ITEM-1",
-                "currency": "NGN", "unit_of_measure": "kg",
+                "currency": "NGN", "unit_of_measure": "kg", "baseline_unit_price": 999,
             }]),
             "contracts": pd.DataFrame([{
                 "contract_id": "CON-SAV-001", "supplier": "Supplier A", "supplier_id": "SUP-A",
@@ -358,6 +358,23 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
         self.assertNotIn("Negotiated savings estimate", set(result["findings"]["finding_type"]))
         self.assertTrue(any("multiple contract records" in warning for warning in result["quality"]["warnings"]))
+
+    def test_order_baseline_cannot_substitute_for_missing_contract_baseline(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-SAV-003", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                "po_date": "2026-02-01", "ordered_qty": 100, "po_unit_price": 110,
+                "contract_id": "CON-SAV-003", "product_id": "ITEM-1",
+                "currency": "NGN", "unit_of_measure": "kg", "baseline_unit_price": 120,
+            }]),
+            "contracts": pd.DataFrame([{
+                "contract_id": "CON-SAV-003", "supplier": "Supplier A", "supplier_id": "SUP-A",
+                "product_id": "ITEM-1", "contract_unit_price": 100,
+                "currency": "NGN", "unit_of_measure": "kg",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        self.assertNotIn("Negotiated savings estimate", set(result["findings"]["finding_type"]))
 
     def test_negotiated_savings_readiness_requires_explicit_baseline_and_full_context(self):
         readiness = engine._supplemental_control_readiness({
