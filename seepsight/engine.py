@@ -2824,6 +2824,17 @@ def _supplemental_control_readiness(typed_tables):
     requisitions = fields("requisitions")
     inventory = fields("inventory")
     budgets = fields("budgets")
+    payment_supplier_fields = payments.intersection({"supplier_id", "supplier"})
+    invoice_supplier_fields = invoices.intersection({"supplier_id", "supplier"})
+    supplier_context_compatible = (
+        not payment_supplier_fields and not invoice_supplier_fields
+        or "supplier_id" in payment_supplier_fields and "supplier_id" in invoice_supplier_fields
+        or "supplier" in payment_supplier_fields and "supplier" in invoice_supplier_fields
+    )
+    payment_currency_context_compatible = ("currency" in payments) == ("currency" in invoices)
+    payment_invoice_context_compatible = (
+        supplier_context_compatible and payment_currency_context_compatible
+    )
 
     invoice_supplier_link = (
         "supplier" in invoices
@@ -2887,17 +2898,12 @@ def _supplemental_control_readiness(typed_tables):
         "Payments exceed invoice amount": (
             has("payments", "invoice_id", "payment_amount")
             and has("invoices", "invoice_id", "invoice_amount")
-            and all(
-                ("supplier_id" in fields("payments")) == ("supplier_id" in fields("invoices"))
-                and ("currency" in fields("payments")) == ("currency" in fields("invoices"))
-                for _ in [0]
-            ),
+            and payment_invoice_context_compatible,
             "needs invoice/payment IDs and amounts, with matching supplier and currency context whenever either source provides those fields",
         ),
         "Payment without matching invoice": (
             has("payments", "invoice_id") and has("invoices", "invoice_id")
-            and ("supplier_id" in fields("payments")) == ("supplier_id" in fields("invoices"))
-            and ("currency" in fields("payments")) == ("currency" in fields("invoices")),
+            and payment_invoice_context_compatible,
             "needs invoice identifiers and comparable supplier/currency context across both datasets",
         ),
         "Purchases against rejected requisitions": (
