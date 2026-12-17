@@ -84,6 +84,36 @@ class AskEngineTests(unittest.TestCase):
         self.assertIn("1 invoice-price finding", result["answer"])
         self.assertIn("20.0000%", result["answer"])
 
+    def test_duplicate_invoice_question_does_not_return_invoice_price_findings(self):
+        self.workspace["findings"] = pd.DataFrame([
+            {"finding_id": "D1", "finding_type": "Duplicate invoice", "supplier": "Northstar Supplies",
+             "invoice_number": "INV-9", "severity": "High", "identified_exposure": 0.0}
+        ])
+        self.workspace["evidence"] = pd.DataFrame([
+            {"finding_id": "D1", "invoice_number": "INV-9", "duplicate_invoice_count": 2}
+        ])
+
+        result = answer_question(self.workspace, "How many duplicate invoices were found?")
+
+        self.assertIn("1 duplicate invoice finding", result["answer"])
+        self.assertIn("INV-9", result["answer"])
+
+    def test_payment_reconciliation_question_uses_matching_finding_type(self):
+        self.workspace["findings"] = pd.DataFrame([
+            {"finding_id": "P1", "finding_type": "Payments exceed invoice amount",
+             "supplier": "Northstar Supplies", "po_id": "PO-9", "severity": "High",
+             "identified_exposure": 45000.0}
+        ])
+        self.workspace["evidence"] = pd.DataFrame([
+            {"finding_id": "P1", "invoice_id": "INV-9", "payment_amount": 145000.0,
+             "invoice_amount": 100000.0}
+        ])
+
+        result = answer_question(self.workspace, "Show payments that exceed invoice amounts")
+
+        self.assertIn("1 payment over invoice finding", result["answer"])
+        self.assertIn("INV-9", result["answer"])
+
     def test_monthly_spend_trend_uses_saved_monthly_values(self):
         self.workspace["monthly"] = pd.DataFrame([
             {"po_month": "2026-08", "spend": 1000000},
