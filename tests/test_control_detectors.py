@@ -63,6 +63,33 @@ def test_contract_price_violation_requires_valid_comparable_prices():
     assert findings.iloc[0]["difference_per_unit"] == 20
 
 
+def test_contract_price_violation_quantifies_only_when_positive_quantity_is_known():
+    data = pd.DataFrame([
+        {
+            "po_id": "PO-QTY-1", "supplier": "Acme", "po_unit_price": 120,
+            "contract_unit_price": 100, "ordered_qty": 50, "currency": "NGN",
+            "unit_of_measure": "kg",
+        },
+        {
+            "po_id": "PO-QTY-2", "supplier": "Acme", "po_unit_price": 120,
+            "contract_unit_price": 100, "ordered_qty": 0, "currency": "NGN",
+            "unit_of_measure": "kg",
+        },
+        {
+            "po_id": "PO-QTY-3", "supplier": "Acme", "po_unit_price": 120,
+            "contract_unit_price": 100, "ordered_qty": None, "currency": "NGN",
+            "unit_of_measure": "kg",
+        },
+    ])
+    findings = detect_contract_price_violations(data)
+    assert len(findings) == 3
+    quantified = findings.set_index("po_id")
+    assert quantified.loc["PO-QTY-1", "potential_overcharge"] == 1000
+    assert quantified.loc["PO-QTY-1", "currency"] == "NGN"
+    assert pd.isna(quantified.loc["PO-QTY-2", "potential_overcharge"])
+    assert pd.isna(quantified.loc["PO-QTY-3", "potential_overcharge"])
+
+
 def test_contract_price_violation_respects_contract_dates():
     data = pd.DataFrame([
         {"po_id": "PO-1", "po_date": "2026-02-01", "contract_start_date": "2026-01-01",
