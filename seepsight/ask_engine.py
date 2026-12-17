@@ -315,7 +315,7 @@ def answer_question(workspace, question):
     financial_controls = [
         (r"duplicate\s+(?:supplier\s+)?invoices?|repeated\s+invoices?", "Duplicate invoice", "duplicate-invoice"),
         (r"duplicate\s+(?:payment\s+)?references?|repeated\s+payment\s+references?", "Duplicate payment reference", "duplicate-payment-reference"),
-        (r"payments?\s+(?:exceed|exceeded|above)\s+(?:the\s+)?invoice|overpaid\s+invoices?", "Payments exceed invoice amount", "payment-over-invoice"),
+        (r"payments?\s+(?:that\s+)?(?:exceed|exceeded|above)\s+(?:the\s+)?invoice|overpaid\s+invoices?", "Payments exceed invoice amount", "payment over invoice"),
         (r"payments?\s+without\s+(?:a\s+)?matching\s+invoices?|unmatched\s+payments?", "Payment without matching invoice", "unmatched-payment"),
         (r"duplicate\s+(?:purchase\s+)?orders?|repeated\s+purchase\s+orders?", "Duplicate purchase order", "duplicate-purchase-order"),
     ]
@@ -327,10 +327,23 @@ def answer_question(workspace, question):
             ]
             if subset.empty:
                 return finish(f"No {label.replace('-', ' ')} findings were recorded in this analysis.")
-            rows = [
-                plain.what_we_found(row, _evidence_for(evidence, row.get("finding_id")), currency)
-                for _, row in subset.iterrows()
-            ]
+            rows = []
+            for _, row in subset.iterrows():
+                details = []
+                for field, label in (
+                    ("supplier", "Supplier"),
+                    ("po_id", "PO"),
+                    ("invoice_id", "Invoice"),
+                    ("invoice_number", "Invoice"),
+                    ("payment_reference", "Payment reference"),
+                ):
+                    value = row.get(field)
+                    if value is not None and not pd.isna(value) and str(value).strip():
+                        details.append(f"{label}: {value}")
+                amount = row.get("identified_exposure")
+                if amount is not None and not pd.isna(amount):
+                    details.append(f"Potential exposure: {currency} {float(amount):,.2f}" if currency else f"Potential exposure: {float(amount):,.2f}")
+                rows.append("; ".join(details) if details else f"Finding ID: {row.get('finding_id', 'Not supplied')}")
             table_cols = [c for c in ("finding_type", "supplier", "po_id", "invoice_id", "invoice_number", "payment_reference", "severity", "identified_exposure") if c in subset.columns]
             table = subset[table_cols].copy() if table_cols else None
             return finish(f"I found {len(rows)} {label.replace('-', ' ')} finding(s):\\n" + "\\n".join(f"• {line}" for line in rows), table)
