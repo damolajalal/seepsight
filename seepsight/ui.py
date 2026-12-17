@@ -410,12 +410,12 @@ def chip(text, kind="blue"):
 # =========================================================
 
 def money(cur, v):
-    """Format currency values consistently."""
+    """Format financial values as plain numbers without currency labels."""
 
     try:
-        return f"{cur} {float(v):,.0f}"
+        return f"{float(v):,.0f}"
     except (TypeError, ValueError):
-        return f"{cur} 0"
+        return "0"
 
 
 # =========================================================

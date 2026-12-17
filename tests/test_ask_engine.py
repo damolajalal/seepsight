@@ -42,7 +42,9 @@ class AskEngineTests(unittest.TestCase):
     def test_supplier_exposure_answer_uses_saved_company_values(self):
         result = answer_question(self.workspace, "Which supplier has the highest potential exposure?")
         self.assertIn("Northstar Supplies", result["answer"])
-        self.assertIn("NGN 120,000.00", result["answer"])
+        self.assertIn("120,000.00", result["answer"])
+        self.assertNotIn("NGN", result["answer"])
+        self.assertNotIn("₦", result["answer"])
         self.assertIsNotNone(result["table"])
 
     def test_supplier_specific_question_uses_grouped_finding_supplier_names(self):
@@ -67,7 +69,7 @@ class AskEngineTests(unittest.TestCase):
         )
 
         self.assertIn("Cedarline Traders", result["answer"])
-        self.assertIn("NGN 70,000.00", result["answer"])
+        self.assertIn("70,000.00", result["answer"])
         self.assertIn("1 finding group", result["answer"])
 
     def test_issue_type_exposure_question_ranks_finding_types(self):
@@ -75,7 +77,7 @@ class AskEngineTests(unittest.TestCase):
             self.workspace, "Which issue type contributes the most exposure?"
         )
         self.assertIn("Invoice price above PO price", result["answer"])
-        self.assertIn("NGN 120,000.00", result["answer"])
+        self.assertIn("120,000.00", result["answer"])
         self.assertIsNotNone(result["table"])
         self.assertEqual(result["table"].iloc[0]["Issue type"], "Invoice price above PO price")
 
@@ -92,7 +94,7 @@ class AskEngineTests(unittest.TestCase):
         ])
         result = answer_question(self.workspace, "How has purchasing spend changed over time?")
         self.assertIn("increased", result["answer"])
-        self.assertIn("NGN 500,000.00", result["answer"])
+        self.assertIn("500,000.00", result["answer"])
         self.assertIn("50.0%", result["answer"])
         self.assertEqual(len(result["table"]), 3)
 
