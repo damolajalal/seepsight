@@ -464,3 +464,54 @@ def test_duplicate_invoice_falls_back_to_invoice_number_when_invoice_id_is_blank
     findings = detect_duplicate_invoices(data)
     assert len(findings) == 1
     assert findings.iloc[0]["document_id"] == "inv-fallback"
+
+
+
+def test_payment_overage_counts_only_confirmed_payment_statuses():
+    payments = pd.DataFrame([
+        {"invoice_id": "INV-SETTLE", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 70, "payment_status": "Paid"},
+        {"invoice_id": "INV-SETTLE", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 50, "payment_status": "Settled"},
+        {"invoice_id": "INV-SETTLE", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 900, "payment_status": "Pending"},
+        {"invoice_id": "INV-SETTLE", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 800, "payment_status": "Processing"},
+        {"invoice_id": "INV-SETTLE", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 700, "payment_status": ""},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-SETTLE", "supplier_id": "S1", "currency": "NGN",
+         "invoice_amount": 100},
+    ])
+    findings = detect_invoice_payment_overages(payments, invoices)
+    assert len(findings) == 1
+    assert findings.iloc[0]["paid_amount"] == 120
+    assert findings.iloc[0]["overpayment_amount"] == 20
+
+
+def test_unmatched_payment_control_ignores_pending_and_processing_transactions():
+    payments = pd.DataFrame([
+        {"payment_id": "P-PAID", "invoice_id": "INV-MISSING",
+         "payment_amount": 100, "payment_status": "Paid"},
+        {"payment_id": "P-PENDING", "invoice_id": "INV-MISSING",
+         "payment_amount": 100, "payment_status": "Pending"},
+        {"payment_id": "P-PROCESSING", "invoice_id": "INV-MISSING",
+         "payment_amount": 100, "payment_status": "Processing"},
+    ])
+    invoices = pd.DataFrame([{"invoice_id": "INV-OTHER", "invoice_amount": 100}])
+    findings = detect_payments_without_matching_invoice(payments, invoices)
+    assert set(findings["payment_id"]) == {"P-PAID"}
+
+
+def test_duplicate_payment_reference_falls_back_to_payment_id_per_row():
+    payments = pd.DataFrame([
+        {"payment_reference": None, "payment_id": "BANK-FALLBACK",
+         "supplier_id": "S1", "currency": "NGN", "payment_amount": 50},
+        {"payment_reference": "", "payment_id": " bank-fallback ",
+         "supplier_id": "S1", "currency": "NGN", "payment_amount": 50},
+    ])
+    findings = detect_duplicate_payments(payments)
+    assert len(findings) == 1
+    assert findings.iloc[0]["payment_reference"] == "bank-fallback"
+    assert findings.iloc[0]["record_count"] == 2
