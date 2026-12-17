@@ -369,6 +369,9 @@ DEFAULT_CONFIG = dict(
     defect_high_rate=0.10,       # review severity threshold; configurable per company
     defect_medium_rate=0.03,     # review severity threshold; configurable per company
     accept_score=0.60,           # minimum confidence to accept a column match automatically
+    statistical_min_group_size=6, # minimum comparable observations for robust outlier screening
+    robust_z_threshold=3.5,      # modified z-score threshold when MAD is non-zero
+    iqr_multiplier=1.5,          # Tukey fence multiplier when MAD is zero
 )
 
 DETECTORS = {   # fields each detector needs
@@ -384,6 +387,8 @@ DETECTORS = {   # fields each detector needs
     "Missing defect information": ["po_status", "defective_units"],
     "Invalid delivery date sequence": ["po_date", "received_date"],
     "Delivery status inconsistency": ["po_status"],
+    "Statistical unit-price outlier": ["po_unit_price", "product or category peer key", "at least 6 comparable records"],
+    "Unusual order quantity": ["ordered_qty", "product or category peer key", "at least 6 comparable records"],
 }
 
 # ---------------------------------------------------------------- reading files
@@ -947,6 +952,57 @@ def detect(led, config=None):
                     "Reconcile the order status against the goods-received record.",
                 )
                 rows[-1]["severity"] = "Medium"
+
+    # Robust statistical screening. Compare like-for-like product/category peers only;
+    # do not compare unrelated commodities or treat small samples as reliable baselines.
+    def detect_peer_outliers(field, finding_type, description):
+        group_field = next((name for name in ("product_id", "sku", "product", "category")
+                            if name in led.columns and led[name].notna().any()), None)
+        if group_field is None or field not in led.columns:
+            return
+        minimum = int(cfg.get("statistical_min_group_size", 6))
+        z_limit = float(cfg.get("robust_z_threshold", 3.5))
+        iqr_multiplier = float(cfg.get("iqr_multiplier", 1.5))
+        numeric = pd.to_numeric(led[field], errors="coerce")
+        for peer_value, peer_rows in led.groupby(group_field, dropna=True, sort=False):
+            values = numeric.loc[peer_rows.index].dropna()
+            if len(values) < minimum:
+                continue
+            median = float(values.median())
+            mad = float((values - median).abs().median())
+            q1, q3 = float(values.quantile(0.25)), float(values.quantile(0.75))
+            iqr = q3 - q1
+            if mad > 0:
+                scores = 0.67448975 * (numeric.loc[peer_rows.index] - median) / mad
+                candidates = scores[scores.abs() >= z_limit]
+                for idx, score in candidates.items():
+                    value = safe_amount(numeric.loc[idx])
+                    severity = "High" if abs(float(score)) >= z_limit * 1.5 else "Medium"
+                    add_transaction(
+                        finding_type, idx,
+                        f"{description} {value:,.4g} is a statistical outlier within {group_field} '{peer_value}': "
+                        f"peer median {median:,.4g}, robust z-score {float(score):.2f}, "
+                        f"peer sample {len(values)}. Statistical screening only; verify specification, unit and context.",
+                    )
+                    rows[-1]["severity"] = severity
+            elif iqr > 0:
+                lower, upper = q1 - iqr_multiplier * iqr, q3 + iqr_multiplier * iqr
+                peer_values = numeric.loc[peer_rows.index]
+                candidates = peer_values[(peer_values < lower) | (peer_values > upper)]
+                for idx, raw_value in candidates.items():
+                    value = safe_amount(raw_value)
+                    add_transaction(
+                        finding_type, idx,
+                        f"{description} {value:,.4g} is outside the peer IQR fences "
+                        f"[{lower:,.4g}, {upper:,.4g}] for {group_field} '{peer_value}' "
+                        f"(median {median:,.4g}; peer sample {len(values)}). Verify comparability and source data.",
+                    )
+                    rows[-1]["severity"] = "Medium"
+
+    # Prices and quantities are screened separately; a price baseline needs a
+    # product/category key and enough comparable observations to be meaningful.
+    detect_peer_outliers("po_unit_price", "Statistical unit-price outlier", "Unit price")
+    detect_peer_outliers("ordered_qty", "Unusual order quantity", "Ordered quantity")
 
     # Defect and compliance controls. Missing values are unknown, never treated as zero/compliant.
     if available(["ordered_qty", "defective_units"]):
