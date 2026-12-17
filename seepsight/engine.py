@@ -904,7 +904,8 @@ def detect(led, config=None):
             "failed", "fail", "false", "0", "rejected", "breach", "nonconforming",
         }
         for idx, row in led.iterrows():
-            status = str(row.get("compliance_status") or "").strip().casefold()
+            status_value = row.get("compliance_status")
+            status = "" if pd.isna(status_value) else str(status_value).strip().casefold()
             if status not in non_compliant_values:
                 continue
             add_transaction(
