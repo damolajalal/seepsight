@@ -2851,6 +2851,22 @@ def _supplemental_control_readiness(typed_tables):
         or ({"po_id"} <= returns and {"po_id", "supplier_id"} <= orders)
     )
     receipt_quantity = bool(receipts.intersection({"accepted_qty", "received_qty"}))
+    receipt_supplier_fields = receipts.intersection({"supplier_id", "supplier"})
+    invoice_supplier_fields_for_receipts = invoices.intersection({"supplier_id", "supplier"})
+    receipt_supplier_compatible = (
+        not receipt_supplier_fields and not invoice_supplier_fields_for_receipts
+        or "supplier_id" in receipt_supplier_fields
+        and "supplier_id" in invoice_supplier_fields_for_receipts
+        or "supplier" in receipt_supplier_fields
+        and "supplier" in invoice_supplier_fields_for_receipts
+    )
+    receipt_currency_compatible = ("currency" in invoices) == ("currency" in receipts)
+    receipt_uom_compatible = ("unit_of_measure" in invoices) == ("unit_of_measure" in receipts)
+    receipt_product_compatible = ("product_id" in invoices) == ("product_id" in receipts)
+    receipt_context_compatible = (
+        receipt_supplier_compatible and receipt_currency_compatible
+        and receipt_uom_compatible and receipt_product_compatible
+    )
     budget_amount = (
         "po_total_amount" in orders
         or {"ordered_qty", "po_unit_price"} <= orders
@@ -2913,8 +2929,9 @@ def _supplemental_control_readiness(typed_tables):
         ),
         "Invoice quantity exceeds accepted receipt": (
             has("invoices", "po_id", "invoice_qty")
-            and has("receipts", "po_id") and receipt_quantity,
-            "needs invoice PO IDs/quantities and receipt PO IDs/accepted or received quantities",
+            and has("receipts", "po_id") and receipt_quantity
+            and receipt_context_compatible,
+            "needs invoice PO IDs/quantities and receipt PO IDs/accepted or received quantities, with comparable supplier, currency, unit and product context whenever supplied",
         ),
         "Purchase commitments exceed approved budget": (
             has("orders", "po_date", "currency") and budget_amount
