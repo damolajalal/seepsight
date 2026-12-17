@@ -316,6 +316,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
                 "po_date": "2026-02-01", "ordered_qty": 100, "po_unit_price": 110,
                 "contract_id": "CON-SAV-001", "product_id": "ITEM-1",
                 "currency": "NGN", "unit_of_measure": "kg", "baseline_unit_price": 999,
+                "contract_unit_price": 777,
             }]),
             "contracts": pd.DataFrame([{
                 "contract_id": "CON-SAV-001", "supplier": "Supplier A", "supplier_id": "SUP-A",
@@ -333,6 +334,9 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertEqual(row["leakage"], 1000)
         self.assertEqual(row["severity"], "Medium")
         self.assertIn("not realised cash savings", row["evidence"])
+        contract_price = findings[findings["finding_type"] == "Contract price violation"]
+        self.assertEqual(len(contract_price), 1)
+        self.assertIn("contract unit price 100", contract_price.iloc[0]["evidence"])
 
     def test_negotiated_savings_skips_ambiguous_contract_versions(self):
         result = engine.onboard_tables({
