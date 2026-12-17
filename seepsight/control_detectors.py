@@ -942,3 +942,66 @@ def detect_unapproved_price_amendments(frame: pd.DataFrame) -> pd.DataFrame:
             ),
         })
     return pd.DataFrame(rows, columns=columns)
+
+
+def compare_supplier_quotations(frame: pd.DataFrame) -> pd.DataFrame:
+    """Compare quotes within matching requisition/product/currency/unit groups.
+
+    One latest dated quote per supplier is used. Without quote dates, duplicate
+    supplier quotes make the comparison ambiguous and that group is skipped.
+    This is a competitiveness signal, not proof of savings or misconduct.
+    """
+    columns = ["control", "requisition_id", "product_key", "currency", "unit_of_measure",
+               "supplier_count", "lowest_supplier", "lowest_quote", "highest_supplier",
+               "highest_quote", "spread_amount", "spread_pct", "quote_date", "evidence"]
+    if frame.empty:
+        return pd.DataFrame(columns=columns)
+    product_field = "product_id" if "product_id" in frame.columns else "product" if "product" in frame.columns else None
+    supplier_field = "supplier_id" if "supplier_id" in frame.columns else "supplier" if "supplier" in frame.columns else None
+    if product_field is None or supplier_field is None or not {"requisition_id", "currency", "quote_unit_price"}.issubset(frame.columns):
+        return pd.DataFrame(columns=columns)
+    work = frame.copy()
+    for field in ("requisition_id", product_field, supplier_field, "currency"):
+        work[field] = work[field].astype("string").str.strip()
+    work["_price"] = pd.to_numeric(work["quote_unit_price"], errors="coerce")
+    work["_currency"] = work["currency"].str.upper()
+    work["_product"] = work[product_field].str.casefold()
+    work["_supplier"] = work[supplier_field].str.casefold()
+    work["_unit"] = work["unit_of_measure"].astype("string").str.strip().str.casefold() if "unit_of_measure" in work else ""
+    valid = (work["requisition_id"].notna() & work["requisition_id"].ne("")
+             & work["_product"].notna() & work["_product"].ne("")
+             & work["_supplier"].notna() & work["_supplier"].ne("")
+             & work["_currency"].notna() & work["_currency"].ne("")
+             & work["_price"].notna() & (work["_price"] >= 0))
+    work = work.loc[valid].copy()
+    rows = []
+    for keys, group in work.groupby(["requisition_id", "_product", "_currency", "_unit"], dropna=False, sort=False):
+        if group["_supplier"].nunique() < 2:
+            continue
+        if group["_supplier"].duplicated(keep=False).any():
+            if "quote_date" not in group.columns:
+                continue
+            group["_date"] = pd.to_datetime(group["quote_date"], errors="coerce")
+            if group["_date"].isna().any():
+                continue
+            group = group.sort_values("_date").drop_duplicates("_supplier", keep="last")
+        if group["_supplier"].nunique() < 2:
+            continue
+        low, high = group.loc[group["_price"].idxmin()], group.loc[group["_price"].idxmax()]
+        lowest, highest = float(low["_price"]), float(high["_price"])
+        spread = highest - lowest
+        pct = spread / lowest * 100.0 if lowest > 0 else float("nan")
+        dates = pd.to_datetime(group["quote_date"], errors="coerce").dropna() if "quote_date" in group else pd.Series(dtype="datetime64[ns]")
+        req, product, currency, unit = keys
+        evidence = (f"{group['_supplier'].nunique()} comparable supplier quotes for requisition {req}, product {product}, currency {currency}, unit {unit or 'not recorded'}. Lowest {lowest:g} ({low[supplier_field]}); highest {highest:g} ({high[supplier_field]}). Price spread {spread:g} ({pct:.1f}% above the lowest quote)."
+                    if pd.notna(pct) else f"{group['_supplier'].nunique()} comparable quotes; lowest {lowest:g}, highest {highest:g}; percentage spread unavailable because the lowest quote is zero.")
+        rows.append({
+            "control": "Supplier quotation comparison", "requisition_id": str(req),
+            "product_key": str(product), "currency": str(currency), "unit_of_measure": str(unit),
+            "supplier_count": int(group["_supplier"].nunique()),
+            "lowest_supplier": str(low[supplier_field]), "lowest_quote": lowest,
+            "highest_supplier": str(high[supplier_field]), "highest_quote": highest,
+            "spread_amount": spread, "spread_pct": pct,
+            "quote_date": dates.max() if not dates.empty else None, "evidence": evidence,
+        })
+    return pd.DataFrame(rows, columns=columns)
