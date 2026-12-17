@@ -330,7 +330,7 @@ def answer_question(workspace, question):
             rows = []
             for _, row in subset.iterrows():
                 details = []
-                for field, label in (
+                for field, field_label in (
                     ("supplier", "Supplier"),
                     ("po_id", "PO"),
                     ("invoice_id", "Invoice"),
@@ -339,7 +339,7 @@ def answer_question(workspace, question):
                 ):
                     value = row.get(field)
                     if value is not None and not pd.isna(value) and str(value).strip():
-                        details.append(f"{label}: {value}")
+                        details.append(f"{field_label}: {value}")
                 amount = row.get("identified_exposure")
                 if amount is not None and not pd.isna(amount):
                     details.append(f"Potential exposure: {currency} {float(amount):,.2f}" if currency else f"Potential exposure: {float(amount):,.2f}")
