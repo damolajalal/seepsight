@@ -336,7 +336,15 @@ def answer_question(workspace, question):
             return finish(f"I found {len(rows)} {label.replace('-', ' ')} finding(s):\\n" + "\\n".join(f"• {line}" for line in rows), table)
 
     # Invoice price / overbilling.
-    if _contains(text, [r"invoice", r"overpric", r"overbill", r"charged", r"price discrep"]):
+    if (
+        _contains(text, [r"invoice", r"overpric", r"overbill", r"charged", r"price discrep"])
+        and not _contains(text, [
+            r"duplicate\\s+(?:supplier\\s+)?invoices?", r"repeated\\s+invoices?",
+            r"payments?\\s+(?:exceed|exceeded|above)\\s+(?:the\\s+)?invoice",
+            r"overpaid\\s+invoices?", r"payments?\\s+without\\s+(?:a\\s+)?matching\\s+invoices?",
+            r"unmatched\\s+payments?",
+        ])
+    ):
         subset = findings[findings.get("finding_type", pd.Series(index=findings.index, dtype=str)).astype(str).eq("Invoice price above PO price")]
         if subset.empty:
             return finish("No invoice-price-above-order findings were recorded in this analysis.")
