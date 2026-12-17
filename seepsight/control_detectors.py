@@ -399,10 +399,17 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
     paid = p.groupby(keys, dropna=False)["_paid"].sum().reset_index(name="paid_amount")
     # Keep display values tied to the exact normalized reconciliation key.
     display_columns = []
-    for source, target in (("supplier_id", "_supplier_display"), ("currency", "_currency_display")):
-        if source in i.columns:
-            i[target] = i[source]
-            display_columns.append(target)
+    supplier_display_column = (
+        "supplier_id" if "supplier_id" in i.columns
+        else "supplier" if "supplier" in i.columns
+        else None
+    )
+    if supplier_display_column:
+        i["_supplier_display"] = i[supplier_display_column]
+        display_columns.append("_supplier_display")
+    if "currency" in i.columns:
+        i["_currency_display"] = i["currency"]
+        display_columns.append("_currency_display")
     # Do not collapse multiple invoice records with the same reconciliation key.
     inv = i[keys + ["_invoice_total", "invoice_id"] + display_columns].drop_duplicates()
     if inv.duplicated(keys).any():
