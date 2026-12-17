@@ -25,7 +25,14 @@ def frame(name):
     value = w.get(name)
     return value.copy() if isinstance(value, pd.DataFrame) else pd.DataFrame()
 
+# Streamlit assigns element IDs from chart configuration. Several sections can
+# render the same Plotly figure, so give each chart instance a stable,
+# page-local unique key to prevent DuplicateElementId crashes.
+_chart_instance = 0
+
+
 def show_chart(data, question, empty_message):
+    global _chart_instance
     if data.empty:
         st.info(empty_message)
         return
@@ -33,7 +40,12 @@ def show_chart(data, question, empty_message):
     if figure is None:
         st.info("There is not enough comparable information in these records to build this chart yet.")
     else:
-        st.plotly_chart(figure, use_container_width=True)
+        _chart_instance += 1
+        st.plotly_chart(
+            figure,
+            use_container_width=True,
+            key=f"analysis_plotly_chart_{_chart_instance}",
+        )
 
 monthly = frame("monthly")
 findings = frame("findings")
