@@ -387,8 +387,8 @@ DETECTORS = {   # fields each detector needs
     "Missing defect information": ["po_status", "defective_units"],
     "Invalid delivery date sequence": ["po_date", "received_date"],
     "Delivery status inconsistency": ["po_status"],
-    "Statistical unit-price outlier": ["po_unit_price", "product or category peer key", "at least 6 comparable records"],
-    "Unusual order quantity": ["ordered_qty", "product or category peer key", "at least 6 comparable records"],
+    "Statistical unit-price outlier": ["po_unit_price"],
+    "Unusual order quantity": ["ordered_qty"],
 }
 
 # ---------------------------------------------------------------- reading files
@@ -841,6 +841,13 @@ def quality_report(raw_rows, ledger, mapping, dropped, config):
     q["detectors"] = {}
     for name, need in DETECTORS.items():
         missing = [f for f in need if f not in ledger.columns or ledger[f].notna().mean() < 0.3]
+        if name in {"Statistical unit-price outlier", "Unusual order quantity"}:
+            peer_fields = ("product_id", "sku", "product", "category")
+            peer_field = next((field for field in peer_fields if field in ledger.columns
+                               and ledger[field].notna().sum() >= DEFAULT_CONFIG["statistical_min_group_size"]
+                               and ledger.groupby(field, dropna=True).size().max() >= DEFAULT_CONFIG["statistical_min_group_size"]), None)
+            if peer_field is None:
+                missing.append("at least 6 comparable product/category records")
         q["detectors"][name] = "ready" if not missing else "skipped - needs: " + ", ".join(missing)
     return q
 
@@ -956,11 +963,12 @@ def detect(led, config=None):
     # Robust statistical screening. Compare like-for-like product/category peers only;
     # do not compare unrelated commodities or treat small samples as reliable baselines.
     def detect_peer_outliers(field, finding_type, description):
+        minimum = int(cfg.get("statistical_min_group_size", 6))
         group_field = next((name for name in ("product_id", "sku", "product", "category")
-                            if name in led.columns and led[name].notna().any()), None)
+                            if name in led.columns and led[name].notna().sum() >= minimum
+                            and led.groupby(name, dropna=True).size().max() >= minimum), None)
         if group_field is None or field not in led.columns:
             return
-        minimum = int(cfg.get("statistical_min_group_size", 6))
         z_limit = float(cfg.get("robust_z_threshold", 3.5))
         iqr_multiplier = float(cfg.get("iqr_multiplier", 1.5))
         numeric = pd.to_numeric(led[field], errors="coerce")
