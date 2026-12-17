@@ -295,7 +295,7 @@ TABLE_FIELDS = {
     "payments": ["payment_id", "payment_reference", "invoice_id", "po_id", "supplier_id", "payment_date", "payment_amount", "payment_status", "payment_method", "bank_reference", "processed_by", "currency"],
     "requisitions": ["requisition_id", "po_id", "requester", "requesting_department", "department", "product_id", "requisition_date", "requisition_qty", "requisition_unit_price", "estimated_total_amount", "needed_by_date", "requisition_status", "approved_by", "approved_date"],
     "contracts": ["contract_id", "supplier_id", "supplier", "product_id", "product", "contract_title", "contract_category", "contract_start_date", "contract_end_date", "contract_unit_price", "price_basis", "price_change_requires_amendment", "contract_value", "contract_status", "signed_by", "payment_terms", "currency"],
-    "quotations": ["quote_id", "requisition_id", "supplier_id", "supplier", "product_id", "quote_date", "quote_unit_price", "currency"],
+    "quotations": ["quote_id", "requisition_id", "supplier_id", "supplier", "product_id", "quote_date", "quote_unit_price", "currency", "unit_of_measure"],
     "returns": ["return_id", "po_id", "product_id", "supplier_id", "return_date", "return_qty", "return_reason"],
     "branches": ["branch_id", "branch", "state", "region", "address", "city", "branch_type", "manager_name", "opened_date", "branch_status"],
     "price_amendments": ["amendment_id", "po_id", "contract_id", "supplier_id", "product_id", "original_unit_price", "amended_unit_price", "effective_date", "amendment_approval_date", "amendment_approved_by", "approval_status", "amendment_reason", "currency"],
@@ -2825,6 +2825,7 @@ def _supplemental_control_readiness(typed_tables):
     inventory = fields("inventory")
     budgets = fields("budgets")
     price_amendments = fields("price_amendments")
+    quotations = fields("quotations")
     payment_supplier_fields = payments.intersection({"supplier_id", "supplier"})
     invoice_supplier_fields = invoices.intersection({"supplier_id", "supplier"})
     supplier_context_compatible = (
@@ -2890,6 +2891,12 @@ def _supplemental_control_readiness(typed_tables):
         "Unapproved price amendments": (
             has("price_amendments", "approval_status", "amended_unit_price"),
             "needs price amendment records, amended unit prices and explicit approval status",
+        ),
+        "Supplier quotation comparison": (
+            has("quotations", "requisition_id", "quote_unit_price", "currency")
+            and any_field("quotations", "product_id", "product")
+            and any_field("quotations", "supplier_id", "supplier"),
+            "needs requisition-linked quotes with product, supplier, price and currency; unit and comparable quote dates improve matching",
         ),
         "Purchases against expired contracts": (
             has("orders", "contract_id", "po_date")
@@ -2963,7 +2970,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_purchases_against_rejected_requisitions,
         detect_invoice_quantity_overbilling,
         detect_purchase_commitments_over_budget,
-        detect_unapproved_price_amendments,
+        detect_unapproved_price_amendments, compare_supplier_quotations,
     )
 
     rows, warnings = [], []
@@ -2975,6 +2982,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     receipts = typed_tables.get("receipts", pd.DataFrame()).copy()
     budgets = typed_tables.get("budgets", pd.DataFrame()).copy()
     price_amendments = typed_tables.get("price_amendments", pd.DataFrame()).copy()
+    quotations = typed_tables.get("quotations", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None,
             leakage=0.0, orders_held=0.0, review_amount=0.0, severity="Low"):
@@ -3101,6 +3109,17 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 add("Purchase from unapproved supplier", item.supplier,
                     item.evidence + f"; recorded status: {item.supplier_status}.",
                     po_id=item.po_id or None)
+
+    if not quotations.empty:
+        quote_comparisons = compare_supplier_quotations(quotations)
+        for item in quote_comparisons.itertuples():
+            add(
+                "Supplier quotation comparison",
+                f"Requisition {item.requisition_id} / Product {item.product_key}",
+                item.evidence,
+                first_seen=item.quote_date,
+                severity="Low",
+            )
 
     if not price_amendments.empty:
         amendment_findings = detect_unapproved_price_amendments(price_amendments)
