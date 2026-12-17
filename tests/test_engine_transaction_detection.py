@@ -247,7 +247,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
 
 
-    def test_onboarding_reports_readiness_for_all_twenty_eight_controls(self):
+    def test_onboarding_reports_readiness_for_all_thirty_one_controls(self):
         orders = pd.DataFrame([{
             "po_id": "PO-READINESS-001",
             "supplier": "Example Supplier",
@@ -261,7 +261,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
         statuses = result["quality"]["detectors"]
 
-        self.assertEqual(len(statuses), 30)
+        self.assertEqual(len(statuses), 31)
         self.assertIn("Short delivery", statuses)
         self.assertIn("Invoice quantity exceeds accepted receipt", statuses)
         self.assertTrue(
