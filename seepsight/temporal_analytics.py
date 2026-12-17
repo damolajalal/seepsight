@@ -186,7 +186,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
     monthly = _frame(workspace.get("monthly"))
     supplier_month = _frame(workspace.get("supplier_month"))
     concentration_question = any(term in lower for term in (
-        "concentration", "concentrated", "dependence", "dependency", "reliance",
+        "concentration", "concentrated", "dependence", "dependent", "dependency", "reliance",
         "reliant", "dominant supplier", "top supplier", "supplier share",
         "single supplier", "supplier exposure",
     ))
