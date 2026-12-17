@@ -139,6 +139,54 @@ class AskEngineTests(unittest.TestCase):
         self.assertIn("severity", result["answer"].lower())
 
 
+    def test_supplier_performance_question_includes_grouped_findings_without_overallocating_exposure(self):
+        self.workspace["findings"] = pd.DataFrame([
+            {
+                "finding_id": "F-GROUP-1",
+                "finding_type": "Short delivery",
+                "entity": "Multiple suppliers",
+                "supplier_names": ["Northstar Supplies", "Cedarline Traders"],
+                "severity": "High",
+                "identified_exposure": 190000.0,
+            }
+        ])
+        self.workspace["evidence"] = pd.DataFrame([
+            {"finding_id": "F-GROUP-1", "supplier": "Cedarline Traders",
+             "exposure": 70000.0},
+        ])
+
+        result = answer_question(
+            self.workspace, "What issues are associated with Cedarline Traders?"
+        )
+
+        self.assertIn("Cedarline Traders appears in 1 finding group", result["answer"])
+        self.assertIn("NGN 70,000.00", result["answer"])
+        self.assertNotIn("NGN 190,000.00", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_grouped_supplier_finding_does_not_claim_unallocated_group_exposure(self):
+        self.workspace["findings"] = pd.DataFrame([
+            {
+                "finding_id": "F-GROUP-2",
+                "finding_type": "Short delivery",
+                "entity": "Multiple suppliers",
+                "supplier_names": ["Cedarline Traders", "Northstar Supplies"],
+                "severity": "High",
+                "identified_exposure": 190000.0,
+            }
+        ])
+        self.workspace["evidence"] = pd.DataFrame([
+            {"finding_id": "F-GROUP-2", "supplier": "Cedarline Traders"},
+        ])
+
+        result = answer_question(
+            self.workspace, "What issues are associated with Cedarline Traders?"
+        )
+
+        self.assertIn("1 finding group", result["answer"])
+        self.assertIn("Supplier-specific exposure is not separately available", result["answer"])
+        self.assertNotIn("NGN 190,000.00", result["answer"])
+
     def test_category_count_questions_do_not_return_workspace_wide_count(self):
         cases = [
             ("How many invoice price discrepancies were found?", "1 invoice-price finding"),
