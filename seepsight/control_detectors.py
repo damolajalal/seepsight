@@ -194,7 +194,8 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
     if not required.issubset(frame.columns) or frame.empty:
         return pd.DataFrame(columns=[
             "control", "source_row", "po_id", "supplier", "po_unit_price",
-            "contract_unit_price", "difference_per_unit", "evidence",
+            "contract_unit_price", "difference_per_unit", "quantity",
+            "currency", "unit_of_measure", "potential_overcharge", "evidence",
         ])
     work = frame.copy()
     work["_po_price"] = pd.to_numeric(work["po_unit_price"], errors="coerce")
@@ -222,6 +223,12 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
             valid &= ~has_date_bound | (order_date.notna() & in_period)
     difference = work["_po_price"] - work["_contract_price"]
     valid &= difference > float(tolerance)
+    quantity = (
+        pd.to_numeric(work["ordered_qty"], errors="coerce")
+        if "ordered_qty" in work.columns else pd.Series(float("nan"), index=work.index)
+    )
+    valid_quantity = quantity.notna() & (quantity > 0)
+    potential_overcharge = (difference * quantity).where(valid_quantity)
     rows = []
     for idx in work.index[valid]:
         row = work.loc[idx]
@@ -233,11 +240,19 @@ def detect_contract_price_violations(frame: pd.DataFrame, tolerance: float = 0.0
             "po_unit_price": float(row["_po_price"]),
             "contract_unit_price": float(row["_contract_price"]),
             "difference_per_unit": float(row["_po_price"] - row["_contract_price"]),
-            "evidence": "PO unit price exceeds the supplied contract unit price; verify product, grade, unit, currency and contract applicability",
+            "quantity": float(quantity.loc[idx]) if valid_quantity.loc[idx] else float("nan"),
+            "currency": str(row.get("currency", "")).strip().upper(),
+            "unit_of_measure": str(row.get("unit_of_measure", "")).strip(),
+            "potential_overcharge": float(potential_overcharge.loc[idx]) if pd.notna(potential_overcharge.loc[idx]) else float("nan"),
+            "evidence": (
+                "PO unit price exceeds the matched contract rate; this is a potential price variance, not confirmed loss or recoverable cash. "
+                "Verify product, grade, unit, currency, contract applicability, receipt quantity, invoices and payments."
+            ),
         })
     return pd.DataFrame(rows, columns=[
         "control", "source_row", "po_id", "supplier", "po_unit_price",
-        "contract_unit_price", "difference_per_unit", "evidence",
+        "contract_unit_price", "difference_per_unit", "quantity",
+        "currency", "unit_of_measure", "potential_overcharge", "evidence",
     ])
 
 
