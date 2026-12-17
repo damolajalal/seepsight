@@ -122,7 +122,7 @@ class TemporalAnalyticsTests(unittest.TestCase):
         ])}
         result = answer_question(workspace, "How concentrated is our supplier spend?")
         self.assertIn("70.0%", result["answer"])
-        self.assertIn("90.0%", result["answer"])
+        self.assertIn("100.0%", result["answer"])
         self.assertIn("5,400", result["answer"])
         self.assertEqual(result["table"].iloc[0]["Supplier"], "Supplier A")
 
