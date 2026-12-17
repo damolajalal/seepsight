@@ -3200,6 +3200,10 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 "contract_start_date", "contract_end_date", "baseline_unit_price",
             ) if c in contracts.columns]
             contract_master = contracts[contract_fields].drop_duplicates()
+            if "baseline_unit_price" in contract_master.columns:
+                contract_master = contract_master.rename(
+                    columns={"baseline_unit_price": "_contract_baseline_unit_price"}
+                )
             if contract_master.duplicated(join_keys).any():
                 warnings.append("Contract price control skipped: multiple contract records match the same contract/product/supplier/currency/unit key; resolve contract versions before comparison.")
                 warnings.append("Expired-contract control skipped: multiple contract records match the same contract/product/supplier/currency/unit key; resolve contract versions before assessment.")
@@ -3211,7 +3215,10 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                         add("Contract price violation", item.supplier,
                             item.evidence + f"; PO unit price {item.po_unit_price:g}, contract unit price {item.contract_unit_price:g}, difference {item.difference_per_unit:g} per unit.",
                             po_id=item.po_id or None)
-                if "baseline_unit_price" in comparison.columns:
+                if "_contract_baseline_unit_price" in comparison.columns:
+                    # Use only the explicit baseline recorded on the matched contract;
+                    # a similarly named PO field must not silently replace it.
+                    comparison["baseline_unit_price"] = comparison["_contract_baseline_unit_price"]
                     savings_estimates = calculate_negotiated_savings(comparison)
                     for item in savings_estimates.itertuples():
                         potential_leakage = (
