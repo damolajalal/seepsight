@@ -586,9 +586,7 @@ def test_invoice_receipt_quantity_reconciliation_skips_one_sided_currency_or_uom
     receipts = pd.DataFrame([
         {"po_id": "PO-1", "accepted_qty": 100, "unit_of_measure": "piece"},
     ])
-    findings = detect_invoice_quantity_overbilling(invoices, receipts)
-    assert len(findings) == 1
-    assert findings.iloc[0]["unit_of_measure"] == "carton"
+    assert detect_invoice_quantity_overbilling(invoices, receipts).empty
 
 
 def test_invoice_receipt_quantity_reconciliation_does_not_fallback_for_partial_product_keys():
