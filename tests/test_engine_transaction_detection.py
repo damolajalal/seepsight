@@ -331,11 +331,12 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertEqual(len(savings), 1)
         row = savings.iloc[0]
         self.assertEqual(row["estimated_savings"], 2000)
-        self.assertEqual(row["leakage"], 1000)
-        self.assertEqual(row["severity"], "Medium")
+        self.assertEqual(row["leakage"], 0)
+        self.assertEqual(row["severity"], "Low")
         self.assertIn("not realised cash savings", row["evidence"])
         contract_price = findings[findings["finding_type"] == "Contract price violation"]
         self.assertEqual(len(contract_price), 1)
+        self.assertEqual(contract_price.iloc[0]["leakage"], 1000)
         self.assertIn("contract unit price 100", contract_price.iloc[0]["evidence"])
 
     def test_negotiated_savings_skips_ambiguous_contract_versions(self):
