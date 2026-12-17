@@ -490,6 +490,98 @@ def detect_payments_without_matching_invoice(payments: pd.DataFrame,
     return pd.DataFrame(rows, columns=columns)
 
 
+
+def calculate_negotiated_savings(frame: pd.DataFrame) -> pd.DataFrame:
+    """Estimate savings/leakage only from explicit, like-for-like negotiated baselines.
+
+    Input rows must already represent an unambiguous contract-to-PO match.
+    Required context: contract, supplier, product, currency and unit; an
+    explicit pre-negotiation baseline, approved negotiated rate and PO quantity.
+    Results are committed estimates, never realised cash savings.
+    """
+    columns = [
+        "contract_id", "po_id", "supplier", "product", "currency",
+        "unit_of_measure", "quantity", "baseline_unit_price",
+        "negotiated_unit_price", "actual_unit_price",
+        "estimated_negotiated_savings", "estimated_savings_leakage",
+        "savings_status", "evidence",
+    ]
+    required = {
+        "contract_id", "supplier", "product_id", "currency",
+        "unit_of_measure", "baseline_unit_price", "contract_unit_price",
+        "ordered_qty",
+    }
+    if frame.empty or not required.issubset(frame.columns):
+        return pd.DataFrame(columns=columns)
+
+    work = frame.copy()
+    for field in ("baseline_unit_price", "contract_unit_price", "ordered_qty"):
+        work[field] = pd.to_numeric(work[field], errors="coerce")
+    actual_field = "po_unit_price" if "po_unit_price" in work.columns else None
+    if actual_field:
+        work[actual_field] = pd.to_numeric(work[actual_field], errors="coerce")
+
+    for field in ("contract_id", "supplier", "product_id", "currency", "unit_of_measure"):
+        work[field] = work[field].astype("string").str.strip()
+
+    rows = []
+    for _, row in work.iterrows():
+        context = [row.get(field) for field in (
+            "contract_id", "supplier", "product_id", "currency", "unit_of_measure"
+        )]
+        if any(pd.isna(value) or not str(value).strip() for value in context):
+            continue
+        baseline = row["baseline_unit_price"]
+        negotiated = row["contract_unit_price"]
+        quantity = row["ordered_qty"]
+        if (pd.isna(baseline) or pd.isna(negotiated) or pd.isna(quantity)
+                or baseline < 0 or negotiated < 0 or quantity <= 0
+                or baseline <= negotiated):
+            continue
+
+        order_date = pd.to_datetime(row.get("po_date"), errors="coerce")
+        start = pd.to_datetime(row.get("contract_start_date"), errors="coerce")
+        end = pd.to_datetime(row.get("contract_end_date"), errors="coerce")
+        if (pd.notna(start) or pd.notna(end)) and pd.isna(order_date):
+            continue
+        if pd.notna(start) and order_date < start:
+            continue
+        if pd.notna(end) and order_date > end:
+            continue
+
+        actual = row.get(actual_field) if actual_field else float("nan")
+        leakage = (
+            max(0.0, float(actual - negotiated) * float(quantity))
+            if pd.notna(actual) and actual >= 0 else float("nan")
+        )
+        estimated = float((baseline - negotiated) * quantity)
+        po_id = row.get("po_id", "")
+        rows.append({
+            "contract_id": str(row["contract_id"]),
+            "po_id": str(po_id) if pd.notna(po_id) else "",
+            "supplier": str(row["supplier"]),
+            "product": str(row["product_id"]),
+            "currency": str(row["currency"]).upper(),
+            "unit_of_measure": str(row["unit_of_measure"]),
+            "quantity": float(quantity),
+            "baseline_unit_price": float(baseline),
+            "negotiated_unit_price": float(negotiated),
+            "actual_unit_price": float(actual) if pd.notna(actual) else float("nan"),
+            "estimated_negotiated_savings": estimated,
+            "estimated_savings_leakage": leakage,
+            "savings_status": "committed estimate; settlement not verified",
+            "evidence": (
+                f"Baseline {baseline:g} and negotiated rate {negotiated:g} "
+                f"{str(row['currency']).upper()} per {row['unit_of_measure']} "
+                f"for quantity {quantity:g}; estimated negotiated savings "
+                f"{estimated:g}. This is a PO-based estimate, not realised cash savings."
+                + (f" Actual PO rate {actual:g} indicates potential price leakage of "
+                   f"{leakage:g}." if pd.notna(actual) else
+                   " Actual PO unit price is unavailable; leakage cannot be assessed.")
+            ),
+        })
+    return pd.DataFrame(rows, columns=columns)
+
 def detect_purchases_against_expired_contracts(frame: pd.DataFrame) -> pd.DataFrame:
     """Flag POs dated after an explicitly recorded contract expiry date.
 
