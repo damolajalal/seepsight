@@ -92,22 +92,35 @@ def detect_duplicate_invoices(frame: pd.DataFrame) -> pd.DataFrame:
     invoice_date, invoice_total/payment_amount, currency. Missing identifiers
     or supplier values result in no finding.
     """
-    if "invoice_id" in frame.columns and frame["invoice_id"].notna().any():
-        document_column = "invoice_id"
-    elif "invoice_number" in frame.columns:
-        document_column = "invoice_number"
-    else:
+    if not ({"invoice_id", "invoice_number"} & set(frame.columns)):
         return pd.DataFrame(columns=[
             "control", "document_id", "supplier", "record_count",
             "source_rows", "evidence",
         ])
+    work = frame.copy()
+    # Prefer the stable invoice ID, but fall back row-by-row to the document
+    # number when an export contains both columns and the ID is blank.
+    identifiers = pd.Series(pd.NA, index=work.index, dtype="string")
+    for column in ("invoice_id", "invoice_number"):
+        if column in work.columns:
+            candidate = work[column].astype("string").str.strip()
+            identifiers = identifiers.fillna(candidate.where(candidate.ne("")))
+    work["_invoice_document_key"] = identifiers
     amount_column = next(
-        (c for c in ("invoice_total", "invoice_amount", "payment_amount") if c in frame.columns),
+        (c for c in ("invoice_total", "invoice_amount") if c in work.columns),
         None,
     )
-    material = [c for c in ("invoice_date", amount_column, "currency") if c]
+    # Invoice exports often repeat document totals on every line. Include line
+    # identity/quantity/rate so distinct legitimate lines are not mistaken for
+    # duplicate copies of the same invoice.
+    material = [
+        c for c in (
+            "invoice_date", amount_column, "currency", "po_id",
+            "product_id", "product", "invoice_qty", "invoice_unit_price",
+        ) if c
+    ]
     return _duplicate_groups(
-        frame, [document_column, "supplier"], material, "Duplicate invoice",
+        work, ["_invoice_document_key", "supplier"], material, "Duplicate invoice",
     )
 
 
