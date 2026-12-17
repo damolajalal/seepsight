@@ -789,7 +789,7 @@ def detect_invoice_quantity_overbilling(
         supplier = values.get("supplier") or values.get("supplier_id") or ""
         currency = values.get("currency") or ""
         unit = values.get("unit_of_measure") or ""
-        product = values.get("product_id") or (
+        product = (
             key_values[keys.index("_product_key")] if "_product_key" in keys else ""
         )
         rows.append({
