@@ -674,15 +674,17 @@ def detect_purchases_against_rejected_requisitions(
 def detect_invoice_quantity_overbilling(
     invoices: pd.DataFrame, receipts: pd.DataFrame, tolerance: float = 0.0
 ) -> pd.DataFrame:
-    """Compare invoiced quantities with accepted quantities on confirmed receipts.
+    """Compare invoiced quantities with accepted/received quantities.
 
-    Uses PO and product identifiers when both sources provide complete product
-    keys; otherwise reconciles at PO level. Explicitly rejected receipts are
-    excluded. A finding is a review candidate, not proof of financial loss.
+    Reconciliation is restricted to comparable supplier, currency and unit
+    context whenever those fields are supplied. Product-level matching is used
+    when product identifiers are available; PO-level fallback is reserved for
+    datasets with no usable product identifiers on either side.
     """
     columns = [
-        "control", "po_id", "product_id", "invoice_qty", "accepted_qty",
-        "overbilled_qty", "evidence",
+        "control", "po_id", "product_id", "supplier", "currency",
+        "unit_of_measure", "invoice_qty", "accepted_qty", "overbilled_qty",
+        "evidence",
     ]
     if invoices.empty or receipts.empty:
         return pd.DataFrame(columns=columns)
@@ -696,61 +698,113 @@ def detect_invoice_quantity_overbilling(
     if receipt_qty is None or "po_id" not in receipts.columns:
         return pd.DataFrame(columns=columns)
 
-    invoice = invoices.copy()
-    receipt = receipts.copy()
+    invoice, receipt = invoices.copy(), receipts.copy()
+    context_pairs = (
+        ("supplier_id", "supplier_id"),
+        ("supplier", "supplier"),
+        ("currency", "currency"),
+        ("unit_of_measure", "unit_of_measure"),
+    )
+    context = []
+    for left, right in context_pairs:
+        left_present, right_present = left in invoice.columns, right in receipt.columns
+        if left_present != right_present:
+            return pd.DataFrame(columns=columns)
+        if left_present:
+            # Prefer stable supplier IDs; if both names and IDs exist, the ID
+            # is sufficient and avoids splitting spelling variants.
+            if left in {"supplier", "supplier_id"} and (
+                "supplier_id" in invoice.columns and "supplier_id" in receipt.columns
+            ):
+                continue
+            context.append(left)
+
     invoice["_qty"] = pd.to_numeric(invoice["invoice_qty"], errors="coerce")
     receipt["_qty"] = pd.to_numeric(receipt[receipt_qty], errors="coerce")
-    invoice["_po_key"] = invoice["po_id"].astype("string").str.strip().str.casefold()
-    receipt["_po_key"] = receipt["po_id"].astype("string").str.strip().str.casefold()
+    invoice["_po_key"] = _normalise_text(invoice["po_id"])
+    receipt["_po_key"] = _normalise_text(receipt["po_id"])
     invoice_valid = invoice["_po_key"].notna() & invoice["_po_key"].ne("")
     invoice_valid &= invoice["_qty"].notna() & (invoice["_qty"] >= 0)
     receipt_valid = receipt["_po_key"].notna() & receipt["_po_key"].ne("")
     receipt_valid &= receipt["_qty"].notna() & (receipt["_qty"] >= 0)
 
     if "quality_status" in receipt.columns:
-        quality = receipt["quality_status"].astype("string").str.strip().str.casefold()
+        quality = _normalise_text(receipt["quality_status"])
         receipt_valid &= ~quality.isin({
             "rejected", "poor", "poor quality", "failed", "damaged",
             "defective", "unsatisfactory", "not accepted",
         })
 
-    use_product = (
-        "product_id" in invoice.columns and "product_id" in receipt.columns
-        and invoice.loc[invoice_valid, "product_id"].notna().all()
-        and receipt.loc[receipt_valid, "product_id"].notna().all()
-    )
     keys = ["_po_key"]
-    if use_product:
-        invoice["_product_key"] = invoice["product_id"].astype("string").str.strip().str.casefold()
-        receipt["_product_key"] = receipt["product_id"].astype("string").str.strip().str.casefold()
-        invoice_valid &= invoice["_product_key"].notna() & invoice["_product_key"].ne("")
-        receipt_valid &= receipt["_product_key"].notna() & receipt["_product_key"].ne("")
-        keys.append("_product_key")
+    for column in context:
+        key = f"_{column}_key"
+        invoice[key] = _normalise_text(invoice[column])
+        receipt[key] = _normalise_text(receipt[column])
+        invoice_valid &= invoice[key].notna() & invoice[key].ne("")
+        receipt_valid &= receipt[key].notna() & receipt[key].ne("")
+        keys.append(key)
 
-    invoiced = invoice.loc[invoice_valid].groupby(keys, dropna=False)["_qty"].sum().rename("invoice_qty")
-    accepted = receipt.loc[receipt_valid].groupby(keys, dropna=False)["_qty"].sum().rename("accepted_qty")
+    product_available = (
+        "product_id" in invoice.columns and "product_id" in receipt.columns
+    )
+    if product_available:
+        invoice["_product_key"] = _normalise_text(invoice["product_id"])
+        receipt["_product_key"] = _normalise_text(receipt["product_id"])
+        invoice_products = invoice.loc[invoice_valid, "_product_key"]
+        receipt_products = receipt.loc[receipt_valid, "_product_key"]
+        any_product_key = (
+            invoice_products.notna().any() or receipt_products.notna().any()
+        )
+        if any_product_key:
+            invoice_valid &= invoice["_product_key"].notna() & invoice["_product_key"].ne("")
+            receipt_valid &= receipt["_product_key"].notna() & receipt["_product_key"].ne("")
+            keys.append("_product_key")
+
+    invoice_rows = invoice.loc[invoice_valid]
+    receipt_rows = receipt.loc[receipt_valid]
+    invoiced = invoice_rows.groupby(keys, dropna=False)["_qty"].sum().rename("invoice_qty")
+    accepted = receipt_rows.groupby(keys, dropna=False)["_qty"].sum().rename("accepted_qty")
     matched = pd.concat([invoiced, accepted], axis=1).dropna()
+
+    display_columns = {}
+    for column in ("supplier_id", "supplier", "currency", "unit_of_measure", "product_id"):
+        if column in invoice_rows.columns:
+            display_columns[column] = invoice_rows.groupby(keys, dropna=False)[column].first()
+        elif column in receipt_rows.columns:
+            display_columns[column] = receipt_rows.groupby(keys, dropna=False)[column].first()
+
     rows = []
     for key, row in matched.iterrows():
         difference = float(row["invoice_qty"] - row["accepted_qty"])
         if difference <= float(tolerance):
             continue
         key_values = key if isinstance(key, tuple) else (key,)
+        values = {name: series.get(key) for name, series in display_columns.items()}
+        supplier = values.get("supplier") or values.get("supplier_id") or ""
+        currency = values.get("currency") or ""
+        unit = values.get("unit_of_measure") or ""
+        product = values.get("product_id") or (
+            key_values[keys.index("_product_key")] if "_product_key" in keys else ""
+        )
         rows.append({
             "control": "Invoice quantity exceeds accepted receipt",
             "po_id": str(key_values[0]),
-            "product_id": str(key_values[1]) if use_product else "",
+            "product_id": str(product),
+            "supplier": str(supplier),
+            "currency": str(currency),
+            "unit_of_measure": str(unit),
             "invoice_qty": float(row["invoice_qty"]),
             "accepted_qty": float(row["accepted_qty"]),
             "overbilled_qty": difference,
             "evidence": (
-                f"Matched invoice lines total {row['invoice_qty']:g} units while "
-                f"confirmed accepted receipt records total {row['accepted_qty']:g}; "
-                "verify credit notes, replacement deliveries, unit of measure and receipt coverage."
+                f"Matched invoice lines total {row['invoice_qty']:g} while confirmed "
+                f"accepted receipt records total {row['accepted_qty']:g}; "
+                f"supplier {supplier or 'not recorded'}, currency {currency or 'not recorded'}, "
+                f"unit {unit or 'not recorded'}. Verify credit notes, replacement "
+                "deliveries, unit conversion and receipt coverage."
             ),
         })
     return pd.DataFrame(rows, columns=columns)
-
 
 def detect_purchase_commitments_over_budget(orders: pd.DataFrame, budgets: pd.DataFrame) -> pd.DataFrame:
     """Compare dated PO commitments with explicitly approved budgets, not actual spend."""
