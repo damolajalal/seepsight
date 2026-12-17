@@ -80,14 +80,20 @@ def test_contract_price_violation_quantifies_only_when_positive_quantity_is_know
             "contract_unit_price": 100, "ordered_qty": None, "currency": "NGN",
             "unit_of_measure": "kg",
         },
+        {
+            "po_id": "PO-QTY-4", "supplier": "Acme", "po_unit_price": 120,
+            "contract_unit_price": 100, "ordered_qty": 50, "currency": None,
+            "unit_of_measure": "kg",
+        },
     ])
     findings = detect_contract_price_violations(data)
-    assert len(findings) == 3
+    assert len(findings) == 4
     quantified = findings.set_index("po_id")
     assert quantified.loc["PO-QTY-1", "potential_overcharge"] == 1000
     assert quantified.loc["PO-QTY-1", "currency"] == "NGN"
     assert pd.isna(quantified.loc["PO-QTY-2", "potential_overcharge"])
     assert pd.isna(quantified.loc["PO-QTY-3", "potential_overcharge"])
+    assert pd.isna(quantified.loc["PO-QTY-4", "potential_overcharge"])
 
 
 def test_contract_price_violation_respects_contract_dates():
