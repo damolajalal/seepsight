@@ -526,6 +526,14 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             frame[unit_col].fillna("Not recorded").astype(str).str.strip()
             if unit_col else "Not recorded"
         )
+        # Currency is part of the comparison grain. Never combine unlike currencies.
+        currency_col = _column(frame, ("currency", "cur"))
+        frame["_currency"] = (
+            frame[currency_col].fillna("").astype(str).str.strip().str.upper()
+            if currency_col else str(currency).strip().upper()
+        )
+        frame = frame[frame["_currency"].ne("") &
+                      ~frame["_currency"].str.casefold().isin(("nan", "none", "<na>"))].copy()
         named_product = next(
             (str(name) for name in frame[entity_col].dropna().unique()
              if str(name).casefold() in lower),
@@ -542,7 +550,6 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 "region", "delivery_region", "state", "location", "branch",
                 "delivery_location", "market_location",
             ))
-            currency_col = _column(frame, ("currency", "cur"))
             if not region_col:
                 message = (
                     "Regional commodity comparison is unavailable because the saved commodity history "
@@ -553,10 +560,6 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             frame["_region"] = frame[region_col].astype(str).str.strip()
             frame = frame[frame[region_col].notna() & frame["_region"].ne("") &
                           ~frame["_region"].str.casefold().isin(("unknown", "not recorded", "nan", "none"))].copy()
-            frame["_currency"] = (
-                frame[currency_col].fillna("").astype(str).str.strip().str.upper()
-                if currency_col else str(currency).upper()
-            )
             frame["_weighted_value"] = frame["_price"] * frame["_quantity"]
             frame["_month_key"] = frame["_period"].dt.to_period("M").astype(str)
             regional_rows = []
@@ -625,7 +628,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             # is implied by this historical purchase-price view.
             frame["_weighted_purchase_value"] = frame["_price"] * frame["_quantity"]
             monthly = frame.groupby(
-                [entity_col, "_unit", "_period"], dropna=True
+                [entity_col, "_unit", "_currency", "_period"], dropna=True
             ).agg(
                 weighted_purchase_value=("_weighted_purchase_value", "sum"),
                 ordered_quantity=("_quantity", "sum"),
@@ -636,8 +639,8 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 / monthly["ordered_quantity"].replace(0, float("nan"))
             )
             trend_rows = []
-            for (product_name, unit_name), history in monthly.groupby(
-                [entity_col, "_unit"], dropna=True
+            for (product_name, unit_name, currency_name), history in monthly.groupby(
+                [entity_col, "_unit", "_currency"], dropna=True
             ):
                 history = history.sort_values("_period")
                 if len(history) < 2:
@@ -653,6 +656,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 trend_rows.append({
                     "Commodity / product": product_name,
                     "Unit of measure": unit_name,
+                    "Currency": currency_name,
                     "First recorded month": first["_period"].strftime("%Y-%m"),
                     "First average purchase price": first_price,
                     "Latest recorded month": latest["_period"].strftime("%Y-%m"),
@@ -674,9 +678,9 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             )
             message = (
                 f"{top['Commodity / product']} purchase price {direction} from "
-                f"{_money(currency, top['First average purchase price'])} per {top['Unit of measure']} "
+                f"{_money(top['Currency'], top['First average purchase price'])} per {top['Unit of measure']} "
                 f"in {top['First recorded month']} to "
-                f"{_money(currency, top['Latest average purchase price'])} per {top['Unit of measure']} "
+                f"{_money(top['Currency'], top['Latest average purchase price'])} per {top['Unit of measure']} "
                 f"in {top['Latest recorded month']} ({top['Change (%)']:+.1f}%). "
                 "This is a comparison of recorded historical buying prices, not a live market quote; "
                 "check quality, location, delivery terms and source coverage before acting."
@@ -687,11 +691,11 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             "favourable", "favorable", "lower price",
         ))
         frame["_calendar_month"] = frame["_period"].dt.month
-        frame["_season_entity"] = frame[entity_col].astype(str) + " [" + frame["_unit"].astype(str) + "]"
+        frame["_season_entity"] = (frame[entity_col].astype(str) + " [" + frame["_unit"].astype(str) + "] [" + frame["_currency"].astype(str) + "]")
         frame["_metric"] = -frame["_price"] if prefer_low else frame["_price"]
         frame["_weighted_price"] = frame["_price"] * frame["_quantity"]
         grouped = frame.groupby(
-            ["_season_entity", entity_col, "_unit", "_calendar_month"], dropna=True
+            ["_season_entity", entity_col, "_unit", "_currency", "_calendar_month"], dropna=True
         ).agg(
             weighted_price=("_weighted_price", "sum"),
             quantity=("_quantity", "sum"),
@@ -709,6 +713,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         table = grouped.rename(columns={
             entity_col: "Commodity / product",
             "_unit": "Unit of measure",
+            "_currency": "Currency",
             "_calendar_month": "Calendar month",
             "average_purchase_price": "Average purchase price",
             "recurring_peak_years": "Years with same seasonal price extreme",
@@ -716,13 +721,13 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             "orders": "Orders",
             "price_observations": "Price observations",
         })[[
-            "Commodity / product", "Unit of measure", "Calendar month",
+            "Commodity / product", "Unit of measure", "Currency", "Calendar month",
             "Average purchase price", "Years with same seasonal price extreme",
             "Orders", "Ordered quantity", "Price observations",
         ]].head(15)
         top = table.iloc[0]
         month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
-        price_text = _money(currency, top["Average purchase price"])
+        price_text = _money(top["Currency"], top["Average purchase price"])
         extreme = "lowest" if prefer_low else "highest"
         unit_note = (
             " The source did not record a unit of measure; confirm that quantities use a consistent unit before acting."
