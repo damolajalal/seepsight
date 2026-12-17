@@ -164,6 +164,46 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         findings = engine.detect(ledger, {"as_of_date": "2026-11-23"})
         self.assertNotIn("Short delivery", set(findings["finding_type"]))
 
+    def test_missing_delivery_date_only_flags_fulfilled_orders(self):
+        ledger = pd.DataFrame([
+            {"po_id": "PO-DONE", "supplier": "Supplier A", "po_date": "2026-01-01",
+             "po_status": "Delivered", "received_date": pd.NaT},
+            {"po_id": "PO-PENDING", "supplier": "Supplier A", "po_date": "2026-01-02",
+             "po_status": "Pending", "received_date": pd.NaT},
+            {"po_id": "PO-CANCELLED", "supplier": "Supplier A", "po_date": "2026-01-03",
+             "po_status": "Cancelled", "received_date": pd.NaT},
+        ])
+        findings = engine.detect(ledger)
+        missing = findings[findings["finding_type"] == "Missing delivery date"]
+        self.assertEqual(set(missing["po_ids"].explode()), {"PO-DONE"})
+
+    def test_missing_defect_information_is_not_zero_for_delivered_orders(self):
+        ledger = pd.DataFrame([
+            {"po_id": "PO-INSPECT", "supplier": "Supplier A", "po_date": "2026-01-01",
+             "po_status": "Delivered", "ordered_qty": 10, "defective_units": pd.NA},
+            {"po_id": "PO-OPEN", "supplier": "Supplier A", "po_date": "2026-01-02",
+             "po_status": "Pending", "ordered_qty": 10, "defective_units": pd.NA},
+        ])
+        findings = engine.detect(ledger)
+        missing = findings[findings["finding_type"] == "Missing defect information"]
+        self.assertEqual(set(missing["po_ids"].explode()), {"PO-INSPECT"})
+
+    def test_receipt_before_po_date_is_flagged(self):
+        ledger = pd.DataFrame([{
+            "po_id": "PO-BAD-DATES", "supplier": "Supplier A",
+            "po_date": "2026-01-05", "received_date": "2026-01-04",
+        }])
+        findings = engine.detect(ledger)
+        self.assertIn("Invalid delivery date sequence", set(findings["finding_type"]))
+
+    def test_delivery_status_conflict_is_flagged(self):
+        ledger = pd.DataFrame([{
+            "po_id": "PO-STATUS", "supplier": "Supplier A", "po_date": "2026-01-01",
+            "po_status": "Delivered", "ordered_qty": 10, "received_qty": 6,
+        }])
+        findings = engine.detect(ledger)
+        self.assertIn("Delivery status inconsistency", set(findings["finding_type"]))
+
     def test_evidence_is_scoped_to_the_single_purchase_order(self):
         findings = engine.detect(self.ledger)
         evidence = engine.build_evidence(self.ledger, findings, engine.DEFAULT_CONFIG)
@@ -174,7 +214,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
 
 
-    def test_onboarding_reports_readiness_for_all_twenty_controls(self):
+    def test_onboarding_reports_readiness_for_all_twenty_six_controls(self):
         orders = pd.DataFrame([{
             "po_id": "PO-READINESS-001",
             "supplier": "Example Supplier",
@@ -188,7 +228,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
         statuses = result["quality"]["detectors"]
 
-        self.assertEqual(len(statuses), 20)
+        self.assertEqual(len(statuses), 26)
         self.assertIn("Short delivery", statuses)
         self.assertIn("Invoice quantity exceeds accepted receipt", statuses)
         self.assertTrue(
