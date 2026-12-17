@@ -560,3 +560,50 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
             "Compare maize market price benchmark",
         )
         self.assertIn("External market-price comparison is not available", result["answer"])
+
+class CommodityCurrencyIsolationTests(unittest.TestCase):
+    def test_price_trend_keeps_currencies_separate_for_same_product_and_unit(self):
+        rows = pd.DataFrame([
+            {"product": "Maize", "po_month": "2025-01", "unit_of_measure": "kg",
+             "currency": "NGN", "ordered_qty": 10, "avg_po_unit_price": 100},
+            {"product": "Maize", "po_month": "2025-02", "unit_of_measure": "kg",
+             "currency": "NGN", "ordered_qty": 10, "avg_po_unit_price": 200},
+            {"product": "Maize", "po_month": "2025-01", "unit_of_measure": "kg",
+             "currency": "USD", "ordered_qty": 10, "avg_po_unit_price": 1},
+            {"product": "Maize", "po_month": "2025-02", "unit_of_measure": "kg",
+             "currency": "USD", "ordered_qty": 10, "avg_po_unit_price": 1.2},
+        ])
+        result = answer_question(
+            {"commodity_month": rows},
+            "Show maize purchase price trend over time",
+            currency="NGN",
+        )
+        self.assertEqual(set(result["table"]["Currency"]), {"NGN", "USD"})
+        self.assertEqual(len(result["table"]), 2)
+        self.assertIn("NGN", result["answer"])
+
+    def test_seasonal_price_history_keeps_currencies_separate(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "product": "Maize", "po_month": f"{year}-{month:02d}",
+                    "unit_of_measure": "kg", "currency": "NGN",
+                    "ordered_qty": 10, "avg_po_unit_price": 100 if month == 8 else 200,
+                })
+                rows.append({
+                    "product": "Maize", "po_month": f"{year}-{month:02d}",
+                    "unit_of_measure": "kg", "currency": "USD",
+                    "ordered_qty": 10, "avg_po_unit_price": 0.5 if month == 9 else 1.0,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "When is maize cheapest?",
+            currency="NGN",
+        )
+        self.assertEqual(set(result["table"]["Currency"]), {"NGN", "USD"})
+        self.assertEqual(len(result["table"]), 24)
+        ngn = result["table"][result["table"]["Currency"] == "NGN"].sort_values("Average purchase price").iloc[0]
+        usd = result["table"][result["table"]["Currency"] == "USD"].sort_values("Average purchase price").iloc[0]
+        self.assertEqual(int(ngn["Calendar month"]), 8)
+        self.assertEqual(int(usd["Calendar month"]), 9)
