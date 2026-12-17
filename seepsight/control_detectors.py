@@ -748,9 +748,11 @@ def detect_invoice_quantity_overbilling(
         receipt_valid &= receipt[key].notna() & receipt[key].ne("")
         keys.append(key)
 
-    product_available = (
-        "product_id" in invoice.columns and "product_id" in receipt.columns
-    )
+    invoice_has_product = "product_id" in invoice.columns
+    receipt_has_product = "product_id" in receipt.columns
+    if invoice_has_product != receipt_has_product:
+        return pd.DataFrame(columns=columns)
+    product_available = invoice_has_product and receipt_has_product
     if product_available:
         invoice["_product_key"] = _normalise_text(invoice["product_id"])
         receipt["_product_key"] = _normalise_text(receipt["product_id"])
