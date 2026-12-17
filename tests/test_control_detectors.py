@@ -438,3 +438,29 @@ def test_budget_commitment_detector_allows_overlapping_periods_with_distinct_dep
     assert len(result) == 1
     assert result.iloc[0]["budget_id"] == "B1"
     assert result.iloc[0]["committed_amount"] == 1200
+
+
+def test_duplicate_invoice_does_not_confuse_distinct_invoice_lines_with_duplicate_documents():
+    data = pd.DataFrame([
+        {"invoice_id": "INV-LINES", "supplier": "Acme", "invoice_date": "2026-02-01",
+         "invoice_amount": 1500, "currency": "NGN", "product": "Rice",
+         "invoice_qty": 10, "invoice_unit_price": 100},
+        {"invoice_id": "INV-LINES", "supplier": "Acme", "invoice_date": "2026-02-01",
+         "invoice_amount": 1500, "currency": "NGN", "product": "Beans",
+         "invoice_qty": 5, "invoice_unit_price": 100},
+    ])
+    assert detect_duplicate_invoices(data).empty
+
+
+def test_duplicate_invoice_falls_back_to_invoice_number_when_invoice_id_is_blank():
+    data = pd.DataFrame([
+        {"invoice_id": None, "invoice_number": "INV-FALLBACK", "supplier": "Acme",
+         "invoice_date": "2026-02-01", "invoice_amount": 500, "currency": "NGN",
+         "product": "Rice", "invoice_qty": 5, "invoice_unit_price": 100},
+        {"invoice_id": None, "invoice_number": " inv-fallback ", "supplier": " ACME ",
+         "invoice_date": "2026-02-01", "invoice_amount": 500, "currency": "NGN",
+         "product": "Rice", "invoice_qty": 5, "invoice_unit_price": 100},
+    ])
+    findings = detect_duplicate_invoices(data)
+    assert len(findings) == 1
+    assert findings.iloc[0]["document_id"] == "inv-fallback"
