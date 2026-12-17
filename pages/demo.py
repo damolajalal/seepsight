@@ -44,11 +44,9 @@ demo_workspace["company_id"] = None
 log = demo_workspace.get("log") or {}
 findings = demo_workspace.get("findings")
 finding_count = len(findings) if findings is not None else 0
-currency = demo_workspace.get("cur") or "NGN"
-summary_cols = st.columns(3)
+summary_cols = st.columns(2)
 summary_cols[0].metric("Findings in demo pack", finding_count)
-summary_cols[1].metric("Currency", currency)
-summary_cols[2].metric("Dataset", "Company A" if folder_name == "company_a" else "Company B")
+summary_cols[1].metric("Dataset", "Company A" if folder_name == "company_a" else "Company B")
 
 detectors = log.get("detectors") or {}
 if detectors:
