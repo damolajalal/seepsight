@@ -17,7 +17,7 @@ if isinstance(ex, pd.DataFrame) and not ex.empty:
             hide_index=True,
             width="stretch",
         )
-        st.caption(f"Amounts are in {cur}. They are amounts to review, not confirmed losses.")
+        st.caption("Amounts are shown as numbers only. They are amounts to review, not confirmed losses.")
     else:
         st.info("Supplier exposure records exist, but the expected supplier and amount fields are unavailable.")
 else:
