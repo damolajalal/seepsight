@@ -313,11 +313,11 @@ def answer_question(workspace, question):
     # types. A broad "invoice" match must not silently answer duplicate-invoice
     # or payment-reconciliation questions with invoice-price findings.
     financial_controls = [
-        (r"duplicate\\s+(?:supplier\\s+)?invoices?|repeated\\s+invoices?", "Duplicate invoice", "duplicate-invoice"),
-        (r"duplicate\\s+(?:payment\\s+)?references?|repeated\\s+payment\\s+references?", "Duplicate payment reference", "duplicate-payment-reference"),
-        (r"payments?\\s+(?:exceed|exceeded|above)\\s+(?:the\\s+)?invoice|overpaid\\s+invoices?", "Payments exceed invoice amount", "payment-over-invoice"),
-        (r"payments?\\s+without\\s+(?:a\\s+)?matching\\s+invoices?|unmatched\\s+payments?", "Payment without matching invoice", "unmatched-payment"),
-        (r"duplicate\\s+(?:purchase\\s+)?orders?|repeated\\s+purchase\\s+orders?", "Duplicate purchase order", "duplicate-purchase-order"),
+        (r"duplicate\s+(?:supplier\s+)?invoices?|repeated\s+invoices?", "Duplicate invoice", "duplicate-invoice"),
+        (r"duplicate\s+(?:payment\s+)?references?|repeated\s+payment\s+references?", "Duplicate payment reference", "duplicate-payment-reference"),
+        (r"payments?\s+(?:exceed|exceeded|above)\s+(?:the\s+)?invoice|overpaid\s+invoices?", "Payments exceed invoice amount", "payment-over-invoice"),
+        (r"payments?\s+without\s+(?:a\s+)?matching\s+invoices?|unmatched\s+payments?", "Payment without matching invoice", "unmatched-payment"),
+        (r"duplicate\s+(?:purchase\s+)?orders?|repeated\s+purchase\s+orders?", "Duplicate purchase order", "duplicate-purchase-order"),
     ]
     for pattern, finding_type, label in financial_controls:
         if re.search(pattern, text):
@@ -339,10 +339,10 @@ def answer_question(workspace, question):
     if (
         _contains(text, [r"invoice", r"overpric", r"overbill", r"charged", r"price discrep"])
         and not _contains(text, [
-            r"duplicate\\s+(?:supplier\\s+)?invoices?", r"repeated\\s+invoices?",
-            r"payments?\\s+(?:exceed|exceeded|above)\\s+(?:the\\s+)?invoice",
-            r"overpaid\\s+invoices?", r"payments?\\s+without\\s+(?:a\\s+)?matching\\s+invoices?",
-            r"unmatched\\s+payments?",
+            r"duplicate\s+(?:supplier\s+)?invoices?", r"repeated\s+invoices?",
+            r"payments?\s+(?:exceed|exceeded|above)\s+(?:the\s+)?invoice",
+            r"overpaid\s+invoices?", r"payments?\s+without\s+(?:a\s+)?matching\s+invoices?",
+            r"unmatched\s+payments?",
         ])
     ):
         subset = findings[findings.get("finding_type", pd.Series(index=findings.index, dtype=str)).astype(str).eq("Invoice price above PO price")]
