@@ -548,3 +548,26 @@ def test_unapproved_price_amendment_integrates_as_high_severity_finding():
     assert len(amendment) == 1
     assert amendment.iloc[0]["severity"] == "High"
     assert "difference 25 per unit" in amendment.iloc[0]["evidence"]
+
+
+def test_supplier_quotation_comparison_integrates_without_claiming_savings():
+    result = engine.onboard_tables({
+        "orders": pd.DataFrame([{
+            "po_id": "PO-Q-1", "supplier": "Alpha", "po_date": "2026-05-01",
+            "ordered_qty": 10, "po_unit_price": 100,
+        }]),
+        "quotations": pd.DataFrame([
+            {"quote_id": "Q-1", "requisition_id": "REQ-1", "supplier": "Alpha",
+             "product_id": "RICE", "quote_unit_price": 100, "currency": "NGN",
+             "unit_of_measure": "bag", "quote_date": "2026-04-20"},
+            {"quote_id": "Q-2", "requisition_id": "REQ-1", "supplier": "Beta",
+             "product_id": "RICE", "quote_unit_price": 120, "currency": "NGN",
+             "unit_of_measure": "bag", "quote_date": "2026-04-21"},
+        ]),
+    }, verbose=False, with_ml=False)
+    findings = result["findings"]
+    comparison = findings[findings["finding_type"] == "Supplier quotation comparison"]
+    assert len(comparison) == 1
+    assert comparison.iloc[0]["severity"] == "Low"
+    assert "Price spread 20" in comparison.iloc[0]["evidence"]
+    assert comparison.iloc[0]["leakage"] == 0
