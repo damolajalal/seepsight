@@ -549,3 +549,58 @@ def test_payment_without_invoice_matches_supplier_name_and_currency():
     ])
     findings = detect_payments_without_matching_invoice(payments, invoices)
     assert set(findings["payment_id"]) == {"P1"}
+
+
+def test_invoice_receipt_quantity_reconciliation_separates_currency_and_supplier():
+    invoices = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": "RICE", "supplier_id": "S1",
+         "currency": "NGN", "invoice_qty": 110},
+        {"po_id": "PO-1", "product_id": "RICE", "supplier_id": "S2",
+         "currency": "USD", "invoice_qty": 80},
+    ])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": "RICE", "supplier_id": "S1",
+         "currency": "NGN", "accepted_qty": 100},
+        {"po_id": "PO-1", "product_id": "RICE", "supplier_id": "S2",
+         "currency": "USD", "accepted_qty": 80},
+    ])
+    findings = detect_invoice_quantity_overbilling(invoices, receipts)
+    assert len(findings) == 1
+    assert findings.iloc[0]["supplier"] == "S1"
+    assert findings.iloc[0]["currency"] == "NGN"
+    assert findings.iloc[0]["overbilled_qty"] == 10
+
+
+def test_invoice_receipt_quantity_reconciliation_skips_one_sided_currency_or_uom():
+    invoices = pd.DataFrame([
+        {"po_id": "PO-1", "invoice_qty": 110, "currency": "NGN"},
+    ])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "accepted_qty": 100},
+    ])
+    assert detect_invoice_quantity_overbilling(invoices, receipts).empty
+
+    invoices = pd.DataFrame([
+        {"po_id": "PO-1", "invoice_qty": 110, "unit_of_measure": "carton"},
+    ])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "accepted_qty": 100, "unit_of_measure": "piece"},
+    ])
+    findings = detect_invoice_quantity_overbilling(invoices, receipts)
+    assert len(findings) == 1
+    assert findings.iloc[0]["unit_of_measure"] == "carton"
+
+
+def test_invoice_receipt_quantity_reconciliation_does_not_fallback_for_partial_product_keys():
+    invoices = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": "RICE", "invoice_qty": 110},
+        {"po_id": "PO-1", "product_id": None, "invoice_qty": 50},
+    ])
+    receipts = pd.DataFrame([
+        {"po_id": "PO-1", "product_id": "RICE", "accepted_qty": 100},
+        {"po_id": "PO-1", "product_id": None, "accepted_qty": 50},
+    ])
+    findings = detect_invoice_quantity_overbilling(invoices, receipts)
+    assert len(findings) == 1
+    assert findings.iloc[0]["product_id"] == "rice"
+    assert findings.iloc[0]["overbilled_qty"] == 10
