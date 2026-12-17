@@ -34,7 +34,7 @@ summary = f.assign(Issue=f.apply(plain.title, axis=1),
                    **{"Potential extra cost to review": f["identified_exposure"].round(0),
                       "Value of orders awaiting attention": f["order_value_held_up"].round(0)})
 summary = summary[["finding_id", "Issue", "Priority", "Status", "Assigned to",
-                   f"Potential extra cost to review ({cur})", f"Value of orders awaiting attention ({cur})"]].rename(columns={"finding_id": "Reference"})
+                   "Potential extra cost to review", "Value of orders awaiting attention"]].rename(columns={"finding_id": "Reference"})
 st.markdown("### Issues identified")
 st.dataframe(summary, hide_index=True, width="stretch")
 st.caption("Amounts are potential extra costs to review, not confirmed or recovered money.")
