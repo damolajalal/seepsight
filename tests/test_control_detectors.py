@@ -515,3 +515,37 @@ def test_duplicate_payment_reference_falls_back_to_payment_id_per_row():
     assert len(findings) == 1
     assert findings.iloc[0]["payment_reference"] == "bank-fallback"
     assert findings.iloc[0]["record_count"] == 2
+
+
+
+def test_payment_reconciliation_uses_supplier_names_when_supplier_ids_are_absent():
+    payments = pd.DataFrame([
+        {"invoice_id": "INV-SHARED", "supplier": "North Supplies",
+         "currency": "NGN", "payment_amount": 130, "payment_status": "Paid"},
+        {"invoice_id": "INV-SHARED", "supplier": "South Supplies",
+         "currency": "NGN", "payment_amount": 200, "payment_status": "Paid"},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-SHARED", "supplier": "North Supplies",
+         "currency": "NGN", "invoice_amount": 100},
+        {"invoice_id": "INV-SHARED", "supplier": "South Supplies",
+         "currency": "NGN", "invoice_amount": 250},
+    ])
+    overages = detect_invoice_payment_overages(payments, invoices)
+    assert len(overages) == 1
+    assert overages.iloc[0]["supplier_id"] == "North Supplies"
+    assert overages.iloc[0]["overpayment_amount"] == 30
+    assert detect_payments_without_matching_invoice(payments, invoices).empty
+
+
+def test_payment_without_invoice_matches_supplier_name_and_currency():
+    payments = pd.DataFrame([
+        {"payment_id": "P1", "invoice_id": "INV-SHARED", "supplier": "Wrong Supplier",
+         "currency": "NGN", "payment_amount": 100, "payment_status": "Paid"},
+    ])
+    invoices = pd.DataFrame([
+        {"invoice_id": "INV-SHARED", "supplier": "Right Supplier",
+         "currency": "NGN", "invoice_amount": 100},
+    ])
+    findings = detect_payments_without_matching_invoice(payments, invoices)
+    assert set(findings["payment_id"]) == {"P1"}
