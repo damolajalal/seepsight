@@ -99,7 +99,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         findings = engine.detect(ledger)
         outliers = findings[findings["finding_type"] == "Unusual order quantity"]
         self.assertEqual(int(outliers.iloc[0]["affected_orders"]), 1)
-        self.assertIn("PO-Q5", outliers.iloc[0]["evidence"])
+        self.assertEqual(outliers.iloc[0]["po_ids"], ["PO-Q5"])
 
     def test_statistical_outlier_skips_small_peer_samples(self):
         ledger = pd.DataFrame([
