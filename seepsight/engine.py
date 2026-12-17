@@ -120,6 +120,10 @@ CONTRACT = {
                 names=["sku", "skucode", "stockkeepingunit", "itemsku"]),
     "category": dict(kind="text", required=False, desc="Product or spend category",
                       names=["category", "productcategory", "commodity", "commoditygroup", "spendcategory"]),
+    "defective_units": dict(kind="number", required=False, desc="Number of defective units recorded for the order",
+                            names=["defectiveunits", "defectunits", "unitsdefective", "quantitydefective", "damagedunits"]),
+    "compliance_status": dict(kind="text", required=False, desc="Procurement policy or supplier compliance status",
+                              names=["compliance", "compliancestatus", "policycompliance", "complianceflag", "compliantstatus"]),
     "unit_of_measure": dict(kind="text", required=False, desc="Unit of measure",
                              names=["unitofmeasure", "uom", "measureunit", "unit"]),
     "warehouse": dict(kind="text", required=False, desc="Warehouse or stock location",
@@ -281,7 +285,7 @@ FLAT_FIELDS = ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po
                "return_reason", "budget_id", "period_start", "period_end", "budget_amount", "budget_status", "market_price",
                "market_price_date", "market_source", "market_region"]
 TABLE_FIELDS = {
-    "orders": ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "branch_id", "branch", "department", "product", "product_id", "promised_date", "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id", "contract_id", "created_by", "approved_by", "last_updated"],
+    "orders": ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "branch_id", "branch", "department", "product", "product_id", "category", "defective_units", "compliance_status", "promised_date", "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id", "contract_id", "created_by", "approved_by", "last_updated"],
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
     "invoices": ["invoice_id", "invoice_number", "po_id", "supplier_id", "product_id", "invoice_qty", "invoice_unit_price", "invoice_amount", "tax_amount", "discount_amount", "invoice_date", "invoice_due_date", "invoice_status", "currency"],
     "approvals": ["approval_event_id", "po_id", "invoice_id", "approval_type", "approval_stage", "approval_requested_at", "approval_completed_at", "approver_id", "approver_name", "approval_status", "rejection_reason"],
