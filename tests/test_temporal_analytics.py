@@ -114,6 +114,27 @@ class TemporalAnalyticsTests(unittest.TestCase):
         )
         self.assertIn("Missing metrics are not treated as zero", result["answer"])
 
+    def test_supplier_concentration_uses_supplier_level_spend_and_reports_shares(self):
+        workspace = {"supplier_month": pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-01", "spend": 700},
+            {"supplier": "Supplier B", "po_month": "2026-01", "spend": 200},
+            {"supplier": "Supplier C", "po_month": "2026-01", "spend": 100},
+        ])}
+        result = answer_question(workspace, "How concentrated is our supplier spend?")
+        self.assertIn("70.0%", result["answer"])
+        self.assertIn("90.0%", result["answer"])
+        self.assertIn("5,400", result["answer"])
+        self.assertEqual(result["table"].iloc[0]["Supplier"], "Supplier A")
+
+    def test_supplier_concentration_does_not_infer_spend_from_order_counts(self):
+        workspace = {"supplier_month": pd.DataFrame([
+            {"supplier": "Supplier A", "po_month": "2026-01", "orders": 100},
+            {"supplier": "Supplier B", "po_month": "2026-01", "orders": 1},
+        ])}
+        result = answer_question(workspace, "Are we dependent on one supplier?")
+        self.assertIn("Supplier-level spend history is required", result["answer"])
+        self.assertIsNone(result["table"])
+
     def test_commodity_risk_uses_late_and_unfilled_quantity_signals(self):
         workspace = {
             "commodity_month": pd.DataFrame([
