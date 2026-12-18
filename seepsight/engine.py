@@ -828,8 +828,8 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
     """
     columns = [
         "supplier", "orders", "delivered_orders", "avg_lead_days",
-        "delivery_date_coverage", "on_time_rate", "fill_rate",
-        "defect_rate", "defect_data_coverage", "compliance_rate",
+        "delivery_date_coverage", "on_time_rate", "on_time_data_coverage",
+        "fill_rate", "fill_data_coverage", "defect_rate", "defect_data_coverage", "compliance_rate",
         "compliance_data_coverage", "overall_score", "ranking_status",
     ]
     if not isinstance(ledger, pd.DataFrame) or ledger.empty or "supplier" not in ledger:
@@ -882,14 +882,19 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
         if {"promised_date", "received_date"}.issubset(fulfilled.columns):
             promised = pd.to_datetime(fulfilled["promised_date"], errors="coerce")
             valid_on_time = promised.notna() & received_dates.notna() & (received_dates >= po_dates)
+            on_time_coverage = (
+                float(valid_on_time.sum() / delivered_count) if delivered_count else np.nan
+            )
             on_time_rate = (
                 float((received_dates[valid_on_time] <= promised[valid_on_time]).mean())
                 if valid_on_time.any() else np.nan
             )
         else:
             on_time_rate = np.nan
+            on_time_coverage = np.nan
 
         valid_fill = ordered.notna() & received.notna() & ordered.gt(0)
+        fill_coverage = float(valid_fill.sum() / delivered_count) if delivered_count else np.nan
         fill_rate = (
             float(received[valid_fill].sum() / ordered[valid_fill].sum())
             if valid_fill.any() and ordered[valid_fill].sum() > 0 else np.nan
@@ -926,7 +931,10 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
             compliance_rate,
         ]
         score_ready = (
-            all(pd.notna(value) for value in score_components)
+            delivered_count >= 5
+            and all(pd.notna(value) for value in score_components)
+            and pd.notna(on_time_coverage) and on_time_coverage >= 0.80
+            and pd.notna(fill_coverage) and fill_coverage >= 0.80
             and pd.notna(defect_coverage) and defect_coverage >= 0.80
             and pd.notna(compliance_coverage) and compliance_coverage >= 0.80
         )
@@ -935,7 +943,8 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
             "supplier": str(supplier), "orders": int(len(group)),
             "delivered_orders": int(delivered_count), "avg_lead_days": avg_lead,
             "delivery_date_coverage": delivery_coverage, "on_time_rate": on_time_rate,
-            "fill_rate": fill_rate, "defect_rate": defect_rate,
+            "on_time_data_coverage": on_time_coverage, "fill_rate": fill_rate,
+            "fill_data_coverage": fill_coverage, "defect_rate": defect_rate,
             "defect_data_coverage": defect_coverage, "compliance_rate": compliance_rate,
             "compliance_data_coverage": compliance_coverage, "overall_score": overall_score,
             "ranking_status": "Comparable score available" if score_ready else "Insufficient comparable metrics",
