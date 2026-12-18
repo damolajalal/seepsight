@@ -54,6 +54,7 @@ chat_key = f"ask_chat_{workspace_key}"
 chat = st.session_state.setdefault(chat_key, [])
 
 suggestions = [
+    "Which supplier is the best performing supplier?",
     "Which supplier has the highest potential exposure?",
     "How has purchasing spend changed over time?",
     "Which issue type contributes the most exposure?",
