@@ -61,6 +61,36 @@ if isinstance(performance, pd.DataFrame) and not performance.empty:
             "and fulfilment needs received quantities. Available quality and compliance indicators "
             "are shown separately rather than being presented as a complete supplier score."
         )
+        if {"supplier", "compliance_rate"}.issubset(performance.columns):
+            best_compliance = performance.dropna(subset=["compliance_rate"]).sort_values(
+                "compliance_rate", ascending=False
+            )
+            quality = performance.copy()
+            if {"defect_rate", "defect_data_coverage"}.issubset(quality.columns):
+                quality = quality[
+                    quality["defect_rate"].notna()
+                    & pd.to_numeric(quality["defect_data_coverage"], errors="coerce").ge(0.80)
+                ].sort_values("defect_rate", ascending=True)
+            else:
+                quality = pd.DataFrame()
+            indicators = []
+            if not best_compliance.empty:
+                top = best_compliance.iloc[0]
+                indicators.append(
+                    f"highest recorded compliance: {top['supplier']} "
+                    f"({float(top['compliance_rate']):.1%})"
+                )
+            if not quality.empty:
+                top = quality.iloc[0]
+                indicators.append(
+                    f"lowest observed defect rate with at least 80% data coverage: "
+                    f"{top['supplier']} ({float(top['defect_rate']):.1%})"
+                )
+            if indicators:
+                st.caption(
+                    "Strongest available indicators — " + "; ".join(indicators)
+                    + ". These do not establish an overall supplier winner."
+                )
 elif isinstance(performance, pd.DataFrame):
     st.info("Supplier performance cannot be summarised until supplier-level order records are available.")
 
