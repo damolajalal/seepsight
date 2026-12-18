@@ -309,7 +309,7 @@ def restore_latest(company_id, analysis_id=None):
     }
     for name in (
         "findings", "evidence", "exposure", "monthly",
-        "supplier_month", "commodity_month", "risk", "explanations", "scorecard",
+        "supplier_month", "supplier_performance", "commodity_month", "risk", "explanations", "scorecard",
     ):
         pack[name] = pd.DataFrame(tables.get(name, []))
     pack["supplemental_tables"] = {
