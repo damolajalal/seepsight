@@ -62,7 +62,12 @@ def answer_question(workspace, question):
     if temporal_result is not None:
         return temporal_result
 
-    if findings.empty:
+    supplier_performance_question = _contains(text, [
+        r"best.*supplier", r"supplier.*best", r"best performing", r"top performing",
+        r"supplier performance", r"performing supplier", r"rank suppliers",
+        r"supplier ranking", r"most reliable supplier", r"strongest supplier",
+    ])
+    if findings.empty and not supplier_performance_question:
         if skipped:
             return finish(
                 "I can't confirm that procurement is clear. No findings were saved, "
@@ -150,11 +155,7 @@ def answer_question(workspace, question):
 
     # Supplier performance is a distinct question from supplier exposure.
     # Do not route "best performing supplier" into the highest-exposure answer.
-    if _contains(text, [
-        r"best.*supplier", r"supplier.*best", r"best performing", r"top performing",
-        r"supplier performance", r"performing supplier", r"rank suppliers",
-        r"supplier ranking", r"most reliable supplier", r"strongest supplier",
-    ]):
+    if supplier_performance_question:
         performance = _frame(workspace.get("supplier_performance"))
         if performance.empty or "supplier" not in performance.columns:
             return finish(
