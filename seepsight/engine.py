@@ -919,8 +919,12 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
             if known_compliance.any() else np.nan
         )
 
-        score_components = [on_time_rate, fill_rate, 1.0 - defect_rate if pd.notna(defect_rate) else np.nan,
-                            compliance_rate]
+        score_components = [
+            on_time_rate,
+            min(max(fill_rate, 0.0), 1.0) if pd.notna(fill_rate) else np.nan,
+            min(max(1.0 - defect_rate, 0.0), 1.0) if pd.notna(defect_rate) else np.nan,
+            compliance_rate,
+        ]
         score_ready = (
             all(pd.notna(value) for value in score_components)
             and pd.notna(defect_coverage) and defect_coverage >= 0.80
