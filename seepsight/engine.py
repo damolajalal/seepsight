@@ -1175,6 +1175,10 @@ def detect(led, config=None):
             if actual <= 0 or negotiated <= 0 or quantity <= 0 or actual <= negotiated:
                 continue
             gap_pct = (actual - negotiated) / negotiated
+            # Suppress immaterial differences below the configured medium threshold.
+            # A lower PO rate gap is not automatically a procurement exception.
+            if gap_pct < medium_gap:
+                continue
             currency = row.get("currency")
             unit = row.get("unit_of_measure")
             has_amount_context = (
