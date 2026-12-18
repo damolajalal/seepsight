@@ -534,5 +534,18 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertEqual(supplier["ranking_status"], "Comparable score available")
 
 
+    def test_negotiated_price_variance_suppresses_gaps_below_materiality_threshold(self):
+        """Do not turn small price differences into findings by default."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-NEGOTIATED-LOW", "supplier": "Supplier A",
+            "ordered_qty": 100, "po_unit_price": 102.0,
+            "negotiated_unit_price": 100.0,
+        }])
+
+        findings = engine.detect(ledger)
+
+        self.assertNotIn("Negotiated price variance", set(findings["finding_type"]))
+
+
 if __name__ == "__main__":
     unittest.main()
