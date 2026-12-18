@@ -7,6 +7,63 @@ w = workspace.current()
 cur = w.get("cur", "NGN")
 ui.page_header("Suppliers", "Review supplier exposure, performance records and suppliers that may need attention.")
 
+performance = w.get("supplier_performance")
+if isinstance(performance, pd.DataFrame) and not performance.empty:
+    st.markdown("### Supplier performance scorecard")
+    display_columns = [
+        column for column in [
+            "supplier", "orders", "delivered_orders", "avg_lead_days",
+            "delivery_date_coverage", "on_time_rate", "fill_rate",
+            "defect_rate", "defect_data_coverage", "compliance_rate",
+            "compliance_data_coverage", "overall_score", "ranking_status",
+        ] if column in performance.columns
+    ]
+    labels = {
+        "supplier": "Supplier", "orders": "Orders", "delivered_orders": "Delivered / partial",
+        "avg_lead_days": "Average order-to-delivery days",
+        "delivery_date_coverage": "Delivery-date coverage",
+        "on_time_rate": "On-time delivery rate", "fill_rate": "Quantity fulfilment rate",
+        "defect_rate": "Defective quantity rate", "defect_data_coverage": "Defect-data coverage",
+        "compliance_rate": "Recorded compliance rate",
+        "compliance_data_coverage": "Compliance-data coverage",
+        "overall_score": "Comparable overall score / 100",
+        "ranking_status": "Ranking availability",
+    }
+    shown = performance[display_columns].rename(columns=labels)
+    percentage_columns = [
+        labels[column] for column in (
+            "delivery_date_coverage", "on_time_rate", "fill_rate", "defect_rate",
+            "defect_data_coverage", "compliance_rate", "compliance_data_coverage",
+        ) if column in display_columns
+    ]
+    formatters = {column: "{:.1%}" for column in percentage_columns}
+    if "Comparable overall score / 100" in shown.columns:
+        formatters["Comparable overall score / 100"] = "{:.1f}"
+    if "Average order-to-delivery days" in shown.columns:
+        formatters["Average order-to-delivery days"] = "{:.1f}"
+    st.dataframe(
+        shown.style.format(formatters, na_rep="Not available"),
+        hide_index=True,
+        use_container_width=True,
+    )
+    if "overall_score" in performance.columns and performance["overall_score"].notna().any():
+        winner = performance.loc[performance["overall_score"].idxmax()]
+        st.success(
+            f"Best comparable supplier: {winner['supplier']} "
+            f"(score {float(winner['overall_score']):.1f}/100). "
+            "The score uses on-time delivery, fulfilment, quality and compliance, "
+            "and is shown only when all four measures have adequate data coverage."
+        )
+    else:
+        st.info(
+            "An overall best-supplier ranking is withheld because one or more core measures "
+            "cannot be calculated reliably. In particular, on-time delivery needs promised dates, "
+            "and fulfilment needs received quantities. Available quality and compliance indicators "
+            "are shown separately rather than being presented as a complete supplier score."
+        )
+elif isinstance(performance, pd.DataFrame):
+    st.info("Supplier performance cannot be summarised until supplier-level order records are available.")
+
 if w.get("demo_mode"):
     supplier_table = (w.get("supplemental_tables") or {}).get("suppliers")
     if isinstance(supplier_table, pd.DataFrame) and not supplier_table.empty:
