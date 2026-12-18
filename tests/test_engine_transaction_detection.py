@@ -511,11 +511,13 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         """Score suppliers only when on-time, fulfilment, quality and compliance are measurable."""
         ledger = pd.DataFrame([
             {"supplier": "Supplier A", "po_id": f"A{i+1}", "po_status": "Delivered",
-             "po_date": f"2026-01-0{i+1}", "promised_date": f"2026-01-{10+i:02d}",
+             "po_date": f"2026-01-0{i+1}", "promised_date": promised,
              "received_date": f"2026-01-{day:02d}", "ordered_qty": 100,
              "received_qty": received, "defective_units": defects, "compliance_status": "Yes"}
-            for i, (day, received, defects) in enumerate([
-                (9, 100, 2), (11, 90, 4), (11, 100, 0), (8, 100, 3), (12, 85, 1),
+            for i, (promised, day, received, defects) in enumerate([
+                ("2026-01-09", 9, 100, 2), ("2026-01-10", 11, 90, 4),
+                ("2026-01-12", 11, 100, 0), ("2026-01-08", 8, 100, 3),
+                ("2026-01-11", 12, 85, 1),
             ])
         ])
 
