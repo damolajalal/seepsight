@@ -269,5 +269,18 @@ class AskEngineTests(unittest.TestCase):
         self.assertIn("equally weights", result["answer"])
 
 
+    def test_best_supplier_question_can_use_scorecard_when_there_are_no_findings(self):
+        self.workspace["findings"] = pd.DataFrame()
+        self.workspace["supplier_performance"] = pd.DataFrame([
+            {"supplier": "Northstar Supplies", "overall_score": 82.0},
+            {"supplier": "Cedarline Traders", "overall_score": 91.0},
+        ])
+
+        result = answer_question(self.workspace, "Which supplier is the best performing supplier?")
+
+        self.assertIn("Cedarline Traders", result["answer"])
+        self.assertIn("91.0/100", result["answer"])
+
+
 if __name__ == "__main__":
     unittest.main()
