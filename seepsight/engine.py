@@ -819,6 +819,127 @@ def finalize_ledger(led):
     return led
 
 
+def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
+    """Build an evidence-aware supplier scorecard without inventing missing KPIs.
+
+    Overall score is emitted only when on-time delivery, fulfilment, defect rate
+    and compliance are all measurable and defect/compliance coverage is at least
+    80%. Otherwise the component metrics remain visible and overall_score is NaN.
+    """
+    columns = [
+        "supplier", "orders", "delivered_orders", "avg_lead_days",
+        "delivery_date_coverage", "on_time_rate", "fill_rate",
+        "defect_rate", "defect_data_coverage", "compliance_rate",
+        "compliance_data_coverage", "overall_score", "ranking_status",
+    ]
+    if not isinstance(ledger, pd.DataFrame) or ledger.empty or "supplier" not in ledger:
+        return pd.DataFrame(columns=columns)
+
+    work = ledger.copy()
+    work["_supplier"] = work["supplier"].astype("string").str.strip()
+    work = work[work["_supplier"].notna() & work["_supplier"].ne("")]
+    if work.empty:
+        return pd.DataFrame(columns=columns)
+
+    delivered = {"delivered", "complete", "completed", "received", "fulfilled"}
+    partial = {"partially delivered", "partial", "partially received", "part received"}
+    rows = []
+    for supplier, group in work.groupby("_supplier", sort=True):
+        status = (
+            group["po_status"].astype("string").str.strip().str.casefold()
+            if "po_status" in group else pd.Series("", index=group.index, dtype="string")
+        )
+        if "po_status" in group:
+            eligible = status.isin(delivered | partial)
+        else:
+            received_qty_all = pd.to_numeric(
+                group.get("received_qty", pd.Series(np.nan, index=group.index)), errors="coerce"
+            )
+            received_date_all = pd.to_datetime(
+                group.get("received_date", pd.Series(pd.NaT, index=group.index)), errors="coerce"
+            )
+            eligible = received_qty_all.gt(0) | received_date_all.notna()
+        fulfilled = group.loc[eligible].copy()
+        delivered_count = len(fulfilled)
+
+        ordered = pd.to_numeric(
+            fulfilled.get("ordered_qty", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
+        )
+        received = pd.to_numeric(
+            fulfilled.get("received_qty", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
+        )
+        received_dates = pd.to_datetime(
+            fulfilled.get("received_date", pd.Series(pd.NaT, index=fulfilled.index)), errors="coerce"
+        )
+        po_dates = pd.to_datetime(
+            fulfilled.get("po_date", pd.Series(pd.NaT, index=fulfilled.index)), errors="coerce"
+        )
+        valid_lead = received_dates.notna() & po_dates.notna() & (received_dates >= po_dates)
+        lead_days = (received_dates[valid_lead] - po_dates[valid_lead]).dt.days
+        delivery_coverage = float(received_dates.notna().sum() / delivered_count) if delivered_count else np.nan
+        avg_lead = float(lead_days.mean()) if not lead_days.empty else np.nan
+
+        if {"promised_date", "received_date"}.issubset(fulfilled.columns):
+            promised = pd.to_datetime(fulfilled["promised_date"], errors="coerce")
+            valid_on_time = promised.notna() & received_dates.notna() & (received_dates >= po_dates)
+            on_time_rate = (
+                float((received_dates[valid_on_time] <= promised[valid_on_time]).mean())
+                if valid_on_time.any() else np.nan
+            )
+        else:
+            on_time_rate = np.nan
+
+        valid_fill = ordered.notna() & received.notna() & ordered.gt(0)
+        fill_rate = (
+            float(received[valid_fill].sum() / ordered[valid_fill].sum())
+            if valid_fill.any() and ordered[valid_fill].sum() > 0 else np.nan
+        )
+
+        defects = pd.to_numeric(
+            fulfilled.get("defective_units", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
+        )
+        valid_defects = defects.notna() & ordered.notna() & ordered.gt(0) & defects.ge(0) & defects.le(ordered)
+        defect_coverage = float(valid_defects.sum() / delivered_count) if delivered_count else np.nan
+        defect_rate = (
+            float(defects[valid_defects].sum() / ordered[valid_defects].sum())
+            if valid_defects.any() and ordered[valid_defects].sum() > 0 else np.nan
+        )
+
+        compliance = (
+            group["compliance_status"].astype("string").str.strip().str.casefold()
+            if "compliance_status" in group else pd.Series(pd.NA, index=group.index, dtype="string")
+        )
+        compliance_yes = {"yes", "compliant", "approved", "true", "1", "pass", "passed"}
+        compliance_no = {"no", "non-compliant", "non compliant", "noncompliant", "not compliant",
+                         "false", "0", "fail", "failed", "rejected", "breach"}
+        known_compliance = compliance.isin(compliance_yes | compliance_no)
+        compliance_coverage = float(known_compliance.sum() / len(group)) if len(group) else np.nan
+        compliance_rate = (
+            float(compliance[known_compliance].isin(compliance_yes).mean())
+            if known_compliance.any() else np.nan
+        )
+
+        score_components = [on_time_rate, fill_rate, 1.0 - defect_rate if pd.notna(defect_rate) else np.nan,
+                            compliance_rate]
+        score_ready = (
+            all(pd.notna(value) for value in score_components)
+            and pd.notna(defect_coverage) and defect_coverage >= 0.80
+            and pd.notna(compliance_coverage) and compliance_coverage >= 0.80
+        )
+        overall_score = float(np.mean(score_components) * 100) if score_ready else np.nan
+        rows.append({
+            "supplier": str(supplier), "orders": int(len(group)),
+            "delivered_orders": int(delivered_count), "avg_lead_days": avg_lead,
+            "delivery_date_coverage": delivery_coverage, "on_time_rate": on_time_rate,
+            "fill_rate": fill_rate, "defect_rate": defect_rate,
+            "defect_data_coverage": defect_coverage, "compliance_rate": compliance_rate,
+            "compliance_data_coverage": compliance_coverage, "overall_score": overall_score,
+            "ranking_status": "Comparable score available" if score_ready else "Insufficient comparable metrics",
+        })
+    return pd.DataFrame(rows, columns=columns)
+
+
+
 # ---------------------------------------------------------------- data quality
 def quality_report(raw_rows, ledger, mapping, dropped, config):
     q = {"rows_in_file": raw_rows, "rows_used": len(ledger), "dropped": dropped, "fields": {}, "warnings": []}
@@ -2689,6 +2810,10 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     pd.DataFrame(
         supplier_month_rows, columns=["supplier", "po_month", *trend_metrics]
     ).to_csv(os.path.join(out_dir, "supplier_month.csv"), index=False)
+
+    supplier_performance_summary(led).to_csv(
+        os.path.join(out_dir, "supplier_performance.csv"), index=False
+    )
 
     # 4b. commodity/product trends. These are calculated from the full validated
     # order ledger, not only from flagged findings, so rates have a meaningful
