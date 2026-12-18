@@ -420,5 +420,71 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
 
 
+    def test_defect_units_on_pending_or_cancelled_orders_are_not_confirmed_defects(self):
+        """Separate contradictory defect records from delivered-order quality findings."""
+        ledger = pd.DataFrame([
+            {"po_id": "PO-DELIVERED", "supplier": "Supplier A", "ordered_qty": 100,
+             "defective_units": 5, "po_status": "Delivered"},
+            {"po_id": "PO-PENDING", "supplier": "Supplier A", "ordered_qty": 100,
+             "defective_units": 5, "po_status": "Pending"},
+            {"po_id": "PO-CANCELLED", "supplier": "Supplier A", "ordered_qty": 100,
+             "defective_units": 5, "po_status": "Cancelled"},
+        ])
+
+        findings = engine.detect(ledger)
+        confirmed = findings[findings["finding_type"] == "Defective goods"]
+        inconsistent = findings[findings["finding_type"] == "Defect record/status inconsistency"]
+
+        self.assertEqual(set(confirmed["po_ids"].explode()), {"PO-DELIVERED"})
+        self.assertEqual(set(inconsistent["po_ids"].explode()), {"PO-PENDING", "PO-CANCELLED"})
+        self.assertNotIn("PO-PENDING", confirmed["po_ids"].explode().tolist())
+        self.assertNotIn("PO-CANCELLED", confirmed["po_ids"].explode().tolist())
+
+    def test_defect_quantity_above_ordered_quantity_is_not_counted_as_defective_goods(self):
+        """Reject impossible defect quantities from the confirmed defect rate."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-IMPOSSIBLE-DEFECTS", "supplier": "Supplier A",
+            "ordered_qty": 10, "defective_units": 12, "po_status": "Delivered",
+        }])
+
+        findings = engine.detect(ledger)
+
+        self.assertNotIn("Defective goods", set(findings["finding_type"]))
+
+    def test_negotiated_price_variance_is_flagged_without_inventing_currency_exposure(self):
+        """Surface a same-row rate gap while withholding monetary exposure if context is absent."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-NEGOTIATED-001", "supplier": "Supplier A",
+            "ordered_qty": 100, "po_unit_price": 125.0,
+            "negotiated_unit_price": 100.0, "po_total": 12500.0,
+        }])
+
+        findings = engine.detect(ledger)
+        variance = findings[findings["finding_type"] == "Negotiated price variance"]
+
+        self.assertEqual(len(variance), 1)
+        self.assertEqual(variance.iloc[0]["po_ids"], ["PO-NEGOTIATED-001"])
+        self.assertEqual(float(variance.iloc[0]["leakage"]), 0.0)
+        self.assertIn("not confirmed loss", variance.iloc[0]["evidence"])
+        self.assertIn("currency and unit-of-measure", variance.iloc[0]["evidence"])
+
+    def test_negotiated_price_variance_quantifies_only_with_currency_and_unit_context(self):
+        """Calculate a candidate amount only when currency and unit basis are explicit."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-NEGOTIATED-002", "supplier": "Supplier A",
+            "ordered_qty": 10, "po_unit_price": 125.0,
+            "negotiated_unit_price": 100.0, "currency": "NGN",
+            "unit_of_measure": "each", "po_total": 1250.0,
+        }])
+
+        findings = engine.detect(ledger)
+        variance = findings[findings["finding_type"] == "Negotiated price variance"]
+
+        self.assertEqual(len(variance), 1)
+        self.assertAlmostEqual(float(variance.iloc[0]["leakage"]), 250.0, places=6)
+        self.assertIn("NGN", variance.iloc[0]["evidence"])
+        self.assertIn("not confirmed loss", variance.iloc[0]["evidence"])
+
+
 if __name__ == "__main__":
     unittest.main()
