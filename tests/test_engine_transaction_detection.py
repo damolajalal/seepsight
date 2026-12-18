@@ -486,5 +486,50 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertIn("not confirmed loss", variance.iloc[0]["evidence"])
 
 
+    def test_supplier_scorecard_withholds_overall_ranking_when_delivery_inputs_are_missing(self):
+        """Expose quality/compliance metrics but do not invent on-time or fill rates."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_id": "A1", "po_status": "Delivered",
+             "po_date": "2026-01-01", "received_date": "2026-01-05",
+             "ordered_qty": 100, "defective_units": 2, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_id": "A2", "po_status": "Delivered",
+             "po_date": "2026-01-02", "received_date": "2026-01-08",
+             "ordered_qty": 100, "defective_units": 4, "compliance_status": "No"},
+        ])
+
+        summary = engine.supplier_performance_summary(ledger)
+        supplier = summary.iloc[0]
+
+        self.assertTrue(pd.isna(supplier["on_time_rate"]))
+        self.assertTrue(pd.isna(supplier["fill_rate"]))
+        self.assertTrue(pd.isna(supplier["overall_score"]))
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.03, places=6)
+        self.assertAlmostEqual(float(supplier["compliance_rate"]), 0.5, places=6)
+        self.assertEqual(supplier["ranking_status"], "Insufficient comparable metrics")
+
+    def test_supplier_scorecard_calculates_overall_score_when_all_core_metrics_exist(self):
+        """Score suppliers only when on-time, fulfilment, quality and compliance are measurable."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_id": "A1", "po_status": "Delivered",
+             "po_date": "2026-01-01", "promised_date": "2026-01-05",
+             "received_date": "2026-01-04", "ordered_qty": 100, "received_qty": 100,
+             "defective_units": 2, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_id": "A2", "po_status": "Delivered",
+             "po_date": "2026-01-02", "promised_date": "2026-01-06",
+             "received_date": "2026-01-07", "ordered_qty": 100, "received_qty": 90,
+             "defective_units": 4, "compliance_status": "Yes"},
+        ])
+
+        summary = engine.supplier_performance_summary(ledger)
+        supplier = summary.iloc[0]
+
+        self.assertAlmostEqual(float(supplier["on_time_rate"]), 0.5, places=6)
+        self.assertAlmostEqual(float(supplier["fill_rate"]), 0.95, places=6)
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.03, places=6)
+        self.assertAlmostEqual(float(supplier["compliance_rate"]), 1.0, places=6)
+        self.assertAlmostEqual(float(supplier["overall_score"]), 85.5, places=6)
+        self.assertEqual(supplier["ranking_status"], "Comparable score available")
+
+
 if __name__ == "__main__":
     unittest.main()
