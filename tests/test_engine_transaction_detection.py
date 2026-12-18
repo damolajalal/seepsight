@@ -510,24 +510,25 @@ class TransactionLevelDetectionTests(unittest.TestCase):
     def test_supplier_scorecard_calculates_overall_score_when_all_core_metrics_exist(self):
         """Score suppliers only when on-time, fulfilment, quality and compliance are measurable."""
         ledger = pd.DataFrame([
-            {"supplier": "Supplier A", "po_id": "A1", "po_status": "Delivered",
-             "po_date": "2026-01-01", "promised_date": "2026-01-05",
-             "received_date": "2026-01-04", "ordered_qty": 100, "received_qty": 100,
-             "defective_units": 2, "compliance_status": "Yes"},
-            {"supplier": "Supplier A", "po_id": "A2", "po_status": "Delivered",
-             "po_date": "2026-01-02", "promised_date": "2026-01-06",
-             "received_date": "2026-01-07", "ordered_qty": 100, "received_qty": 90,
-             "defective_units": 4, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_id": f"A{i+1}", "po_status": "Delivered",
+             "po_date": f"2026-01-0{i+1}", "promised_date": f"2026-01-{10+i:02d}",
+             "received_date": f"2026-01-{day:02d}", "ordered_qty": 100,
+             "received_qty": received, "defective_units": defects, "compliance_status": "Yes"}
+            for i, (day, received, defects) in enumerate([
+                (9, 100, 2), (11, 90, 4), (11, 100, 0), (8, 100, 3), (12, 85, 1),
+            ])
         ])
 
         summary = engine.supplier_performance_summary(ledger)
         supplier = summary.iloc[0]
 
-        self.assertAlmostEqual(float(supplier["on_time_rate"]), 0.5, places=6)
+        self.assertAlmostEqual(float(supplier["on_time_rate"]), 0.6, places=6)
+        self.assertAlmostEqual(float(supplier["on_time_data_coverage"]), 1.0, places=6)
         self.assertAlmostEqual(float(supplier["fill_rate"]), 0.95, places=6)
-        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.03, places=6)
+        self.assertAlmostEqual(float(supplier["fill_data_coverage"]), 1.0, places=6)
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.02, places=6)
         self.assertAlmostEqual(float(supplier["compliance_rate"]), 1.0, places=6)
-        self.assertAlmostEqual(float(supplier["overall_score"]), 85.5, places=6)
+        self.assertAlmostEqual(float(supplier["overall_score"]), 88.25, places=6)
         self.assertEqual(supplier["ranking_status"], "Comparable score available")
 
 
