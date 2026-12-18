@@ -234,5 +234,40 @@ class AskEngineTests(unittest.TestCase):
         self.assertIn("I found 3 procurement finding(s)", result["answer"])
 
 
+    def test_best_supplier_question_uses_performance_not_highest_exposure(self):
+        self.workspace["supplier_performance"] = pd.DataFrame([
+            {"supplier": "Northstar Supplies", "orders": 12, "delivered_orders": 10,
+             "avg_lead_days": 8.0, "delivery_date_coverage": 0.9,
+             "defect_rate": 0.04, "defect_data_coverage": 0.9,
+             "compliance_rate": 0.85, "compliance_data_coverage": 1.0,
+             "overall_score": float("nan"), "ranking_status": "Insufficient comparable metrics"},
+            {"supplier": "Cedarline Traders", "orders": 15, "delivered_orders": 12,
+             "avg_lead_days": 9.0, "delivery_date_coverage": 0.9,
+             "defect_rate": 0.02, "defect_data_coverage": 0.9,
+             "compliance_rate": 0.98, "compliance_data_coverage": 1.0,
+             "overall_score": float("nan"), "ranking_status": "Insufficient comparable metrics"},
+        ])
+
+        result = answer_question(self.workspace, "Which supplier is the best performing supplier?")
+
+        self.assertIn("can't name one overall best-performing supplier", result["answer"])
+        self.assertIn("Cedarline Traders", result["answer"])
+        self.assertIn("highest recorded compliance", result["answer"])
+        self.assertNotIn("NGN 120,000.00", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_best_supplier_question_uses_score_when_all_core_metrics_are_available(self):
+        self.workspace["supplier_performance"] = pd.DataFrame([
+            {"supplier": "Northstar Supplies", "overall_score": 80.0},
+            {"supplier": "Cedarline Traders", "overall_score": 91.5},
+        ])
+
+        result = answer_question(self.workspace, "Who is the best performing supplier?")
+
+        self.assertIn("Cedarline Traders", result["answer"])
+        self.assertIn("91.5/100", result["answer"])
+        self.assertIn("equally weights", result["answer"])
+
+
 if __name__ == "__main__":
     unittest.main()
