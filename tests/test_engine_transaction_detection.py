@@ -547,5 +547,34 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertNotIn("Negotiated price variance", set(findings["finding_type"]))
 
 
+    def test_supplier_defect_rate_uses_received_quantity_when_available(self):
+        """Quality rate should use delivered volume, not the original ordered quantity."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 80, "defective_units": 8, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 100, "defective_units": 10, "compliance_status": "Yes"},
+        ])
+
+        supplier = engine.supplier_performance_summary(ledger).iloc[0]
+
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.10, places=6)
+        self.assertAlmostEqual(float(supplier["defect_data_coverage"]), 1.0, places=6)
+
+    def test_supplier_defect_rate_does_not_fall_back_to_ordered_qty_when_receipt_is_missing(self):
+        """Missing receipt volume reduces quality coverage rather than mixing denominators."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 80, "defective_units": 8, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": pd.NA, "defective_units": 10, "compliance_status": "Yes"},
+        ])
+
+        supplier = engine.supplier_performance_summary(ledger).iloc[0]
+
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.10, places=6)
+        self.assertAlmostEqual(float(supplier["defect_data_coverage"]), 0.5, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
