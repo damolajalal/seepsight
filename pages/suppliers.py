@@ -14,7 +14,8 @@ if isinstance(performance, pd.DataFrame) and not performance.empty:
         column for column in [
             "supplier", "orders", "delivered_orders", "avg_lead_days",
             "delivery_date_coverage", "on_time_rate", "on_time_data_coverage",
-            "fill_rate", "fill_data_coverage", "defect_rate", "defect_data_coverage", "compliance_rate",
+            "fill_rate", "fill_data_coverage", "receipt_quantity_valid_coverage",
+            "receipt_quantity_anomaly_count", "defect_rate", "defect_data_coverage", "compliance_rate",
             "compliance_data_coverage", "overall_score", "ranking_status",
         ] if column in performance.columns
     ]
@@ -24,6 +25,8 @@ if isinstance(performance, pd.DataFrame) and not performance.empty:
         "delivery_date_coverage": "Delivery-date coverage",
         "on_time_rate": "On-time delivery rate", "on_time_data_coverage": "On-time data coverage",
         "fill_rate": "Quantity fulfilment rate", "fill_data_coverage": "Fulfilment data coverage",
+        "receipt_quantity_valid_coverage": "Valid receipt-quantity coverage",
+        "receipt_quantity_anomaly_count": "Invalid receipt quantities",
         "defect_rate": "Defective quantity rate", "defect_data_coverage": "Defect-data coverage",
         "compliance_rate": "Recorded compliance rate",
         "compliance_data_coverage": "Compliance-data coverage",
@@ -34,7 +37,8 @@ if isinstance(performance, pd.DataFrame) and not performance.empty:
     percentage_columns = [
         labels[column] for column in (
             "delivery_date_coverage", "on_time_rate", "on_time_data_coverage",
-            "fill_rate", "fill_data_coverage", "defect_rate", "defect_data_coverage",
+            "fill_rate", "fill_data_coverage", "receipt_quantity_valid_coverage",
+            "defect_rate", "defect_data_coverage",
             "compliance_rate", "compliance_data_coverage",
         ) if column in display_columns
     ]
