@@ -85,6 +85,7 @@ def load_pack(folder, name, kind):
         "exposure": _read(folder, "exposure_by_supplier.csv"),
         "monthly": _read(folder, "monthly_trend.csv"),
         "supplier_month": _read(folder, "supplier_month.csv"),
+        "supplier_performance": _read(folder, "supplier_performance.csv"),
         "commodity_month": _read(folder, "commodity_month.csv"),
         "risk": _read(folder, "risk_orders.csv"),
         "explanations": _read(folder, "explanations.csv"),
@@ -190,7 +191,7 @@ def persist(pack, analysis_id):
     if pack.get("demo_mode") or str(pack.get("kind", "")).strip().lower() == "demo":
         raise PermissionError("The Seepsight Demo Workspace is read-only and cannot be saved as company data.")
     company_id = pack.get("company_id")
-    table_names = ("findings", "evidence", "exposure", "monthly", "supplier_month", "commodity_month", "risk", "explanations", "scorecard")
+    table_names = ("findings", "evidence", "exposure", "monthly", "supplier_month", "supplier_performance", "commodity_month", "risk", "explanations", "scorecard")
     supplemental = pack.get("supplemental_tables", {})
     if isinstance(supplemental, dict):
         for dataset_name, frame in supplemental.items():
@@ -308,7 +309,7 @@ def restore_latest(company_id, analysis_id=None):
     }
     for name in (
         "findings", "evidence", "exposure", "monthly",
-        "supplier_month", "commodity_month", "risk", "explanations", "scorecard",
+        "supplier_month", "supplier_performance", "commodity_month", "risk", "explanations", "scorecard",
     ):
         pack[name] = pd.DataFrame(tables.get(name, []))
     pack["supplemental_tables"] = {

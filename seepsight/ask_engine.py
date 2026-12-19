@@ -62,7 +62,12 @@ def answer_question(workspace, question):
     if temporal_result is not None:
         return temporal_result
 
-    if findings.empty:
+    supplier_performance_question = _contains(text, [
+        r"best.*supplier", r"supplier.*best", r"best performing", r"top performing",
+        r"supplier performance", r"performing supplier", r"rank suppliers",
+        r"supplier ranking", r"most reliable supplier", r"strongest supplier",
+    ])
+    if findings.empty and not supplier_performance_question:
         if skipped:
             return finish(
                 "I can't confirm that procurement is clear. No findings were saved, "
@@ -146,6 +151,97 @@ def answer_question(workspace, question):
             f"{_money(currency, top['Potential exposure'])}. This ranks the issue types "
             "by the saved finding exposure; it is an amount to investigate, not a confirmed loss.",
             by_type,
+        )
+
+    # Supplier performance is a distinct question from supplier exposure.
+    # Do not route "best performing supplier" into the highest-exposure answer.
+    if supplier_performance_question:
+        performance = _frame(workspace.get("supplier_performance"))
+        if performance.empty or "supplier" not in performance.columns:
+            return finish(
+                "A supplier performance scorecard is not available for this saved analysis. "
+                "Re-run the procurement analysis to generate the evidence-based supplier metrics."
+            )
+        score_values = (
+            pd.to_numeric(performance["overall_score"], errors="coerce")
+            if "overall_score" in performance.columns
+            else pd.Series(float("nan"), index=performance.index)
+        )
+        if score_values.notna().any():
+            ranked = performance.assign(_score=score_values).sort_values(
+                "_score", ascending=False
+            )
+            winner = ranked.iloc[0]
+            return finish(
+                f"{winner['supplier']} has the highest comparable supplier performance score "
+                f"({float(winner['_score']):.1f}/100) in this analysis. The score equally weights "
+                "on-time delivery, quantity fulfilment, recorded quality and compliance. "
+                "It is a screening indicator, not a substitute for contract-specific service levels.",
+                ranked.drop(columns=["_score"]),
+            )
+
+        def top_supplier(metric, ascending=False, min_coverage=None, coverage_column=None):
+            if metric not in performance.columns:
+                return None
+            values = pd.to_numeric(performance[metric], errors="coerce")
+            eligible = values.notna()
+            if min_coverage is not None and coverage_column in performance.columns:
+                coverage = pd.to_numeric(performance[coverage_column], errors="coerce")
+                eligible &= coverage.ge(min_coverage)
+            candidates = performance.loc[eligible].copy()
+            if candidates.empty:
+                return None
+            candidates["_metric"] = values.loc[eligible]
+            return candidates.sort_values("_metric", ascending=ascending).iloc[0]
+
+        best_compliance = top_supplier("compliance_rate", ascending=False)
+        best_quality = top_supplier(
+            "defect_rate", ascending=True, min_coverage=0.80,
+            coverage_column="defect_data_coverage",
+        )
+        fastest_delivery = top_supplier(
+            "avg_lead_days", ascending=True, min_coverage=0.80,
+            coverage_column="delivery_date_coverage",
+        )
+        indicators = []
+        if best_compliance is not None:
+            indicators.append(
+                f"highest recorded compliance is {best_compliance['supplier']} "
+                f"({float(best_compliance['_metric']):.1%})"
+            )
+        if best_quality is not None:
+            indicators.append(
+                f"lowest recorded defect rate among suppliers with at least 80% defect-data "
+                f"coverage is {best_quality['supplier']} "
+                f"({float(best_quality['_metric']):.2%})"
+            )
+        if fastest_delivery is not None:
+            indicators.append(
+                f"shortest average order-to-delivery time among suppliers with at least 80% "
+                f"delivery-date coverage is {fastest_delivery['supplier']} "
+                f"({float(fastest_delivery['_metric']):.1f} days)"
+            )
+        table_columns = [
+            column for column in [
+                "supplier", "orders", "delivered_orders", "avg_lead_days",
+                "delivery_date_coverage", "defect_rate", "defect_data_coverage",
+                "compliance_rate", "compliance_data_coverage", "ranking_status",
+            ] if column in performance.columns
+        ]
+        table = performance[table_columns].copy()
+        if indicators:
+            return finish(
+                "I can't name one overall best-performing supplier because this dataset does not "
+                "contain promised delivery dates or received quantities, so on-time delivery and "
+                "quantity fulfilment cannot be measured. The strongest available indicators are: "
+                + "; ".join(indicators)
+                + ". These are separate dimensions, not an overall supplier ranking.",
+                table,
+            )
+        return finish(
+            "I can't rank suppliers reliably because the saved analysis does not contain enough "
+            "comparable delivery, quality and compliance measures.",
+            table,
         )
 
     # Highest exposure / supplier comparison.

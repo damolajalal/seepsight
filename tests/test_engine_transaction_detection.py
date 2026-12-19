@@ -247,7 +247,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
 
 
-    def test_onboarding_reports_readiness_for_all_thirty_one_controls(self):
+    def test_onboarding_reports_readiness_for_all_thirty_three_controls(self):
         orders = pd.DataFrame([{
             "po_id": "PO-READINESS-001",
             "supplier": "Example Supplier",
@@ -261,7 +261,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
         statuses = result["quality"]["detectors"]
 
-        self.assertEqual(len(statuses), 31)
+        self.assertEqual(len(statuses), 33)
         self.assertIn("Short delivery", statuses)
         self.assertIn("Invoice quantity exceeds accepted receipt", statuses)
         self.assertTrue(
@@ -418,6 +418,162 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertTrue(
             readiness["Duplicate invoices"].startswith("skipped -")
         )
+
+
+    def test_defect_units_on_pending_or_cancelled_orders_are_not_confirmed_defects(self):
+        """Separate contradictory defect records from delivered-order quality findings."""
+        ledger = pd.DataFrame([
+            {"po_id": "PO-DELIVERED", "supplier": "Supplier A", "ordered_qty": 100,
+             "defective_units": 5, "po_status": "Delivered"},
+            {"po_id": "PO-PENDING", "supplier": "Supplier A", "ordered_qty": 100,
+             "defective_units": 5, "po_status": "Pending"},
+            {"po_id": "PO-CANCELLED", "supplier": "Supplier A", "ordered_qty": 100,
+             "defective_units": 5, "po_status": "Cancelled"},
+        ])
+
+        findings = engine.detect(ledger)
+        confirmed = findings[findings["finding_type"] == "Defective goods"]
+        inconsistent = findings[findings["finding_type"] == "Defect record/status inconsistency"]
+
+        self.assertEqual(set(confirmed["po_ids"].explode()), {"PO-DELIVERED"})
+        self.assertEqual(set(inconsistent["po_ids"].explode()), {"PO-PENDING", "PO-CANCELLED"})
+        self.assertNotIn("PO-PENDING", confirmed["po_ids"].explode().tolist())
+        self.assertNotIn("PO-CANCELLED", confirmed["po_ids"].explode().tolist())
+
+    def test_defect_quantity_above_ordered_quantity_is_not_counted_as_defective_goods(self):
+        """Reject impossible defect quantities from the confirmed defect rate."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-IMPOSSIBLE-DEFECTS", "supplier": "Supplier A",
+            "ordered_qty": 10, "defective_units": 12, "po_status": "Delivered",
+        }])
+
+        findings = engine.detect(ledger)
+
+        self.assertNotIn("Defective goods", set(findings["finding_type"]))
+
+    def test_negotiated_price_variance_is_flagged_without_inventing_currency_exposure(self):
+        """Surface a same-row rate gap while withholding monetary exposure if context is absent."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-NEGOTIATED-001", "supplier": "Supplier A",
+            "ordered_qty": 100, "po_unit_price": 125.0,
+            "negotiated_unit_price": 100.0, "po_total": 12500.0,
+        }])
+
+        findings = engine.detect(ledger)
+        variance = findings[findings["finding_type"] == "Negotiated price variance"]
+
+        self.assertEqual(len(variance), 1)
+        self.assertEqual(variance.iloc[0]["po_ids"], ["PO-NEGOTIATED-001"])
+        self.assertEqual(float(variance.iloc[0]["leakage"]), 0.0)
+        self.assertIn("not confirmed loss", variance.iloc[0]["evidence"])
+        self.assertIn("currency and unit-of-measure", variance.iloc[0]["evidence"])
+
+    def test_negotiated_price_variance_quantifies_only_with_currency_and_unit_context(self):
+        """Calculate a candidate amount only when currency and unit basis are explicit."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-NEGOTIATED-002", "supplier": "Supplier A",
+            "ordered_qty": 10, "po_unit_price": 125.0,
+            "negotiated_unit_price": 100.0, "currency": "NGN",
+            "unit_of_measure": "each", "po_total": 1250.0,
+        }])
+
+        findings = engine.detect(ledger)
+        variance = findings[findings["finding_type"] == "Negotiated price variance"]
+
+        self.assertEqual(len(variance), 1)
+        self.assertAlmostEqual(float(variance.iloc[0]["leakage"]), 250.0, places=6)
+        self.assertIn("NGN", variance.iloc[0]["evidence"])
+        self.assertIn("not confirmed loss", variance.iloc[0]["evidence"])
+
+
+    def test_supplier_scorecard_withholds_overall_ranking_when_delivery_inputs_are_missing(self):
+        """Expose quality/compliance metrics but do not invent on-time or fill rates."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_id": "A1", "po_status": "Delivered",
+             "po_date": "2026-01-01", "received_date": "2026-01-05",
+             "ordered_qty": 100, "defective_units": 2, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_id": "A2", "po_status": "Delivered",
+             "po_date": "2026-01-02", "received_date": "2026-01-08",
+             "ordered_qty": 100, "defective_units": 4, "compliance_status": "No"},
+        ])
+
+        summary = engine.supplier_performance_summary(ledger)
+        supplier = summary.iloc[0]
+
+        self.assertTrue(pd.isna(supplier["on_time_rate"]))
+        self.assertTrue(pd.isna(supplier["fill_rate"]))
+        self.assertTrue(pd.isna(supplier["overall_score"]))
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.03, places=6)
+        self.assertAlmostEqual(float(supplier["compliance_rate"]), 0.5, places=6)
+        self.assertEqual(supplier["ranking_status"], "Insufficient comparable metrics")
+
+    def test_supplier_scorecard_calculates_overall_score_when_all_core_metrics_exist(self):
+        """Score suppliers only when on-time, fulfilment, quality and compliance are measurable."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_id": f"A{i+1}", "po_status": "Delivered",
+             "po_date": f"2026-01-0{i+1}", "promised_date": promised,
+             "received_date": f"2026-01-{day:02d}", "ordered_qty": 100,
+             "received_qty": received, "defective_units": defects, "compliance_status": "Yes"}
+            for i, (promised, day, received, defects) in enumerate([
+                ("2026-01-09", 9, 100, 2), ("2026-01-10", 11, 90, 4),
+                ("2026-01-12", 11, 100, 0), ("2026-01-08", 8, 100, 3),
+                ("2026-01-11", 12, 85, 1),
+            ])
+        ])
+
+        summary = engine.supplier_performance_summary(ledger)
+        supplier = summary.iloc[0]
+
+        self.assertAlmostEqual(float(supplier["on_time_rate"]), 0.6, places=6)
+        self.assertAlmostEqual(float(supplier["on_time_data_coverage"]), 1.0, places=6)
+        self.assertAlmostEqual(float(supplier["fill_rate"]), 0.95, places=6)
+        self.assertAlmostEqual(float(supplier["fill_data_coverage"]), 1.0, places=6)
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.02, places=6)
+        self.assertAlmostEqual(float(supplier["compliance_rate"]), 1.0, places=6)
+        self.assertAlmostEqual(float(supplier["overall_score"]), 88.25, places=6)
+        self.assertEqual(supplier["ranking_status"], "Comparable score available")
+
+
+    def test_negotiated_price_variance_suppresses_gaps_below_materiality_threshold(self):
+        """Do not turn small price differences into findings by default."""
+        ledger = pd.DataFrame([{
+            "po_id": "PO-NEGOTIATED-LOW", "supplier": "Supplier A",
+            "ordered_qty": 100, "po_unit_price": 102.0,
+            "negotiated_unit_price": 100.0,
+        }])
+
+        findings = engine.detect(ledger)
+
+        self.assertNotIn("Negotiated price variance", set(findings["finding_type"]))
+
+
+    def test_supplier_defect_rate_uses_received_quantity_when_available(self):
+        """Quality rate should use delivered volume, not the original ordered quantity."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 80, "defective_units": 8, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 100, "defective_units": 10, "compliance_status": "Yes"},
+        ])
+
+        supplier = engine.supplier_performance_summary(ledger).iloc[0]
+
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.10, places=6)
+        self.assertAlmostEqual(float(supplier["defect_data_coverage"]), 1.0, places=6)
+
+    def test_supplier_defect_rate_does_not_fall_back_to_ordered_qty_when_receipt_is_missing(self):
+        """Missing receipt volume reduces quality coverage rather than mixing denominators."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 80, "defective_units": 8, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": pd.NA, "defective_units": 10, "compliance_status": "Yes"},
+        ])
+
+        supplier = engine.supplier_performance_summary(ledger).iloc[0]
+
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.10, places=6)
+        self.assertAlmostEqual(float(supplier["defect_data_coverage"]), 0.5, places=6)
 
 
 if __name__ == "__main__":
