@@ -829,7 +829,8 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
     columns = [
         "supplier", "orders", "delivered_orders", "avg_lead_days",
         "delivery_date_coverage", "on_time_rate", "on_time_data_coverage",
-        "fill_rate", "fill_data_coverage", "defect_rate", "defect_data_coverage", "compliance_rate",
+        "fill_rate", "fill_data_coverage", "receipt_quantity_valid_coverage",
+        "receipt_quantity_anomaly_count", "defect_rate", "defect_data_coverage", "compliance_rate",
         "compliance_data_coverage", "overall_score", "ranking_status",
     ]
     if not isinstance(ledger, pd.DataFrame) or ledger.empty or "supplier" not in ledger:
@@ -893,7 +894,17 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
             on_time_rate = np.nan
             on_time_coverage = np.nan
 
-        valid_fill = ordered.notna() & received.notna() & ordered.gt(0)
+        valid_receipt_quantity = (
+            ordered.notna() & ordered.gt(0) & received.notna()
+            & received.ge(0) & received.le(ordered)
+        )
+        receipt_quantity_coverage = (
+            float(valid_receipt_quantity.sum() / delivered_count) if delivered_count else np.nan
+        )
+        receipt_quantity_anomaly_count = int(
+            (received.notna() & ~valid_receipt_quantity).sum()
+        )
+        valid_fill = valid_receipt_quantity
         fill_coverage = float(valid_fill.sum() / delivered_count) if delivered_count else np.nan
         fill_rate = (
             float(received[valid_fill].sum() / ordered[valid_fill].sum())
@@ -914,6 +925,8 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
             & defect_denominator.gt(0) & defects.ge(0)
             & defects.le(defect_denominator)
         )
+        if "received_qty" in fulfilled.columns:
+            valid_defects &= valid_receipt_quantity
         defect_coverage = float(valid_defects.sum() / delivered_count) if delivered_count else np.nan
         defect_rate = (
             float(defects[valid_defects].sum() / defect_denominator[valid_defects].sum())
@@ -954,7 +967,10 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
             "delivered_orders": int(delivered_count), "avg_lead_days": avg_lead,
             "delivery_date_coverage": delivery_coverage, "on_time_rate": on_time_rate,
             "on_time_data_coverage": on_time_coverage, "fill_rate": fill_rate,
-            "fill_data_coverage": fill_coverage, "defect_rate": defect_rate,
+            "fill_data_coverage": fill_coverage,
+            "receipt_quantity_valid_coverage": receipt_quantity_coverage,
+            "receipt_quantity_anomaly_count": receipt_quantity_anomaly_count,
+            "defect_rate": defect_rate,
             "defect_data_coverage": defect_coverage, "compliance_rate": compliance_rate,
             "compliance_data_coverage": compliance_coverage, "overall_score": overall_score,
             "ranking_status": "Comparable score available" if score_ready else "Insufficient comparable metrics",
