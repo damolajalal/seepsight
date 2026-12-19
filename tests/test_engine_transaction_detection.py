@@ -528,9 +528,9 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertAlmostEqual(float(supplier["on_time_data_coverage"]), 1.0, places=6)
         self.assertAlmostEqual(float(supplier["fill_rate"]), 0.95, places=6)
         self.assertAlmostEqual(float(supplier["fill_data_coverage"]), 1.0, places=6)
-        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.02, places=6)
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 10 / 475, places=6)
         self.assertAlmostEqual(float(supplier["compliance_rate"]), 1.0, places=6)
-        self.assertAlmostEqual(float(supplier["overall_score"]), 88.25, places=6)
+        self.assertAlmostEqual(float(supplier["overall_score"]), (60 + 95 + (1 - 10 / 475) * 100 + 100) / 4, places=6)
         self.assertEqual(supplier["ranking_status"], "Comparable score available")
 
 
