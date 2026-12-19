@@ -171,6 +171,8 @@ CONTRACT = {
                                names=["contractenddate", "validto", "expirydate", "expirationdate", "enddate"]),
     "baseline_unit_price": dict(kind="number", required=False, desc="Explicit pre-negotiation baseline unit price for savings comparison",
                                  names=["baselineunitprice", "prenegotiationunitprice", "precontractunitprice", "historicalbaselineprice", "benchmarkbaselineunitprice"]),
+    "negotiated_unit_price": dict(kind="number", required=False, desc="Negotiated unit price recorded on the purchase order",
+                                  names=["negotiatedunitprice", "negotiatedprice", "agreednegotiatedprice", "negotiatedrate"]),
     "contract_unit_price": dict(kind="number", required=False, desc="Contracted unit price",
                                  names=["contractunitprice", "contractprice", "agreedunitprice", "contractrate"]),
     "contract_title": dict(kind="text", required=False, desc="Contract title", names=["contracttitle", "agreementtitle", "title"]),
@@ -282,12 +284,12 @@ FLAT_FIELDS = ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po
                "received_qty", "invoice_qty", "invoice_unit_price", "invoice_date", "invoice_amount", "approval_requested_at",
                "approval_completed_at", "approval_event_id", "approval_type", "approval_stage", "approver_id", "approver_name",
                "payment_id", "payment_reference", "payment_date", "payment_amount", "payment_status", "payment_method",
-               "contract_id", "contract_start_date", "contract_end_date", "contract_unit_price", "contract_value",
+               "contract_id", "contract_start_date", "contract_end_date", "contract_unit_price", "negotiated_unit_price", "contract_value",
                "contract_status", "quote_id", "quote_date", "quote_unit_price", "return_id", "return_date", "return_qty",
                "return_reason", "budget_id", "period_start", "period_end", "budget_amount", "budget_status", "market_price",
                "market_price_date", "market_source", "market_region"]
 TABLE_FIELDS = {
-    "orders": ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "branch_id", "branch", "department", "product", "product_id", "category", "defective_units", "compliance_status", "promised_date", "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id", "contract_id", "created_by", "approved_by", "last_updated"],
+    "orders": ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "branch_id", "branch", "department", "product", "product_id", "category", "defective_units", "compliance_status", "promised_date", "po_total_amount", "currency", "payment_terms", "po_status", "requisition_id", "contract_id", "negotiated_unit_price", "created_by", "approved_by", "last_updated"],
     "receipts": ["receipt_id", "po_id", "supplier_id", "product_id", "branch_id", "branch", "received_date", "received_qty", "accepted_qty", "rejected_qty", "delivery_status", "quality_status", "grn_number", "warehouse"],
     "invoices": ["invoice_id", "invoice_number", "po_id", "supplier_id", "product_id", "invoice_qty", "invoice_unit_price", "invoice_amount", "tax_amount", "discount_amount", "invoice_date", "invoice_due_date", "invoice_status", "currency"],
     "approvals": ["approval_event_id", "po_id", "invoice_id", "approval_type", "approval_stage", "approval_requested_at", "approval_completed_at", "approver_id", "approver_name", "approval_status", "rejection_reason"],
@@ -384,6 +386,8 @@ DETECTORS = {   # fields each detector needs
     "Overdue order awaiting receipt confirmation": ["supplier", "promised_date"],
     "Supplier performance decline": ["supplier", "po_date", "promised_date", "received_date"],
     "Defective goods": ["ordered_qty", "defective_units"],
+    "Defect record/status inconsistency": ["ordered_qty", "defective_units", "po_status"],
+    "Negotiated price variance": ["po_unit_price", "negotiated_unit_price"],
     "Procurement compliance exception": ["compliance_status"],
     "Missing delivery date": ["po_status", "received_date"],
     "Missing defect information": ["po_status", "defective_units"],
@@ -815,6 +819,166 @@ def finalize_ledger(led):
     return led
 
 
+def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
+    """Build an evidence-aware supplier scorecard without inventing missing KPIs.
+
+    Overall score is emitted only when on-time delivery, fulfilment, defect rate
+    and compliance are all measurable and defect/compliance coverage is at least
+    80%. Otherwise the component metrics remain visible and overall_score is NaN.
+    """
+    columns = [
+        "supplier", "orders", "delivered_orders", "avg_lead_days",
+        "delivery_date_coverage", "on_time_rate", "on_time_data_coverage",
+        "fill_rate", "fill_data_coverage", "receipt_quantity_valid_coverage",
+        "receipt_quantity_anomaly_count", "defect_rate", "defect_data_coverage", "compliance_rate",
+        "compliance_data_coverage", "overall_score", "ranking_status",
+    ]
+    if not isinstance(ledger, pd.DataFrame) or ledger.empty or "supplier" not in ledger:
+        return pd.DataFrame(columns=columns)
+
+    work = ledger.copy()
+    work["_supplier"] = work["supplier"].astype("string").str.strip()
+    work = work[work["_supplier"].notna() & work["_supplier"].ne("")]
+    if work.empty:
+        return pd.DataFrame(columns=columns)
+
+    delivered = {"delivered", "complete", "completed", "received", "fulfilled"}
+    partial = {"partially delivered", "partial", "partially received", "part received"}
+    rows = []
+    for supplier, group in work.groupby("_supplier", sort=True):
+        status = (
+            group["po_status"].astype("string").str.strip().str.casefold()
+            if "po_status" in group else pd.Series("", index=group.index, dtype="string")
+        )
+        if "po_status" in group:
+            eligible = status.isin(delivered | partial)
+        else:
+            received_qty_all = pd.to_numeric(
+                group.get("received_qty", pd.Series(np.nan, index=group.index)), errors="coerce"
+            )
+            received_date_all = pd.to_datetime(
+                group.get("received_date", pd.Series(pd.NaT, index=group.index)), errors="coerce"
+            )
+            eligible = received_qty_all.gt(0) | received_date_all.notna()
+        fulfilled = group.loc[eligible].copy()
+        delivered_count = len(fulfilled)
+
+        ordered = pd.to_numeric(
+            fulfilled.get("ordered_qty", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
+        )
+        received = pd.to_numeric(
+            fulfilled.get("received_qty", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
+        )
+        received_dates = pd.to_datetime(
+            fulfilled.get("received_date", pd.Series(pd.NaT, index=fulfilled.index)), errors="coerce"
+        )
+        po_dates = pd.to_datetime(
+            fulfilled.get("po_date", pd.Series(pd.NaT, index=fulfilled.index)), errors="coerce"
+        )
+        valid_lead = received_dates.notna() & po_dates.notna() & (received_dates >= po_dates)
+        lead_days = (received_dates[valid_lead] - po_dates[valid_lead]).dt.days
+        delivery_coverage = float(received_dates.notna().sum() / delivered_count) if delivered_count else np.nan
+        avg_lead = float(lead_days.mean()) if not lead_days.empty else np.nan
+
+        if {"promised_date", "received_date"}.issubset(fulfilled.columns):
+            promised = pd.to_datetime(fulfilled["promised_date"], errors="coerce")
+            valid_on_time = promised.notna() & received_dates.notna() & (received_dates >= po_dates)
+            on_time_coverage = (
+                float(valid_on_time.sum() / delivered_count) if delivered_count else np.nan
+            )
+            on_time_rate = (
+                float((received_dates[valid_on_time] <= promised[valid_on_time]).mean())
+                if valid_on_time.any() else np.nan
+            )
+        else:
+            on_time_rate = np.nan
+            on_time_coverage = np.nan
+
+        valid_receipt_quantity = (
+            ordered.notna() & ordered.gt(0) & received.notna()
+            & received.ge(0) & received.le(ordered)
+        )
+        receipt_quantity_coverage = (
+            float(valid_receipt_quantity.sum() / delivered_count) if delivered_count else np.nan
+        )
+        receipt_quantity_anomaly_count = int(
+            (received.notna() & ~valid_receipt_quantity).sum()
+        )
+        valid_fill = valid_receipt_quantity
+        fill_coverage = float(valid_fill.sum() / delivered_count) if delivered_count else np.nan
+        fill_rate = (
+            float(received[valid_fill].sum() / ordered[valid_fill].sum())
+            if valid_fill.any() and ordered[valid_fill].sum() > 0 else np.nan
+        )
+
+        defects = pd.to_numeric(
+            fulfilled.get("defective_units", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
+        )
+        # When receipt quantities exist, calculate quality against inspected/received
+        # volume rather than the original order. Do not silently fall back row-by-row:
+        # missing receipt quantities must reduce coverage, not change the denominator.
+        defect_denominator = (
+            received if "received_qty" in fulfilled.columns else ordered
+        )
+        valid_defects = (
+            defects.notna() & defect_denominator.notna()
+            & defect_denominator.gt(0) & defects.ge(0)
+            & defects.le(defect_denominator)
+        )
+        if "received_qty" in fulfilled.columns:
+            valid_defects &= valid_receipt_quantity
+        defect_coverage = float(valid_defects.sum() / delivered_count) if delivered_count else np.nan
+        defect_rate = (
+            float(defects[valid_defects].sum() / defect_denominator[valid_defects].sum())
+            if valid_defects.any() and defect_denominator[valid_defects].sum() > 0 else np.nan
+        )
+
+        compliance = (
+            group["compliance_status"].astype("string").str.strip().str.casefold()
+            if "compliance_status" in group else pd.Series(pd.NA, index=group.index, dtype="string")
+        )
+        compliance_yes = {"yes", "compliant", "approved", "true", "1", "pass", "passed"}
+        compliance_no = {"no", "non-compliant", "non compliant", "noncompliant", "not compliant",
+                         "false", "0", "fail", "failed", "rejected", "breach"}
+        known_compliance = compliance.isin(compliance_yes | compliance_no)
+        compliance_coverage = float(known_compliance.sum() / len(group)) if len(group) else np.nan
+        compliance_rate = (
+            float(compliance[known_compliance].isin(compliance_yes).mean())
+            if known_compliance.any() else np.nan
+        )
+
+        score_components = [
+            on_time_rate,
+            min(max(fill_rate, 0.0), 1.0) if pd.notna(fill_rate) else np.nan,
+            min(max(1.0 - defect_rate, 0.0), 1.0) if pd.notna(defect_rate) else np.nan,
+            compliance_rate,
+        ]
+        score_ready = (
+            delivered_count >= 5
+            and all(pd.notna(value) for value in score_components)
+            and pd.notna(on_time_coverage) and on_time_coverage >= 0.80
+            and pd.notna(fill_coverage) and fill_coverage >= 0.80
+            and pd.notna(defect_coverage) and defect_coverage >= 0.80
+            and pd.notna(compliance_coverage) and compliance_coverage >= 0.80
+        )
+        overall_score = float(np.mean(score_components) * 100) if score_ready else np.nan
+        rows.append({
+            "supplier": str(supplier), "orders": int(len(group)),
+            "delivered_orders": int(delivered_count), "avg_lead_days": avg_lead,
+            "delivery_date_coverage": delivery_coverage, "on_time_rate": on_time_rate,
+            "on_time_data_coverage": on_time_coverage, "fill_rate": fill_rate,
+            "fill_data_coverage": fill_coverage,
+            "receipt_quantity_valid_coverage": receipt_quantity_coverage,
+            "receipt_quantity_anomaly_count": receipt_quantity_anomaly_count,
+            "defect_rate": defect_rate,
+            "defect_data_coverage": defect_coverage, "compliance_rate": compliance_rate,
+            "compliance_data_coverage": compliance_coverage, "overall_score": overall_score,
+            "ranking_status": "Comparable score available" if score_ready else "Insufficient comparable metrics",
+        })
+    return pd.DataFrame(rows, columns=columns)
+
+
+
 # ---------------------------------------------------------------- data quality
 def quality_report(raw_rows, ledger, mapping, dropped, config):
     q = {"rows_in_file": raw_rows, "rows_used": len(ledger), "dropped": dropped, "fields": {}, "warnings": []}
@@ -830,13 +994,24 @@ def quality_report(raw_rows, ledger, mapping, dropped, config):
         bad = int((ledger["received_date"] < ledger["po_date"]).sum())
         if bad:
             q["warnings"].append(f"{bad} orders show goods received BEFORE the order date.")
-    for f in ("ordered_qty", "po_unit_price", "received_qty", "invoice_qty", "invoice_unit_price", "defective_units"):
+    for f in ("ordered_qty", "po_unit_price", "negotiated_unit_price", "received_qty", "invoice_qty", "invoice_unit_price", "defective_units"):
         if f in ledger.columns and (ledger[f] < 0).any():
             q["warnings"].append(f"{int((ledger[f] < 0).sum())} negative values in '{f}'.")
     if {"defective_units", "ordered_qty"} <= set(ledger.columns):
         invalid_defects = ledger["defective_units"].notna() & ledger["ordered_qty"].gt(0) & (ledger["defective_units"] > ledger["ordered_qty"])
         if invalid_defects.any():
             q["warnings"].append(f"{int(invalid_defects.sum())} orders report more defective units than ordered units; validate these source records.")
+
+    if {"defective_units", "po_status"} <= set(ledger.columns):
+        statuses = ledger["po_status"].astype("string").str.strip().str.casefold()
+        pending_or_cancelled = statuses.isin({"pending", "open", "awaiting delivery", "not delivered",
+                                               "in progress", "cancelled", "canceled", "void", "voided"})
+        contradictory_defects = ledger["defective_units"].gt(0) & pending_or_cancelled
+        if contradictory_defects.any():
+            q["warnings"].append(
+                f"{int(contradictory_defects.sum())} orders record defective units while their status is pending or cancelled; "
+                "these are classified as status/receipt inconsistencies, not confirmed defective-goods incidents."
+            )
     for f, info in mapping.items():
         if f in ledger.columns and info.get("column") is not None:
             pass
@@ -1014,6 +1189,50 @@ def detect(led, config=None):
     detect_peer_outliers("po_unit_price", "Statistical unit-price outlier", "Unit price")
     detect_peer_outliers("ordered_qty", "Unusual order quantity", "Ordered quantity")
 
+    # A PO-level negotiated rate is a candidate comparator, not a contract master.
+    # Flag the rate difference, but quantify money only when currency and UOM are explicit.
+    if available(["po_unit_price", "negotiated_unit_price"]):
+        high_gap = float(cfg.get("negotiated_price_high_pct", 0.10))
+        medium_gap = float(cfg.get("negotiated_price_medium_pct", 0.03))
+        for idx, row in led.iterrows():
+            actual = safe_amount(row.get("po_unit_price"))
+            negotiated = safe_amount(row.get("negotiated_unit_price"))
+            quantity = safe_amount(row.get("ordered_qty"))
+            if actual <= 0 or negotiated <= 0 or quantity <= 0 or actual <= negotiated:
+                continue
+            gap_pct = (actual - negotiated) / negotiated
+            # Suppress immaterial differences below the configured medium threshold.
+            # A lower PO rate gap is not automatically a procurement exception.
+            if gap_pct < medium_gap:
+                continue
+            currency = row.get("currency")
+            unit = row.get("unit_of_measure")
+            has_amount_context = (
+                pd.notna(currency) and str(currency).strip()
+                and pd.notna(unit) and str(unit).strip()
+            )
+            candidate_amount = (actual - negotiated) * quantity if has_amount_context else 0.0
+            evidence = (
+                f"Recorded PO unit price {actual:,.4g} exceeds the recorded negotiated unit price "
+                f"{negotiated:,.4g} by {gap_pct:.1%}. This is a candidate rate variance, not confirmed loss. "
+            )
+            if has_amount_context:
+                evidence += (
+                    f"Source currency is {str(currency).strip().upper()} and unit of measure is "
+                    f"{str(unit).strip()}; estimated amount for review is "
+                    f"{candidate_amount:,.2f} {str(currency).strip().upper()}. Verify the approved agreement, "
+                    "product specification and effective date before treating it as leakage."
+                )
+            else:
+                evidence += (
+                    "A monetary amount is not calculated because the source does not provide both currency "
+                    "and unit-of-measure context. Verify that both rates are comparable and approved."
+                )
+            add_transaction("Negotiated price variance", idx, evidence, leakage=candidate_amount)
+            rows[-1]["severity"] = (
+                "High" if gap_pct >= high_gap else "Medium" if gap_pct >= medium_gap else "Low"
+            )
+
     # Defect and compliance controls. Missing values are unknown, never treated as zero/compliant.
     if available(["ordered_qty", "defective_units"]):
         for idx, row in led.iterrows():
@@ -1022,7 +1241,18 @@ def detect(led, config=None):
             if quantity <= 0 or pd.isna(defects_value):
                 continue
             defects = safe_amount(defects_value)
-            if defects <= 0:
+            if defects <= 0 or defects > quantity:
+                continue
+            status_value = row.get("po_status")
+            status = "" if pd.isna(status_value) else str(status_value).strip().casefold()
+            if status in pending_statuses | cancelled_statuses:
+                add_transaction(
+                    "Defect record/status inconsistency", idx,
+                    f"{defects:g} defective unit(s) are recorded, but order status is '{status_value}'. "
+                    "Receipt/inspection evidence and order status conflict; do not count this as a confirmed "
+                    "defective-goods incident until reconciled.",
+                )
+                rows[-1]["severity"] = "Medium"
                 continue
             defect_rate = defects / quantity
             if defect_rate >= float(cfg["defect_high_rate"]):
@@ -1031,10 +1261,15 @@ def detect(led, config=None):
                 severity = "Medium"
             else:
                 severity = "Low"
+            status_note = (
+                f" Order status is '{status_value}'."
+                if status else
+                " Order status is unavailable; verify receipt and inspection evidence."
+            )
             add_transaction(
                 "Defective goods", idx,
                 f"{defects:g} defective unit(s) recorded from {quantity:g} ordered "
-                f"({defect_rate:.1%} defect rate). Review the inspection and receipt records.",
+                f"({defect_rate:.1%} defect rate).{status_note} Review the inspection and receipt records.",
             )
             rows[-1]["severity"] = severity
 
@@ -1249,7 +1484,9 @@ def to_trace(findings, config=None):
         "Overdue order awaiting receipt confirmation": "Overdue purchase order without a recorded goods-received date; lateness is unconfirmed",
         "Supplier performance decline": f"Trend rule: average delivery delay rose by more than {cfg['decline_days']:g} days "
                                         f"between the first and last {cfg['decline_window']} months",
-        "Defective goods": f"Quality review rule: defect rate is defective units divided by ordered quantity; High >= {cfg['defect_high_rate']:.0%}, Medium >= {cfg['defect_medium_rate']:.0%}.",
+        "Defective goods": f"Quality review rule: positive defect quantities on delivered/partially delivered orders; High >= {cfg['defect_high_rate']:.0%}, Medium >= {cfg['defect_medium_rate']:.0%}.",
+        "Defect record/status inconsistency": "Data-quality rule: defect quantity is recorded against a pending or cancelled order; reconcile receipt, inspection and order status before treating it as a confirmed defect.",
+        "Negotiated price variance": "Price-control rule: recorded PO unit price exceeds the row's recorded negotiated unit price; quantify only when currency and unit-of-measure context are explicit, and verify the approved agreement before treating as leakage.",
         "Procurement compliance exception": "Compliance review rule: source status explicitly indicates non-compliance; verify against the applicable policy and records.",
         "Missing delivery date": "Data-quality rule: a delivered or partially delivered order has no recorded receipt date; pending and cancelled orders are excluded.",
         "Missing defect information": "Data-quality rule: a delivered or partially delivered order has no recorded defect inspection value; blank is unknown, not zero.",
@@ -2616,6 +2853,10 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
     pd.DataFrame(
         supplier_month_rows, columns=["supplier", "po_month", *trend_metrics]
     ).to_csv(os.path.join(out_dir, "supplier_month.csv"), index=False)
+
+    supplier_performance_summary(led).to_csv(
+        os.path.join(out_dir, "supplier_performance.csv"), index=False
+    )
 
     # 4b. commodity/product trends. These are calculated from the full validated
     # order ledger, not only from flagged findings, so rates have a meaningful
