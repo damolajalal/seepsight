@@ -576,5 +576,29 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertAlmostEqual(float(supplier["defect_data_coverage"]), 0.5, places=6)
 
 
+    def test_supplier_scorecard_excludes_invalid_receipt_quantities(self):
+        """Negative and over-order receipts must not inflate fulfilment or quality scores."""
+        ledger = pd.DataFrame([
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 80, "defective_units": 8, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": -5, "defective_units": 0, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 120, "defective_units": 0, "compliance_status": "Yes"},
+            {"supplier": "Supplier A", "po_status": "Delivered", "ordered_qty": 100,
+             "received_qty": 0, "defective_units": 0, "compliance_status": "Yes"},
+        ])
+
+        supplier = engine.supplier_performance_summary(ledger).iloc[0]
+
+        self.assertAlmostEqual(float(supplier["fill_rate"]), 0.40, places=6)
+        self.assertAlmostEqual(float(supplier["fill_data_coverage"]), 0.50, places=6)
+        self.assertAlmostEqual(float(supplier["receipt_quantity_valid_coverage"]), 0.50, places=6)
+        self.assertEqual(int(supplier["receipt_quantity_anomaly_count"]), 2)
+        self.assertAlmostEqual(float(supplier["defect_rate"]), 0.10, places=6)
+        self.assertAlmostEqual(float(supplier["defect_data_coverage"]), 0.25, places=6)
+
+
+
 if __name__ == "__main__":
     unittest.main()
