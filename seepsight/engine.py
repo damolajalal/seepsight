@@ -903,11 +903,21 @@ def supplier_performance_summary(ledger: pd.DataFrame) -> pd.DataFrame:
         defects = pd.to_numeric(
             fulfilled.get("defective_units", pd.Series(np.nan, index=fulfilled.index)), errors="coerce"
         )
-        valid_defects = defects.notna() & ordered.notna() & ordered.gt(0) & defects.ge(0) & defects.le(ordered)
+        # When receipt quantities exist, calculate quality against inspected/received
+        # volume rather than the original order. Do not silently fall back row-by-row:
+        # missing receipt quantities must reduce coverage, not change the denominator.
+        defect_denominator = (
+            received if "received_qty" in fulfilled.columns else ordered
+        )
+        valid_defects = (
+            defects.notna() & defect_denominator.notna()
+            & defect_denominator.gt(0) & defects.ge(0)
+            & defects.le(defect_denominator)
+        )
         defect_coverage = float(valid_defects.sum() / delivered_count) if delivered_count else np.nan
         defect_rate = (
-            float(defects[valid_defects].sum() / ordered[valid_defects].sum())
-            if valid_defects.any() and ordered[valid_defects].sum() > 0 else np.nan
+            float(defects[valid_defects].sum() / defect_denominator[valid_defects].sum())
+            if valid_defects.any() and defect_denominator[valid_defects].sum() > 0 else np.nan
         )
 
         compliance = (
