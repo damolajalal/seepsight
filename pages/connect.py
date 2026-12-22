@@ -1049,6 +1049,18 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                             stage_started_at = time.perf_counter()
                             status.write(f"Saving {len(saved_records):,} normalized rows")
                             save_dataset_records(company_id, upload_id, saved_records)
+                            # All durable components for this file are now confirmed:
+                            # original bytes, mapping, source rows and normalized rows.
+                            # Promote the metadata only after every write succeeds so
+                            # interrupted uploads remain visibly incomplete and recoverable.
+                            dataset_metadata["status"] = "complete"
+                            dataset_metadata["original_file_saved"] = True
+                            dataset_metadata["source_records_saved"] = True
+                            dataset_metadata["records_saved"] = True
+                            dataset_metadata["mapping_saved"] = True
+                            stage = "Confirming dataset persistence"
+                            stage_started_at = time.perf_counter()
+                            save_company_dataset(company_id, upload_id, dataset_metadata)
                             saved_upload_ids.append(upload_id)
                         st.write(f"Saved {len(saved_upload_ids)} original file(s), source rows and normalized records to the company's Firestore workspace.")
                         stage = "Building findings and supporting evidence"
