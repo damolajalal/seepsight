@@ -97,5 +97,42 @@ class SourceValuePreservationTests(unittest.TestCase):
         self.assertEqual(parsed.iloc[2], pd.Timestamp("2026-12-22"))
 
 
+    def test_ambiguous_date_format_can_be_selected_explicitly(self):
+        import pandas as pd
+
+        source = pd.Series(["03/04/2026"])
+        dmy = engine.to_dates(source, date_format="DMY")
+        mdy = engine.to_dates(source, date_format="MDY")
+        self.assertEqual(dmy.iloc[0], pd.Timestamp("2026-04-03"))
+        self.assertEqual(mdy.iloc[0], pd.Timestamp("2026-03-04"))
+        self.assertEqual(engine.ambiguous_numeric_date_count(source), 1)
+
+    def test_auto_date_format_warns_when_source_dates_are_ambiguous(self):
+        import pandas as pd
+
+        source = pd.DataFrame([
+            {"po_id": "PO-1", "supplier": "Alpha", "po_date": "03/04/2026",
+             "ordered_qty": "2", "po_unit_price": "10"},
+        ])
+        result = engine.onboard(df=source, verbose=False, with_ml=False)
+        warning_text = " ".join(result["quality"]["warnings"])
+        self.assertIn("Ambiguous numeric dates", warning_text)
+        self.assertIn("po_date: 1", warning_text)
+
+    def test_explicit_mdy_format_suppresses_ambiguity_warning(self):
+        import pandas as pd
+
+        source = pd.DataFrame([
+            {"po_id": "PO-1", "supplier": "Alpha", "po_date": "03/04/2026",
+             "ordered_qty": "2", "po_unit_price": "10"},
+        ])
+        result = engine.onboard(
+            df=source, config={"date_format": "MDY"}, verbose=False, with_ml=False
+        )
+        warning_text = " ".join(result["quality"]["warnings"])
+        self.assertNotIn("Ambiguous numeric dates", warning_text)
+        self.assertEqual(result["ledger"].iloc[0]["po_date"], pd.Timestamp("2026-03-04"))
+
+
 if __name__ == "__main__":
     unittest.main()
