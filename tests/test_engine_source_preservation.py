@@ -75,5 +75,27 @@ class SourceValuePreservationTests(unittest.TestCase):
         self.assertIn("1 row was excluded", warnings)
 
 
+    def test_numeric_parser_handles_common_locale_formats_and_negative_amounts(self):
+        cases = {
+            "1,234.56": 1234.56,
+            "1.234,56": 1234.56,
+            "1,25": 1.25,
+            "(125.50)": -125.50,
+            "-75.25": -75.25,
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertAlmostEqual(engine.to_number(source), expected, places=6)
+
+    def test_date_parser_handles_unambiguous_day_first_and_month_first_values(self):
+        import pandas as pd
+
+        values = pd.Series(["31/12/2026", "12/31/2026", "2026-12-22"])
+        parsed = engine.to_dates(values)
+        self.assertEqual(parsed.iloc[0], pd.Timestamp("2026-12-31"))
+        self.assertEqual(parsed.iloc[1], pd.Timestamp("2026-12-31"))
+        self.assertEqual(parsed.iloc[2], pd.Timestamp("2026-12-22"))
+
+
 if __name__ == "__main__":
     unittest.main()
