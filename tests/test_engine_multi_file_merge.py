@@ -385,7 +385,7 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
 
         self.assertEqual(len(source.columns), 54)
 
-        result = engine.onboard(source, verbose=False, with_ml=False)
+        result = engine.onboard(df=source, verbose=False, with_ml=False)
 
         self.assertFalse(result.get("stopped"), result.get("stopped"))
         normalized = result["normalized_tables"]
