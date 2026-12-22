@@ -40,5 +40,40 @@ class SourceValuePreservationTests(unittest.TestCase):
         )
 
 
+    def test_invalid_required_transaction_values_are_counted_and_explained(self):
+        import pandas as pd
+
+        source = pd.DataFrame([
+            {
+                "po_id": "PO-VALID", "supplier": "Alpha", "po_date": "2026-01-01",
+                "ordered_qty": "10", "po_unit_price": "25",
+            },
+            {
+                "po_id": "PO-BAD-DATE", "supplier": "Alpha", "po_date": "not-a-date",
+                "ordered_qty": "10", "po_unit_price": "25",
+            },
+            {
+                "po_id": "PO-BAD-QTY", "supplier": "Alpha", "po_date": "2026-01-02",
+                "ordered_qty": "not-a-quantity", "po_unit_price": "25",
+            },
+            {
+                "po_id": "PO-NO-PRICE", "supplier": "Alpha", "po_date": "2026-01-03",
+                "ordered_qty": "10", "po_unit_price": None,
+            },
+        ])
+
+        result = engine.onboard(df=source, verbose=False, with_ml=False)
+
+        self.assertEqual(len(result["ledger"]), 1)
+        dropped = result["quality"]["dropped"]
+        self.assertEqual(dropped["rows_without_valid_po_date"], 1)
+        self.assertEqual(dropped["rows_without_valid_ordered_quantity"], 1)
+        self.assertEqual(dropped["rows_excluded_missing_required_transaction_fields"], 2)
+        self.assertEqual(dropped["rows_without_valid_order_value"], 1)
+        warnings = " ".join(result["quality"]["warnings"])
+        self.assertIn("2 rows were excluded", warnings)
+        self.assertIn("1 rows were excluded", warnings)
+
+
 if __name__ == "__main__":
     unittest.main()
