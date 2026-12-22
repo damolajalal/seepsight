@@ -1699,9 +1699,11 @@ def combine_dataset_frames(dataset_name, frames):
     }
 
 
-def _ambiguous_date_warnings(raw, mapping, dataset_name):
+def _ambiguous_date_warnings(raw, mapping, dataset_name, date_format="auto"):
     """Flag slash dates whose day/month interpretation cannot be inferred safely."""
     warnings = []
+    if str(date_format or "auto").strip().lower() != "auto":
+        return warnings
     for field, info in mapping.items():
         if CONTRACT[field]["kind"] != "date":
             continue
@@ -2177,8 +2179,8 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         for field, info in mp.items():
             shown[field if name == "orders" else f"{name}.{field}"] = info
         unmapped_all.extend([f"{name}: {c}" for c in raw.columns if c not in {i["column"] for i in mp.values()}])
-        warnings.extend(_ambiguous_date_warnings(raw, mp, name))
-        typed = apply_mapping(raw, mp)
+        warnings.extend(_ambiguous_date_warnings(raw, mp, name, cfg.get("date_format", "auto")))
+        typed = apply_mapping(raw, mp, date_format=cfg.get("date_format", "auto"))
         control_source_tables[name] = typed.copy()
         if name == "orders" and "po_id" in typed:
             typed = typed[typed["po_id"].notna()].copy().reset_index(drop=True)
