@@ -3,12 +3,14 @@ name: Python security tests
 on:
   push:
     branches:
+      - optimisation/full-optimisation
       - main
       - feature/company-auth
       - feature/phase8-unified-hybrid-assistant
       - feature/dataset-management-and-connectors
   pull_request:
     branches:
+      - optimisation/full-optimisation
       - main
       - feature/company-auth
       - fix/ask-hybrid-ai-reliability
