@@ -72,7 +72,7 @@ class SourceValuePreservationTests(unittest.TestCase):
         self.assertEqual(dropped["rows_without_valid_order_value"], 1)
         warnings = " ".join(result["quality"]["warnings"])
         self.assertIn("2 rows were excluded", warnings)
-        self.assertIn("1 rows were excluded", warnings)
+        self.assertIn("1 row was excluded", warnings)
 
 
 if __name__ == "__main__":
