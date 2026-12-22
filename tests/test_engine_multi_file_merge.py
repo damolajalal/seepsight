@@ -363,6 +363,44 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertNotIn("Payment without matching invoice", set(findings["finding_type"]))
 
 
+    def test_single_wide_purchase_order_export_retains_inline_procurement_tables(self):
+        row = {
+            "po_id": "PO-WIDE-001",
+            "supplier": "Example Supplier",
+            "supplier_id": "SUP-001",
+            "po_date": "2026-01-01",
+            "ordered_qty": 10,
+            "po_unit_price": 100,
+            "supplier_status": "Suspended",
+            "receipt_id": "REC-001",
+            "received_date": "2026-01-05",
+            "received_qty": 8,
+            "invoice_id": "INV-001",
+            "invoice_date": "2026-01-06",
+            "invoice_qty": 10,
+            "invoice_unit_price": 110,
+        }
+        row.update({f"unused_export_field_{number}": f"value-{number}" for number in range(40)})
+        source = pd.DataFrame([row])
+
+        self.assertEqual(len(source.columns), 54)
+
+        result = engine.onboard(source, verbose=False, with_ml=False)
+
+        self.assertFalse(result.get("stopped"), result.get("stopped"))
+        normalized = result["normalized_tables"]
+        self.assertIn("orders", normalized)
+        self.assertIn("suppliers", normalized)
+        self.assertIn("receipts", normalized)
+        self.assertIn("invoices", normalized)
+        self.assertEqual(normalized["orders"].loc[0, "po_id"], "PO-WIDE-001")
+        self.assertEqual(normalized["suppliers"].loc[0, "supplier_status"], "Suspended")
+        self.assertEqual(normalized["receipts"].loc[0, "received_qty"], 8)
+        self.assertEqual(normalized["invoices"].loc[0, "invoice_unit_price"], 110)
+        self.assertEqual(len(result["source_tables"]["orders"].columns), 54)
+        self.assertEqual(len(result["source_tables"]["orders"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
 
