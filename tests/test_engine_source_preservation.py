@@ -134,5 +134,23 @@ class SourceValuePreservationTests(unittest.TestCase):
         self.assertEqual(result["ledger"].iloc[0]["po_date"], pd.Timestamp("2026-03-04"))
 
 
+    def test_multi_table_onboarding_honours_explicit_date_format(self):
+        import pandas as pd
+
+        orders = pd.DataFrame([
+            {"po_id": "PO-1", "supplier": "Alpha", "po_date": "03/04/2026",
+             "ordered_qty": "2", "po_unit_price": "10"},
+        ])
+        dmy = engine.onboard_tables(
+            {"orders": orders}, config={"date_format": "DMY"}, verbose=False, with_ml=False
+        )
+        mdy = engine.onboard_tables(
+            {"orders": orders}, config={"date_format": "MDY"}, verbose=False, with_ml=False
+        )
+        self.assertEqual(dmy["ledger"].iloc[0]["po_date"], pd.Timestamp("2026-04-03"))
+        self.assertEqual(mdy["ledger"].iloc[0]["po_date"], pd.Timestamp("2026-03-04"))
+        self.assertFalse(any("may mean either" in w for w in mdy["quality"]["warnings"]))
+
+
 if __name__ == "__main__":
     unittest.main()
