@@ -755,6 +755,22 @@ else:
         file_mapping_overrides[filename] = overrides
         selected_mappings[filename] = selected
 
+# Date interpretation must be explicit when a source uses ambiguous numeric dates.
+date_format_label = st.selectbox(
+    "Date format in your files",
+    [
+        "Automatic (day-first when ambiguous)",
+        "Day/month/year (DMY)",
+        "Month/day/year (MDY)",
+    ],
+    index=0,
+    help="For dates such as 03/04/2026, choose DMY or MDY to avoid interpreting the date incorrectly.",
+    key=f"connect_date_format_{target_group_id or 'new'}",
+)
+date_format = {"Automatic (day-first when ambiguous)": "auto",
+               "Day/month/year (DMY)": "DMY",
+               "Month/day/year (MDY)": "MDY"}[date_format_label]
+
 # Build a deterministic signature from every input that can change the result.
 # This prevents a previous check from being processed after edits to data,
 # dataset classification, company, currency or mapping selections.
@@ -764,6 +780,7 @@ signature_payload = {
     "company_name": company_name,
     "target_group_id": target_group_id,
     "currency": currency,
+    "date_format": date_format,
     "kinds": sorted(kinds.items()),
     "mappings": selected_mappings,
 }
@@ -790,7 +807,7 @@ st.markdown("### Step 4. Validate your procurement records")
 st.caption("The check uses the mappings shown above. Review uncertain matches before proceeding.")
 
 if st.button("Validate, analyse and open session workspace", type="primary", use_container_width=True, key="run_connect_check"):
-    config = {"currency": currency}
+    config = {"currency": currency, "date_format": date_format}
     try:
         with st.spinner("Recognising fields, validating records and running available checks..."):
             if single_file:
@@ -811,7 +828,7 @@ if st.button("Validate, analyse and open session workspace", type="primary", use
                         for field, column in choices.items()
                         if column != NOT_MAPPED and column in raw[filename].columns
                     }
-                    mapped = engine.apply_mapping(raw[filename], file_map)
+                    mapped = engine.apply_mapping(raw[filename], file_map, date_format=date_format)
                     mapped_files[filename] = mapped
                     grouped_frames.setdefault(kind, []).append(mapped)
 
