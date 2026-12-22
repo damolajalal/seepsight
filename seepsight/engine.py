@@ -1445,15 +1445,21 @@ def _analyze(typed, shown_mapping, unmapped, needs, raw_rows, dropped, cfg, verb
     led = finalize_ledger(typed)
     report = quality_report(raw_rows, led, shown_mapping, dropped, cfg)
     report["warnings"] = list(extra_warnings) + report["warnings"]
-    if dropped["rows_excluded_missing_required_transaction_fields"]:
+    required_excluded = dropped["rows_excluded_missing_required_transaction_fields"]
+    if required_excluded:
+        noun = "row" if required_excluded == 1 else "rows"
+        verb = "was" if required_excluded == 1 else "were"
         report["warnings"].append(
-            f"{dropped['rows_excluded_missing_required_transaction_fields']} rows were excluded because "
-            "their purchase-order date or ordered quantity could not be parsed."
+            f"{required_excluded} {noun} {verb} excluded because its purchase-order date "
+            "or ordered quantity could not be parsed."
         )
-    if dropped["rows_without_valid_order_value"]:
+    price_excluded = dropped["rows_without_valid_order_value"]
+    if price_excluded:
+        noun = "row" if price_excluded == 1 else "rows"
+        verb = "was" if price_excluded == 1 else "were"
         report["warnings"].append(
-            f"{dropped['rows_without_valid_order_value']} rows were excluded because neither a valid "
-            "unit price nor a valid order total was available."
+            f"{price_excluded} {noun} {verb} excluded because neither a valid unit price "
+            "nor a valid order total was available."
         )
     findings = detect(led, cfg)
     trace = to_trace(findings, cfg) if len(findings) else pd.DataFrame()
