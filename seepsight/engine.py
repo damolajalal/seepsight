@@ -1427,15 +1427,34 @@ def _analyze(typed, shown_mapping, unmapped, needs, raw_rows, dropped, cfg, verb
         return dict(mapping=shown_mapping, unmapped=unmapped, needs_choice=needs, quality=report, ledger=typed,
                     findings=pd.DataFrame(), trace_all=pd.DataFrame(), risk=None,
                     stopped=f"Required fields not mapped: {missing_required}")
-    typed = typed.dropna(subset=["po_date", "ordered_qty"]).reset_index(drop=True)
+    dropped = dict(dropped or {})
+    valid_po_date = typed["po_date"].notna()
+    valid_ordered_qty = typed["ordered_qty"].notna()
+    missing_core_fields = ~(valid_po_date & valid_ordered_qty)
+    dropped["rows_without_valid_po_date"] = int((~valid_po_date).sum())
+    dropped["rows_without_valid_ordered_quantity"] = int((~valid_ordered_qty).sum())
+    dropped["rows_excluded_missing_required_transaction_fields"] = int(missing_core_fields.sum())
+    typed = typed.loc[~missing_core_fields].copy().reset_index(drop=True)
     if "po_unit_price" not in typed.columns:
         typed["po_unit_price"] = np.nan
     if "po_total_amount" not in typed.columns:
         typed["po_total_amount"] = np.nan
-    typed = typed[typed["po_unit_price"].notna() | typed["po_total_amount"].notna()].reset_index(drop=True)
+    has_order_value = typed["po_unit_price"].notna() | typed["po_total_amount"].notna()
+    dropped["rows_without_valid_order_value"] = int((~has_order_value).sum())
+    typed = typed.loc[has_order_value].copy().reset_index(drop=True)
     led = finalize_ledger(typed)
     report = quality_report(raw_rows, led, shown_mapping, dropped, cfg)
     report["warnings"] = list(extra_warnings) + report["warnings"]
+    if dropped["rows_excluded_missing_required_transaction_fields"]:
+        report["warnings"].append(
+            f"{dropped['rows_excluded_missing_required_transaction_fields']} rows were excluded because "
+            "their purchase-order date or ordered quantity could not be parsed."
+        )
+    if dropped["rows_without_valid_order_value"]:
+        report["warnings"].append(
+            f"{dropped['rows_without_valid_order_value']} rows were excluded because neither a valid "
+            "unit price nor a valid order total was available."
+        )
     findings = detect(led, cfg)
     trace = to_trace(findings, cfg) if len(findings) else pd.DataFrame()
     risk = None
