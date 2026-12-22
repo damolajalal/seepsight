@@ -1529,7 +1529,7 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
     if ambiguous_fields and str(cfg.get("date_format", "auto")).lower() == "auto":
         flat_warnings.append(
             "Ambiguous numeric dates were interpreted day-first by default. "
-            "Confirm the source date format (DMY or MDY) in the analysis settings. "
+            "Select DMY or MDY in the Connect upload workflow to match the source file. "
             "Affected fields: " + ", ".join(ambiguous_fields) + "."
         )
     if supplier_id_fallback:
