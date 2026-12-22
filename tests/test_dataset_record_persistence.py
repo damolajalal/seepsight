@@ -35,6 +35,27 @@ class DatasetRecordPersistenceTests(unittest.TestCase):
         self.audit_patch.start()
         self.addCleanup(self.audit_patch.stop)
 
+    def test_dataset_metadata_can_be_promoted_after_all_upload_parts_are_saved(self):
+        metadata = {
+            "status": "complete",
+            "original_file_saved": True,
+            "source_records_saved": True,
+            "records_saved": True,
+            "mapping_saved": True,
+        }
+        with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            saved = firestore_db.save_company_dataset(
+                "company-a", "dataset-a", metadata
+            )
+
+        self.assertEqual(saved, "dataset-a")
+        written = self.dataset_ref.set.call_args.args[0]
+        self.assertEqual(written["status"], "complete")
+        self.assertTrue(written["original_file_saved"])
+        self.assertTrue(written["source_records_saved"])
+        self.assertTrue(written["records_saved"])
+        self.assertTrue(written["mapping_saved"])
+
     def test_records_are_written_and_marked_complete(self):
         saved = firestore_db.save_dataset_records(
             "company-a",
