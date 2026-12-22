@@ -477,13 +477,11 @@ DATE_FORMATS = ["%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/
                 "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M", "%d.%m.%Y %H:%M", "%d-%m-%Y %H:%M"]
 
 
-def to_dates(series):
-    """Parse mixed date formats without pandas datetime-array unit assignment.
-
-    Building the result as Python Timestamp objects avoids pandas 3.x
-    OutOfBoundsDatetime errors when assigning parsed arrays with differing
-    datetime resolutions (notably under newer Python/pandas runtimes).
-    """
+def to_dates(series, date_format="auto"):
+    """Parse mixed dates; date_format may be auto, DMY or MDY."""
+    date_format = str(date_format or "auto").strip().upper()
+    if date_format not in {"AUTO", "DMY", "MDY"}:
+        raise ValueError("date_format must be 'auto', 'DMY', or 'MDY'")
     values = pd.Series(index=series.index, dtype=object)
     todo = pd.Series(False, index=series.index)
     for idx, v in series.items():
@@ -506,8 +504,19 @@ def to_dates(series):
 
     if todo.any():
         strs = series[todo].astype(str).str.strip()
-        rates = []
         formats = ["ISO8601"] + DATE_FORMATS
+        if date_format == "MDY":
+            formats = ["ISO8601", "%m/%d/%Y", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M"] + [
+                fmt for fmt in DATE_FORMATS
+                if fmt not in {"%d/%m/%Y", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"}
+            ]
+        elif date_format == "DMY":
+            formats = ["ISO8601"] + [
+                fmt for fmt in DATE_FORMATS
+                if fmt not in {"%m/%d/%Y", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M"}
+            ]
+            formats[1:1] = ["%d/%m/%Y", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"]
+        rates = []
         for fmt in formats:
             try:
                 parsed = pd.to_datetime(strs, format=fmt, errors="coerce")
@@ -527,8 +536,23 @@ def to_dates(series):
             remaining = remaining.difference(fill.index)
             if len(remaining) == 0:
                 break
-
     return pd.to_datetime(values, errors="coerce")
+
+
+def ambiguous_numeric_date_count(series):
+    """Count numeric dates valid as both DMY and MDY but yielding different dates."""
+    count = 0
+    for value in series:
+        if value is None or (isinstance(value, float) and np.isnan(value)):
+            continue
+        raw = str(value).strip()
+        if not re.fullmatch(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}", raw):
+            continue
+        dmy = pd.to_datetime(raw, dayfirst=True, errors="coerce")
+        mdy = pd.to_datetime(raw, dayfirst=False, errors="coerce")
+        if pd.notna(dmy) and pd.notna(mdy) and dmy != mdy:
+            count += 1
+    return count
 
 
 def _is_blank(v):
@@ -779,14 +803,14 @@ def nim_suggest_mapping(client, model, df, fields):
 
 
 # ---------------------------------------------------------------- build the ledger
-def apply_mapping(df, mapping):
+def apply_mapping(df, mapping, date_format="auto"):
     out = pd.DataFrame(index=df.index)
     for field, info in mapping.items():
         kind, s = CONTRACT[field]["kind"], df[info["column"]]
         if kind == "number":
             out[field] = s.map(to_number)
         elif kind == "date":
-            out[field] = to_dates(s)
+            out[field] = to_dates(s, date_format=date_format)
         else:
             t = clean_text(s)
             out[field] = canonical_names(t) if field in ("supplier", "branch", "product", "department") else t
@@ -1494,8 +1518,20 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
         }
     unmapped = [c for c in raw.columns if c not in {i["column"] for i in mapping.values()}]
     needs = [f for f in FLAT_FIELDS if f not in mapping]
-    typed = apply_mapping(raw, mapping)
+    typed = apply_mapping(raw, mapping, date_format=cfg.get("date_format", "auto"))
     flat_warnings = []
+    ambiguous_fields = []
+    for field, info in mapping.items():
+        if CONTRACT[field]["kind"] == "date":
+            ambiguous_count = ambiguous_numeric_date_count(raw[info["column"]])
+            if ambiguous_count:
+                ambiguous_fields.append(f"{field}: {ambiguous_count}")
+    if ambiguous_fields and str(cfg.get("date_format", "auto")).lower() == "auto":
+        flat_warnings.append(
+            "Ambiguous numeric dates were interpreted day-first by default. "
+            "Confirm the source date format (DMY or MDY) in the analysis settings. "
+            "Affected fields: " + ", ".join(ambiguous_fields) + "."
+        )
     if supplier_id_fallback:
         flat_warnings.append(
             "No supplier display-name column was supplied; supplier IDs are used as labels until a supplier master can resolve them."
