@@ -821,6 +821,7 @@ if st.button("Validate, analyse and open session workspace", type="primary", use
             else:
                 mapped_files = {}
                 grouped_frames = {}
+                ambiguous_source_dates = []
                 for filename, kind in core_files.items():
                     choices = selected_mappings.get(filename, {})
                     file_map = {
@@ -828,6 +829,12 @@ if st.button("Validate, analyse and open session workspace", type="primary", use
                         for field, column in choices.items()
                         if column != NOT_MAPPED and column in raw[filename].columns
                     }
+                    if date_format == "auto":
+                        for field, info in file_map.items():
+                            if engine.CONTRACT[field]["kind"] == "date":
+                                count = engine.ambiguous_numeric_date_count(raw[filename][info["column"]])
+                                if count:
+                                    ambiguous_source_dates.append(f"{filename} · {field}: {count}")
                     mapped = engine.apply_mapping(raw[filename], file_map, date_format=date_format)
                     mapped_files[filename] = mapped
                     grouped_frames.setdefault(kind, []).append(mapped)
@@ -850,6 +857,12 @@ if st.button("Validate, analyse and open session workspace", type="primary", use
                     verbose=False,
                 )
                 result["dataset_merge"] = merge_report
+                if ambiguous_source_dates:
+                    result.setdefault("quality", {}).setdefault("warnings", []).append(
+                        "Ambiguous numeric dates were interpreted day-first by default. "
+                        "Select DMY or MDY above to match the source file. "
+                        "Affected fields: " + ", ".join(ambiguous_source_dates) + "."
+                    )
                 st.session_state["connect_file_normalized_tables"] = mapped_files
             if single_file:
                 filename = next(iter(core_files))
