@@ -4,6 +4,7 @@ name: Python detection and regression tests
 on:
   push:
     branches:
+      - optimisation/full-optimisation
       - main
       - feature/company-auth
       - feature/ask-seepsight-nvidia-primary
@@ -11,6 +12,7 @@ on:
       - feature/dataset-management-and-connectors
   pull_request:
     branches:
+      - optimisation/full-optimisation
       - main
       - feature/company-auth
       - fix/ask-hybrid-ai-reliability
