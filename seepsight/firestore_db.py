@@ -1065,7 +1065,7 @@ def save_company_price_record(company_id, record):
     return price_ref.id
 
 
-def get_company_price_history(company_id, item=None, currency=None, unit=None, limit=500):
+def get_company_price_history(company_id, item=None, currency=None, unit=None, limit=500, include_metadata=False):
     """Return bounded historical prices for one verified company and compatible context."""
     company = _company_ref(company_id)
     if not isinstance(limit, int) or limit < 1 or limit > 2000:
@@ -1078,7 +1078,11 @@ def get_company_price_history(company_id, item=None, currency=None, unit=None, l
     # Apply optional filters after reading the company-scoped ordered stream.
     # This avoids requiring a Firestore composite index for every filter
     # combination and ensures the requested result limit applies after filtering.
+    if not isinstance(include_metadata, bool):
+        raise TypeError("include_metadata must be a boolean.")
+
     records = []
+    truncated = False
     item_key = str(item).strip().casefold() if item else None
     currency_key = str(currency).strip().upper() if currency else None
     unit_key = str(unit).strip() if unit else None
@@ -1091,14 +1095,24 @@ def get_company_price_history(company_id, item=None, currency=None, unit=None, l
             continue
         if unit_key and str(value.get("unit") or "").strip() != unit_key:
             continue
-        records.append(value)
         if len(records) >= limit:
+            # Read one additional matching record to distinguish a complete
+            # result from a result truncated at the caller's requested limit.
+            truncated = True
             break
+        records.append(value)
     write_company_audit_event(
         company_id, "price_history.listed", "price_record", None,
-        {"record_count": len(records), "currency_filter": bool(currency),
-         "unit_filter": bool(unit), "item_filter": bool(item)},
+        {"record_count": len(records), "truncated": truncated,
+         "currency_filter": bool(currency), "unit_filter": bool(unit),
+         "item_filter": bool(item)},
     )
+    if include_metadata:
+        return {
+            "records": records,
+            "returned_count": len(records),
+            "truncated": truncated,
+        }
     return records
 
 
