@@ -175,9 +175,14 @@ coverage_rows = [
     {
         "Metric": definition["label"],
         "Current value": (
-            f"{metrics[key]['value']:,.2f}" if metrics[key]["available"] else "Unavailable"
+            "Tracked per saved item goal" if key == "latest_recorded_unit_price"
+            else f"{metrics[key]['value']:,.2f}" if metrics[key]["available"]
+            else "Unavailable"
         ),
-        "Evidence": metrics[key]["evidence"],
+        "Evidence": (
+            "Uses the latest company price-history record for each goal's exact item, unit, currency and source type."
+            if key == "latest_recorded_unit_price" else metrics[key]["evidence"]
+        ),
     }
     for key, definition in goals_intelligence.GOAL_METRICS.items()
 ]
