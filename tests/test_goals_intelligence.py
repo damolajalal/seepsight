@@ -172,7 +172,7 @@ class GoalsIntelligenceTests(unittest.TestCase):
 
         self.assertAlmostEqual(
             metrics["short_delivery_rate"]["value"],
-            total_shortages / total_orders * 100,
+            total_shortages / sum(row["total_eligible_receipt_orders"] for row in scorecards) * 100,
         )
         self.assertEqual(
             metrics["supplier_price_variance_orders"]["value"],
