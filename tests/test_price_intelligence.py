@@ -158,3 +158,62 @@ def test_monthly_price_trends_use_monthly_medians_and_ignore_bad_rows():
     assert trend["months"][0]["median_price"] == "200"
     assert trend["months"][0]["observation_count"] == 2
     assert trend["months"][1]["observation_count"] == 1
+
+
+def test_purchase_order_price_extraction_requires_complete_item_unit_price_and_date():
+    import pandas as pd
+    from seepsight.price_intelligence import build_purchase_order_price_records
+
+    ledger = pd.DataFrame([
+        {"po_id": "PO-1", "supplier": "Supplier A", "product": "Maize",
+         "unit_of_measure": "bag", "po_unit_price": "1250.50",
+         "po_date": "2026-01-02"},
+        {"po_id": "PO-2", "supplier": "Supplier B", "product": "Rice",
+         "unit_of_measure": "kg", "po_unit_price": "900",
+         "po_date": "2026-02-03"},
+        {"po_id": "PO-3", "supplier": "Supplier C", "product": "Beans",
+         "unit_of_measure": None, "po_unit_price": "700",
+         "po_date": "2026-02-03"},
+        {"po_id": "PO-4", "supplier": "Supplier D", "product": "Beans",
+         "unit_of_measure": "bag", "po_unit_price": "0",
+         "po_date": "2026-02-03"},
+        {"po_id": "PO-5", "supplier": "Supplier E", "product": "Beans",
+         "unit_of_measure": "bag", "po_unit_price": "700",
+         "po_date": None},
+    ])
+    records = build_purchase_order_price_records(ledger, "NGN", "group-1")
+    assert len(records) == 2
+    assert records[0]["source_type"] == "purchase_order"
+    assert records[0]["currency"] == "NGN"
+    assert records[0]["source_dataset_id"] == "group-1"
+    assert records[0]["source_reference"] == "PO-1"
+    assert records[0]["price"] == "1250.50"
+    assert records[0]["unit"] == "bag"
+    assert len(records[0]["idempotency_key"]) == 64
+
+
+def test_purchase_order_price_extraction_is_repeatable_for_duplicate_rows():
+    import pandas as pd
+    from seepsight.price_intelligence import build_purchase_order_price_records
+
+    row = {"po_id": "PO-1", "supplier": "Supplier A", "product": "Maize",
+           "unit_of_measure": "bag", "po_unit_price": 1250,
+           "po_date": "2026-01-02"}
+    first = build_purchase_order_price_records(pd.DataFrame([row, row]), "NGN")
+    second = build_purchase_order_price_records(pd.DataFrame([row, row]), "NGN")
+    assert [r["idempotency_key"] for r in first] == [r["idempotency_key"] for r in second]
+    assert first[0]["idempotency_key"] != first[1]["idempotency_key"]
+
+
+def test_purchase_order_price_extraction_does_not_guess_missing_currency_or_unit():
+    import pandas as pd
+    from seepsight.price_intelligence import build_purchase_order_price_records
+
+    ledger = pd.DataFrame([{
+        "product": "Maize", "unit_of_measure": "bag", "po_unit_price": 1250,
+        "po_date": "2026-01-02",
+    }])
+    assert build_purchase_order_price_records(ledger, None) == []
+    assert build_purchase_order_price_records(
+        ledger.drop(columns=["unit_of_measure"]), "NGN"
+    ) == []
