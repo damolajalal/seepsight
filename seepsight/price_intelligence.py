@@ -86,7 +86,7 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
             "observed_on": observed.isoformat(),
             "supplier": _text(row.get("supplier")) or None,
             "market": _text(row.get("market")) or None,
-            "source_type": _text(row.get("source_type")) or "unspecified",
+            "source_type": source_type,
             "source_reference": _text(row.get("source_reference")) or None,
         })
 
@@ -171,7 +171,8 @@ def build_price_trends(history, minimum_months=3, alert_threshold=Decimal("0.05"
             continue
         if amount is None or observed is None:
             continue
-        key = (item.casefold(), unit, currency)
+        source_type = _text(row.get("source_type")).lower() or "unspecified"
+        key = (item.casefold(), unit, currency, source_type)
         grouped[key][observed.strftime("%Y-%m")].append({
             "price": amount,
             "price_record_id": _text(row.get("price_record_id")) or None,
@@ -184,7 +185,7 @@ def build_price_trends(history, minimum_months=3, alert_threshold=Decimal("0.05"
         })
 
     trends = []
-    for (item_key, unit, currency), months in grouped.items():
+    for (item_key, unit, currency, source_type), months in grouped.items():
         month_rows = []
         for month in sorted(months):
             observations = months[month]
@@ -211,6 +212,7 @@ def build_price_trends(history, minimum_months=3, alert_threshold=Decimal("0.05"
             "item_key": item_key,
             "unit": unit,
             "currency": currency,
+            "source_type": source_type,
             "status": status,
             "change_percent": format(change, ".2f") if change is not None else None,
             "month_count": len(month_rows),
@@ -223,4 +225,4 @@ def build_price_trends(history, minimum_months=3, alert_threshold=Decimal("0.05"
                 else f"Only {len(month_rows)} monthly periods; at least {minimum_months} are needed for a trend alert."
             ),
         })
-    return sorted(trends, key=lambda row: (row["item"].casefold(), row["unit"], row["currency"]))
+    return sorted(trends, key=lambda row: (row["item"].casefold(), row["unit"], row["currency"], row["source_type"]))
