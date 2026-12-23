@@ -146,17 +146,20 @@ class GoalsIntelligenceTests(unittest.TestCase):
         supplier_month = pd.DataFrame([
             {
                 "supplier": "Supplier A", "po_month": "2026-01",
-                "orders": 10, "orders_with_shortage": 2,
+                "orders": 10, "delivery_observed_orders": 8,
+                "orders_with_shortage": 2, "eligible_receipt_orders": 4,
                 "price_variance_orders": 3,
             },
             {
                 "supplier": "Supplier A", "po_month": "2026-02",
-                "orders": 20, "orders_with_shortage": 4,
+                "orders": 20, "delivery_observed_orders": 18,
+                "orders_with_shortage": 4, "eligible_receipt_orders": 10,
                 "price_variance_orders": 5,
             },
             {
                 "supplier": "Supplier B", "po_month": "2026-01",
-                "orders": 5, "orders_with_shortage": 1,
+                "orders": 5, "delivery_observed_orders": 5,
+                "orders_with_shortage": 1, "eligible_receipt_orders": 2,
                 "price_variance_orders": 2,
             },
         ])
