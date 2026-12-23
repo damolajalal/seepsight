@@ -43,6 +43,11 @@ def authenticated_pages():
                 icon=":material/monitoring:",
             ),
             st.Page(
+                "pages/price_check.py",
+                title="Best Price Check",
+                icon=":material/price_check:",
+            ),
+            st.Page(
                 "pages/connect.py",
                 title="Connect your data",
                 icon=":material/database:",
