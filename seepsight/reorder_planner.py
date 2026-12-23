@@ -5,6 +5,10 @@ import math
 import pandas as pd
 
 
+def _safe_text(value):
+    return str(value).strip() if pd.notna(value) and str(value).strip() else ""
+
+
 def _first_numeric(row, names):
     for name in names:
         if name in row.index:
@@ -92,7 +96,7 @@ def build_reorder_plan(
 
         plans.append({
             "product": product,
-            "warehouse": str(row.get("warehouse") or ""),
+            "warehouse": _safe_text(row.get("warehouse")),
             "stock_on_hand": stock,
             "average_daily_usage": usage,
             "lead_time_days": lead,
@@ -110,7 +114,7 @@ def build_reorder_plan(
                 if reorder_point is not None and usage_valid and lead_valid and safety_valid
                 else None
             ),
-            "unit": str(row.get("unit_of_measure") or row.get("unit") or ""),
+            "unit": _safe_text(row.get("unit_of_measure")) or _safe_text(row.get("unit")),
             "as_of_date": row.get("as_of_date"),
         })
     return plans
