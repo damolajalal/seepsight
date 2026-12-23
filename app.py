@@ -83,6 +83,11 @@ def authenticated_pages():
                 icon=":material/inventory_2:",
             ),
             st.Page(
+                "pages/goals.py",
+                title="Goals & Performance",
+                icon=":material/flag:",
+            ),
+            st.Page(
                 "pages/cases.py",
                 title="Cases and actions",
                 icon=":material/task_alt:",
