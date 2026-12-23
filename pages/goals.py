@@ -18,7 +18,7 @@ if isinstance(active_workspace, dict) and (
     active_workspace.get("demo_mode")
     or str(active_workspace.get("kind", "")).strip().lower() == "demo"
 ):
-    st.warning("Goals can be reviewed in the demo, but creating company goals requires an authenticated company workspace.")
+    st.warning("Goals are company-scoped and are unavailable in the read-only demo workspace. Switch to your company workspace to create or review company goals.")
     st.stop()
 
 w = workspace.current()
