@@ -676,3 +676,40 @@ class CompanyGoalPersistenceTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.price_ref.set.assert_called_once()
         self.price_ref.create.assert_not_called()
+
+
+    def test_purchase_order_price_records_are_written_in_bounded_batches(self):
+        client = MagicMock()
+        batch = MagicMock()
+        client.batch.return_value = batch
+        records = [
+            {
+                "item": "Maize", "unit": "bag", "price": "1250",
+                "currency": "NGN", "observed_on": "2026-01-02",
+                "source_type": "purchase_order", "source_reference": "PO-1",
+                "idempotency_key": "stable-row-1",
+            },
+            {
+                "item": "Rice", "unit": "kg", "price": "900",
+                "currency": "NGN", "observed_on": "2026-01-03",
+                "source_type": "purchase_order", "source_reference": "PO-2",
+                "idempotency_key": "stable-row-2",
+            },
+        ]
+        with patch.object(firestore_db, "get_firestore_client", return_value=client):
+            with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+                saved = firestore_db.save_company_price_records("company-a", records)
+
+        self.assertEqual(saved, 2)
+        self.assertEqual(batch.set.call_count, 2)
+        batch.commit.assert_called_once_with()
+
+    def test_purchase_order_price_batch_rejects_records_without_idempotency_key(self):
+        client = MagicMock()
+        with patch.object(firestore_db, "get_firestore_client", return_value=client):
+            with self.assertRaisesRegex(ValueError, "idempotency_key"):
+                firestore_db.save_company_price_records("company-a", [{
+                    "item": "Maize", "unit": "bag", "price": "1250",
+                    "currency": "NGN", "observed_on": "2026-01-02",
+                }])
+        client.batch.assert_not_called()
