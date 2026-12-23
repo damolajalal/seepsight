@@ -31,6 +31,21 @@ class GoalsIntelligenceTests(unittest.TestCase):
         metrics = derive_workspace_metrics(workspace)
         self.assertEqual(metrics["items_at_reorder_point"]["value"], 1)
 
+    def test_supplier_short_delivery_and_price_variance_metrics_are_available(self):
+        workspace = {"supplier_month": pd.DataFrame([
+            {"supplier": "A", "po_month": "2026-01", "orders": 10,
+             "late_orders": 2, "orders_with_shortage": 3,
+             "price_variance_orders": 4},
+            {"supplier": "B", "po_month": "2026-01", "orders": 20,
+             "late_orders": 1, "orders_with_shortage": 2,
+             "price_variance_orders": 1},
+        ])}
+        metrics = derive_workspace_metrics(workspace)
+        self.assertAlmostEqual(metrics["short_delivery_rate"]["value"], (5 / 30) * 100)
+        self.assertEqual(metrics["supplier_price_variance_orders"]["value"], 5)
+        self.assertTrue(metrics["short_delivery_rate"]["available"])
+        self.assertTrue(metrics["supplier_price_variance_orders"]["available"])
+
     def test_missing_source_data_remains_unavailable(self):
         metrics = derive_workspace_metrics({})
         self.assertFalse(metrics["total_spend"]["available"])
