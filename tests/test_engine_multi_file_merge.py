@@ -609,3 +609,43 @@ def test_supplier_quotation_comparison_integrates_without_claiming_savings():
     assert comparison.iloc[0]["severity"] == "Low"
     assert "Price spread 20" in comparison.iloc[0]["evidence"]
     assert comparison.iloc[0]["leakage"] == 0
+
+
+
+def test_contract_matching_never_joins_missing_identity_context():
+    result = engine.onboard_tables({
+        "orders": pd.DataFrame([
+            {
+                "po_id": "PO-CONTEXT-VALID", "supplier": "Alpha", "supplier_id": "SUP-A",
+                "po_date": "2026-04-10", "ordered_qty": 5, "po_unit_price": 150,
+                "contract_id": "CON-SHARED", "product_id": "ITEM-1",
+                "currency": "NGN", "unit_of_measure": "bag",
+            },
+            {
+                "po_id": "PO-CONTEXT-MISSING", "supplier": "Alpha", "supplier_id": "SUP-A",
+                "po_date": "2026-04-10", "ordered_qty": 5, "po_unit_price": 150,
+                "contract_id": "CON-SHARED", "product_id": None,
+                "currency": "NGN", "unit_of_measure": "bag",
+            },
+        ]),
+        "contracts": pd.DataFrame([
+            {
+                "contract_id": "CON-SHARED", "supplier": "Alpha", "supplier_id": "SUP-A",
+                "product_id": "ITEM-1", "contract_unit_price": 100,
+                "currency": "NGN", "unit_of_measure": "bag",
+            },
+            {
+                "contract_id": "CON-SHARED", "supplier": "Alpha", "supplier_id": "SUP-A",
+                "product_id": None, "contract_unit_price": 100,
+                "currency": "NGN", "unit_of_measure": "bag",
+            },
+        ]),
+    }, verbose=False, with_ml=False)
+
+    findings = result["findings"]
+    contract_findings = findings[findings["finding_type"] == "Contract price violation"]
+    assert contract_findings["po_id"].tolist() == ["PO-CONTEXT-VALID"]
+    assert any(
+        "missing contract/product/supplier/currency/unit identity fields" in warning
+        for warning in result["quality"]["warnings"]
+    )
