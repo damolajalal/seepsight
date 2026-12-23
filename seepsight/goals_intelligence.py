@@ -18,6 +18,18 @@ GOAL_METRICS = {
         "direction": "higher",
         "description": "Orders not recorded as late divided by orders with delivery data.",
     },
+    "short_delivery_rate": {
+        "label": "Short-delivery rate",
+        "unit": "percent",
+        "direction": "lower",
+        "description": "Orders recorded with a shortage divided by recorded supplier orders.",
+    },
+    "supplier_price_variance_orders": {
+        "label": "Supplier price-variance orders",
+        "unit": "count",
+        "direction": "lower",
+        "description": "Orders flagged with a price variance in the supplier performance analysis.",
+    },
     "payment_discrepancies": {
         "label": "Payment and invoice discrepancies",
         "unit": "count",
@@ -73,6 +85,24 @@ def derive_workspace_metrics(workspace):
                 "available": True,
                 "evidence": f"Calculated from {orders:g} recorded orders and {late:g} late orders.",
             }
+
+        if isinstance(supplier_month, pd.DataFrame):
+            orders = _sum_column(supplier_month, "orders")
+            shortages = _sum_column(supplier_month, "orders_with_shortage")
+            if orders is not None and shortages is not None and orders > 0 and 0 <= shortages <= orders:
+                metrics["short_delivery_rate"] = {
+                    "value": shortages / orders * 100,
+                    "available": True,
+                    "evidence": f"Calculated from {shortages:g} orders with recorded shortages across {orders:g} supplier orders.",
+                }
+
+            price_variance_orders = _sum_column(supplier_month, "price_variance_orders")
+            if price_variance_orders is not None:
+                metrics["supplier_price_variance_orders"] = {
+                    "value": price_variance_orders,
+                    "available": True,
+                    "evidence": "Sum of supplier orders flagged for price variance in the active analysis.",
+                }
 
     findings = workspace.get("findings")
     payment_types = {
