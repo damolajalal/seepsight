@@ -399,7 +399,7 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertEqual(normalized["suppliers"].loc[0, "supplier_status"], "Suspended")
         self.assertEqual(normalized["receipts"].loc[0, "received_qty"], 8)
         self.assertEqual(normalized["invoices"].loc[0, "invoice_unit_price"], 110)
-        self.assertEqual(len(result["source_tables"]["orders"].columns), 54)
+        self.assertEqual(len(result["source_tables"]["orders"].columns), 55)
         self.assertEqual(len(result["source_tables"]["orders"]), 1)
 
 
