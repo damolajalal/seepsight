@@ -475,6 +475,42 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
         self.assertEqual(result["returned_count"], 1)
         self.assertFalse(result["truncated"])
 
+    def test_price_history_filters_source_type_before_applying_limit(self):
+        query = MagicMock()
+        self.collection.order_by.return_value = query
+        rows = []
+        for identifier, source_type in (
+            ("new-manual", "manual"),
+            ("new-quote", "supplier_quote"),
+            ("old-quote", "supplier_quote"),
+        ):
+            snapshot = MagicMock()
+            snapshot.id = identifier
+            snapshot.to_dict.return_value = {
+                "item": "Maize", "item_key": "maize",
+                "currency": "NGN", "unit": "bag",
+                "source_type": source_type,
+            }
+            rows.append(snapshot)
+
+        with patch.object(
+            firestore_db, "_stream_query_pages", return_value=iter(rows)
+        ), patch.object(firestore_db, "write_company_audit_event"):
+            result = firestore_db.get_company_price_history(
+                "company-a", item="Maize", currency="NGN", unit="bag",
+                source_type="supplier_quote", limit=1, include_metadata=True,
+            )
+
+        self.assertEqual(
+            [row["price_record_id"] for row in result["records"]],
+            ["new-quote"],
+        )
+        self.assertTrue(result["truncated"])
+
+    def test_price_history_rejects_boolean_limit(self):
+        with self.assertRaisesRegex(ValueError, "limit must be between"):
+            firestore_db.get_company_price_history("company-a", limit=True)
+
     def test_price_history_filters_item_currency_and_unit(self):
         query = MagicMock()
         self.collection.order_by.return_value = query
