@@ -374,3 +374,85 @@ class DatasetRecordPersistenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.company = MagicMock()
+        self.collection = MagicMock()
+        self.price_ref = MagicMock()
+        self.price_ref.id = "price-123"
+        self.collection.document.return_value = self.price_ref
+        self.company.collection.return_value = self.collection
+        self.company_patch = patch.object(
+            firestore_db, "_company_ref", return_value=self.company
+        )
+        self.company_patch.start()
+        self.addCleanup(self.company_patch.stop)
+
+    def test_price_record_is_company_scoped_and_keeps_comparison_context(self):
+        with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            record_id = firestore_db.save_company_price_record(
+                "company-a",
+                {
+                    "item": "Maize",
+                    "unit": "bag",
+                    "price": "12500.50",
+                    "currency": "NGN",
+                    "observed_on": "2026-12-20",
+                    "supplier": "Supplier A",
+                    "market": "Lagos",
+                    "source_type": "supplier_quote",
+                    "source_reference": "QUOTE-88",
+                },
+            )
+
+        self.assertEqual(record_id, "price-123")
+        self.company.collection.assert_called_once_with("price_history")
+        saved = self.price_ref.create.call_args.args[0]
+        self.assertEqual(saved["item"], "Maize")
+        self.assertEqual(saved["item_key"], "maize")
+        self.assertEqual(saved["unit"], "bag")
+        self.assertEqual(saved["currency"], "NGN")
+        self.assertEqual(saved["price"], 12500.50)
+        self.assertEqual(saved["supplier"], "Supplier A")
+        self.assertEqual(saved["source_type"], "supplier_quote")
+
+    def test_price_record_rejects_invalid_price_and_currency(self):
+        base = {
+            "item": "Maize", "unit": "bag", "price": "0",
+            "currency": "NGN", "observed_on": "2026-12-20",
+        }
+        with self.assertRaisesRegex(ValueError, "positive number"):
+            firestore_db.save_company_price_record("company-a", base)
+
+        base["price"] = "1200"
+        base["currency"] = "Naira"
+        with self.assertRaisesRegex(ValueError, "three-letter"):
+            firestore_db.save_company_price_record("company-a", base)
+
+    def test_price_history_filters_item_currency_and_unit(self):
+        query = MagicMock()
+        self.collection.order_by.return_value = query
+        rows = []
+        for identifier, item, currency, unit in (
+            ("p1", "Maize", "NGN", "bag"),
+            ("p2", "Maize", "USD", "bag"),
+            ("p3", "Rice", "NGN", "bag"),
+            ("p4", "Maize", "NGN", "tonne"),
+        ):
+            snapshot = MagicMock()
+            snapshot.id = identifier
+            snapshot.to_dict.return_value = {
+                "item": item, "item_key": item.casefold(),
+                "currency": currency, "unit": unit,
+            }
+            rows.append(snapshot)
+
+        with patch.object(firestore_db, "_stream_query_pages", return_value=iter(rows)), \\
+             patch.object(firestore_db, "write_company_audit_event"):
+            result = firestore_db.get_company_price_history(
+                "company-a", item="MAIZE", currency="NGN", unit="bag"
+            )
+
+        self.assertEqual([row["price_record_id"] for row in result], ["p1"])
