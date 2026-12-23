@@ -152,6 +152,8 @@ for goal in goals:
             continue
 
         direction_unit = "%" if metric.get("unit") == "percent" else ""
+        if metric_key == "latest_recorded_unit_price":
+            direction_unit = f" {goal.get('currency')} / {goal.get('unit')}"
         baseline_value = float(goal["baseline"])
         target_value = float(goal["target"])
         current_value = evaluation["current"]
