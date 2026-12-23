@@ -15,6 +15,13 @@ if not company_id or not company_name:
     st.error("Your company identity could not be confirmed. Please sign in again.")
     st.stop()
 
+active_workspace = st.session_state.get("mine")
+if isinstance(active_workspace, dict) and active_workspace.get("demo_mode"):
+    st.warning("Best Price Check is disabled in the read-only demo workspace. Switch to your company workspace to use company price records.")
+    st.stop()
+
+result_key = f"best_price_last_result_{company_id}"
+
 ui.page_header(
     "Best Price Check",
     "Compare a new supplier quote with your company's recorded purchase prices.",
@@ -95,13 +102,13 @@ if check_quote:
             quote_item, quote_unit, quote_currency, quote_price, history,
             supplier=quote_supplier,
         )
-        st.session_state["best_price_last_result"] = result
+        st.session_state[result_key] = result
     except (ValueError, TypeError, PermissionError) as exc:
         st.error(str(exc))
     except Exception:
         st.error("Price history could not be retrieved. Please retry.")
 
-result = st.session_state.get("best_price_last_result")
+result = st.session_state.get(result_key)
 if isinstance(result, dict):
     status = result.get("status")
     st.markdown("### Comparison result")
