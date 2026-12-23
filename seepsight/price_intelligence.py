@@ -142,8 +142,9 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
 def build_price_trends(history, minimum_months=3, alert_threshold=Decimal("0.05")):
     """Aggregate compatible price observations into monthly medians and trends.
 
-    Groups are isolated by item, exact unit and currency. Rising/falling alerts
-    require at least three distinct months; shorter series remain informational.
+    Groups are isolated by item, exact unit, currency and evidence source type.
+    Rising/falling alerts require at least three distinct months; shorter series
+    remain informational.
     """
     from collections import defaultdict
 
