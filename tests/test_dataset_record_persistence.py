@@ -431,6 +431,50 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "currency"):
             firestore_db.save_company_price_record("company-a", base)
 
+    def test_price_history_metadata_reports_when_matching_records_are_truncated(self):
+        query = MagicMock()
+        self.collection.order_by.return_value = query
+        snapshots = []
+        for identifier in ("p1", "p2", "p3"):
+            snapshot = MagicMock()
+            snapshot.id = identifier
+            snapshot.to_dict.return_value = {
+                "item": "Maize", "item_key": "maize",
+                "currency": "NGN", "unit": "bag",
+            }
+            snapshots.append(snapshot)
+
+        with patch.object(
+            firestore_db, "_stream_query_pages", return_value=iter(snapshots)
+        ), patch.object(firestore_db, "write_company_audit_event"):
+            result = firestore_db.get_company_price_history(
+                "company-a", limit=2, include_metadata=True
+            )
+
+        self.assertEqual(result["returned_count"], 2)
+        self.assertEqual([row["price_record_id"] for row in result["records"]], ["p1", "p2"])
+        self.assertTrue(result["truncated"])
+
+    def test_price_history_metadata_reports_complete_result_when_no_extra_record_exists(self):
+        query = MagicMock()
+        self.collection.order_by.return_value = query
+        snapshot = MagicMock()
+        snapshot.id = "p1"
+        snapshot.to_dict.return_value = {
+            "item": "Maize", "item_key": "maize",
+            "currency": "NGN", "unit": "bag",
+        }
+
+        with patch.object(
+            firestore_db, "_stream_query_pages", return_value=iter([snapshot])
+        ), patch.object(firestore_db, "write_company_audit_event"):
+            result = firestore_db.get_company_price_history(
+                "company-a", limit=2, include_metadata=True
+            )
+
+        self.assertEqual(result["returned_count"], 1)
+        self.assertFalse(result["truncated"])
+
     def test_price_history_filters_item_currency_and_unit(self):
         query = MagicMock()
         self.collection.order_by.return_value = query
