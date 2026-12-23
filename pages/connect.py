@@ -1032,6 +1032,7 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                                 "source_sha256": source_sha256,
                                 "dataset_group_id": dataset_group_id,
                                 "company_name": company_name,
+                                "currency": str(currency).upper(),
                             }
                             normalized_tables = st.session_state.get("connect_file_normalized_tables", {})
                             normalized_frame = normalized_tables.get(source_filename)
