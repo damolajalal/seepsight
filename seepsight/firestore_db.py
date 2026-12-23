@@ -16,6 +16,7 @@ Responsibilities:
 """
 
 import uuid
+import hashlib
 import math
 import json
 import re
@@ -1135,7 +1136,17 @@ def save_company_price_record(company_id, record):
     if len(supplier) > 180 or len(market) > 180 or len(source_reference) > 300:
         raise ValueError("A historical price text field exceeds the allowed length.")
 
-    price_ref = company.collection("price_history").document()
+    idempotency_key = str(record.get("idempotency_key") or "").strip()
+    if idempotency_key:
+        if len(idempotency_key) > 256:
+            raise ValueError("idempotency_key is too long.")
+        document_id = "po_" + hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        price_ref = company.collection("price_history").document(document_id)
+        existing = price_ref.get()
+        if getattr(existing, "exists", False):
+            return price_ref.id
+    else:
+        price_ref = company.collection("price_history").document()
     document = {
         "price_record_id": price_ref.id,
         "item": item,
@@ -1151,7 +1162,10 @@ def save_company_price_record(company_id, record):
         "source_reference": source_reference or None,
         "created_at": datetime.now(timezone.utc),
     }
-    price_ref.create(document)
+    if idempotency_key:
+        price_ref.set(document)
+    else:
+        price_ref.create(document)
     _write_company_audit_event_to_ref(
         company, company_id, "price_history.record_saved", "price_record",
         price_ref.id,
