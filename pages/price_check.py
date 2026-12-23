@@ -234,9 +234,11 @@ else:
                 selected_currency,
                 source_dataset_id=selected_dataset_id,
             )
-            imported_count = firestore_db.save_company_price_records(
-                company_id, observations
-            )
+            imported_count = 0
+            for start in range(0, len(observations), 10000):
+                imported_count += firestore_db.save_company_price_records(
+                    company_id, observations[start:start + 10000]
+                )
             st.success(
                 f"Backfill complete: {imported_count:,} purchase-order price observations "
                 "were imported or safely matched to existing records."
