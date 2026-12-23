@@ -127,6 +127,42 @@ class GoalsIntelligenceTests(unittest.TestCase):
                 {"metric": "total_spend", "baseline": 100, "target": 110}, 90
             )
 
+    def test_goal_supplier_metrics_match_supplier_scorecard_totals(self):
+        from seepsight.supplier_intelligence import build_supplier_scorecard
+
+        supplier_month = pd.DataFrame([
+            {
+                "supplier": "Supplier A", "po_month": "2026-01",
+                "orders": 10, "orders_with_shortage": 2,
+                "price_variance_orders": 3,
+            },
+            {
+                "supplier": "Supplier A", "po_month": "2026-02",
+                "orders": 20, "orders_with_shortage": 4,
+                "price_variance_orders": 5,
+            },
+            {
+                "supplier": "Supplier B", "po_month": "2026-01",
+                "orders": 5, "orders_with_shortage": 1,
+                "price_variance_orders": 2,
+            },
+        ])
+        metrics = derive_workspace_metrics({"supplier_month": supplier_month})
+        scorecards = build_supplier_scorecard(supplier_month)
+
+        total_orders = sum(row["total_orders"] for row in scorecards)
+        total_shortages = sum(row["total_orders_with_shortage"] for row in scorecards)
+        total_price_variance = sum(row["total_price_variance_orders"] for row in scorecards)
+
+        self.assertAlmostEqual(
+            metrics["short_delivery_rate"]["value"],
+            total_shortages / total_orders * 100,
+        )
+        self.assertEqual(
+            metrics["supplier_price_variance_orders"]["value"],
+            total_price_variance,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
