@@ -22,6 +22,13 @@ if isinstance(active_workspace, dict) and (
     st.stop()
 
 w = workspace.current()
+if w.get("demo_mode") or str(w.get("kind", "")).strip().lower() == "demo":
+    st.warning(
+        "The active workspace is the read-only demo. Switch to a company analysis "
+        "before creating or measuring company procurement goals."
+    )
+    st.stop()
+
 ui.page_header(
     "Goals & Performance",
     "Set measurable procurement targets and track progress against your company's recorded evidence.",
