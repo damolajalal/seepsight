@@ -662,6 +662,7 @@ class CompanyGoalPersistenceTests(unittest.TestCase):
 
     def test_purchase_order_price_record_uses_stable_document_id_and_is_idempotent(self):
         with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            self.price_ref.get.return_value.exists = False
             record = {
                 "item": "Maize", "unit": "bag", "price": "1250",
                 "currency": "NGN", "observed_on": "2026-01-02",
