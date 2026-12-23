@@ -161,7 +161,7 @@ class SourceValuePreservationTests(unittest.TestCase):
         }])
         inventory = pd.DataFrame([{
             "inventory_id": "INV-1", "product_id": "ITEM-1",
-            "stock_on_hand": 40, "quantity_issued": 60,
+            "stock_on_hand": 40, "unit_of_measure": "bag", "quantity_issued": 60,
             "usage_period_days": 30, "lead_time_days": 5,
             "safety_stock": 10, "reorder_level": 20,
         }])
@@ -171,6 +171,7 @@ class SourceValuePreservationTests(unittest.TestCase):
         )
         retained = result["supplemental_tables"]["inventory"]
         self.assertEqual(retained.iloc[0]["stock_on_hand"], 40)
+        self.assertEqual(retained.iloc[0]["unit_of_measure"], "bag")
         self.assertEqual(retained.iloc[0]["quantity_issued"], 60)
         self.assertEqual(retained.iloc[0]["usage_period_days"], 30)
         self.assertEqual(retained.iloc[0]["lead_time_days"], 5)
