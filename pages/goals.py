@@ -1,0 +1,134 @@
+"""Company goals measured against active procurement evidence."""
+import pandas as pd
+import streamlit as st
+
+from seepsight import firestore_db, goals_intelligence, ui, workspace
+
+
+account = st.session_state.get("seepsight_auth", {})
+account = account if isinstance(account, dict) else {}
+company_id = account.get("company_id")
+company_name = str(account.get("company_name") or "").strip()
+if not company_id or not company_name:
+    st.error("Your company identity could not be confirmed. Please sign in again.")
+    st.stop()
+
+active_workspace = st.session_state.get("mine")
+if isinstance(active_workspace, dict) and (
+    active_workspace.get("demo_mode")
+    or str(active_workspace.get("kind", "")).strip().lower() == "demo"
+):
+    st.warning("Goals can be reviewed in the demo, but creating company goals requires an authenticated company workspace.")
+    st.stop()
+
+w = workspace.current()
+ui.page_header(
+    "Goals & Performance",
+    "Set measurable procurement targets and track progress against your company's recorded evidence.",
+)
+st.caption(
+    "Current values are derived from the active analysis. Baselines and targets are set by your company. "
+    "Unavailable source metrics are shown as unavailable, never as zero."
+)
+
+try:
+    metrics = goals_intelligence.derive_workspace_metrics(w)
+    goals = firestore_db.get_company_goals(company_id)
+except Exception:
+    st.error("Company goals or current performance data could not be loaded. Please retry.")
+    st.stop()
+
+metric_keys = list(goals_intelligence.GOAL_METRICS)
+with st.expander("Create a procurement goal", expanded=not bool(goals)):
+    with st.form("company_goal_create_form"):
+        name = st.text_input("Goal name", placeholder="e.g. Reduce maize purchasing spend")
+        metric_key = st.selectbox(
+            "What do you want to improve?",
+            metric_keys,
+            format_func=lambda key: goals_intelligence.GOAL_METRICS[key]["label"],
+        )
+        definition = goals_intelligence.GOAL_METRICS[metric_key]
+        unit = definition["unit"]
+        baseline_label = "Baseline amount" if unit == "amount" else (
+            "Baseline percentage" if unit == "percent" else "Baseline count"
+        )
+        target_label = "Target amount" if unit == "amount" else (
+            "Target percentage" if unit == "percent" else "Target count"
+        )
+        left, right = st.columns(2)
+        with left:
+            baseline = st.number_input(baseline_label, min_value=0.0, value=100.0, step=1.0)
+        with right:
+            target = st.number_input(target_label, min_value=0.0, value=90.0, step=1.0)
+        st.caption(definition["description"])
+        create_goal = st.form_submit_button("Save company goal", type="primary")
+    if create_goal:
+        try:
+            goal_id = firestore_db.save_company_goal(
+                company_id,
+                {"name": name, "metric": metric_key, "baseline": baseline, "target": target},
+            )
+            st.success(f"Goal saved. Reference: {goal_id}")
+            st.rerun()
+        except (ValueError, TypeError, PermissionError) as exc:
+            st.error(str(exc))
+        except Exception:
+            st.error("The goal could not be saved. Please retry.")
+
+if not goals:
+    st.info("No company goals have been created yet. Add a goal above to begin tracking progress.")
+    st.stop()
+
+st.markdown("### Company goal dashboard")
+for goal in goals:
+    metric = goals_intelligence.GOAL_METRICS.get(goal.get("metric"), {})
+    metric_key = goal.get("metric")
+    current = metrics.get(metric_key, {})
+    try:
+        evaluation = goals_intelligence.evaluate_goal(goal, current.get("value"))
+    except (ValueError, TypeError):
+        st.warning(f"{goal.get('name', 'Goal')}: saved goal values need review.")
+        continue
+
+    with st.container(border=True):
+        st.markdown(f"**{goal.get('name', 'Procurement goal')}**")
+        st.caption(metric.get("description", "Procurement performance measure"))
+        if not evaluation["available"]:
+            st.warning("Current performance is unavailable. Connect the relevant source data to measure this goal.")
+            st.caption(current.get("evidence", evaluation["reason"]))
+            continue
+
+        direction_unit = "%" if metric.get("unit") == "percent" else ""
+        baseline_value = float(goal["baseline"])
+        target_value = float(goal["target"])
+        current_value = evaluation["current"]
+        col_a, col_b, col_c = st.columns(3)
+        col_a.metric("Baseline", f"{baseline_value:,.2f}{direction_unit}")
+        col_b.metric("Current", f"{current_value:,.2f}{direction_unit}")
+        col_c.metric("Target", f"{target_value:,.2f}{direction_unit}")
+
+        if evaluation["achieved"]:
+            st.success("Target achieved")
+        else:
+            st.progress(evaluation["progress_percent"] / 100)
+            st.write(f"**Progress:** {evaluation['progress_percent']:.1f}%")
+            st.write(f"**Remaining gap:** {evaluation['gap']:,.2f}{direction_unit}")
+        st.caption(current.get("evidence", "Evidence source unavailable."))
+
+st.markdown("### Data coverage")
+coverage_rows = [
+    {
+        "Metric": definition["label"],
+        "Current value": (
+            f"{metrics[key]['value']:,.2f}" if metrics[key]["available"] else "Unavailable"
+        ),
+        "Evidence": metrics[key]["evidence"],
+    }
+    for key, definition in goals_intelligence.GOAL_METRICS.items()
+]
+st.dataframe(pd.DataFrame(coverage_rows), hide_index=True, use_container_width=True)
+st.caption(
+    "Progress reflects the active analysis and may change when a new analysis is selected. "
+    "Goals are saved to the authenticated company account. Verify source coverage before using "
+    "these measures for formal performance reporting."
+)
