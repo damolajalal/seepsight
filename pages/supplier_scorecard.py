@@ -58,6 +58,8 @@ for row in scorecards:
         "Orders": row["total_orders"] if row["total_orders"] is not None else "Not recorded",
         "Spend": _number(row["total_spend"]),
         "Late orders": row["total_late_orders"] if row["total_late_orders"] is not None else "Not recorded",
+        "Delivery records": row["total_delivery_observed_orders"] if row["total_delivery_observed_orders"] is not None else "Not recorded",
+        "Eligible receipt orders": row["total_eligible_receipt_orders"] if row["total_eligible_receipt_orders"] is not None else "Not recorded",
         "Latest month": row["latest_month"],
         "Latest late rate": _rate(latest["late_rate"]),
         "Latest fill rate": _rate(latest["fill_rate"]),
