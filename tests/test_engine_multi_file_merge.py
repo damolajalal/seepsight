@@ -649,3 +649,17 @@ def test_contract_matching_never_joins_missing_identity_context():
         "missing contract/product/supplier/currency/unit identity fields" in warning
         for warning in result["quality"]["warnings"]
     )
+
+
+def test_foreign_key_quality_reports_missing_references_without_dropping_rows():
+    report, warnings = engine._relationship_quality({
+        "orders": pd.DataFrame({"po_id": ["PO-1"]}),
+        "invoices": pd.DataFrame({
+            "invoice_id": ["INV-1", "INV-2", "INV-3"],
+            "po_id": ["PO-1", None, ""],
+        }),
+    })
+    relation = report["invoices.po_id_to_orders.po_id"]
+    assert relation["matched_keys"] == 1
+    assert relation["missing_reference_rows"] == 2
+    assert any("2 source row(s) have no po_id reference" in warning for warning in warnings)
