@@ -87,6 +87,12 @@ with st.form("best_price_quote_form"):
     with col_b:
         quote_currency = st.text_input("Currency code", value="NGN", max_chars=3, key="best_price_quote_currency")
         quote_supplier = st.text_input("Supplier", key="best_price_quote_supplier")
+        quote_source = st.selectbox(
+            "Benchmark evidence type",
+            ["purchase_order", "supplier_quote", "market_reference", "manual"],
+            format_func=lambda value: value.replace("_", " ").title(),
+            help="Compare like with like. Market references, purchase orders and supplier quotes are kept separate.",
+        )
     check_quote = st.form_submit_button("Compare quote", type="primary")
 
 if check_quote:
@@ -96,11 +102,13 @@ if check_quote:
             item=quote_item,
             currency=quote_currency,
             unit=quote_unit,
+            source_type=quote_source,
             limit=2000,
         )
         result = price_intelligence.compare_quote(
             quote_item, quote_unit, quote_currency, quote_price, history,
             supplier=quote_supplier,
+            source_type=quote_source,
         )
         st.session_state[result_key] = result
     except (ValueError, TypeError, PermissionError) as exc:
@@ -121,6 +129,7 @@ if isinstance(result, dict):
     else:
         st.warning("Insufficient data — there is not enough compatible history to classify this quote.")
     st.write(result.get("reason", ""))
+    st.caption("Benchmark source: " + str(result.get("source_type", "all recorded sources")).replace("_", " ").title())
     metric_a, metric_b, metric_c = st.columns(3)
     metric_a.metric("Quoted price", f'{result.get("currency", "")} {result.get("quote_price", "—")}')
     metric_b.metric("Historical median", result.get("historical_median") or "Not available")
