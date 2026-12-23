@@ -120,6 +120,7 @@ for goal in goals:
                 item=goal.get("item"),
                 currency=goal.get("currency"),
                 unit=goal.get("unit"),
+                source_type=goal.get("source_type"),
                 limit=2000,
                 include_metadata=True,
             )
