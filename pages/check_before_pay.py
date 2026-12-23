@@ -8,7 +8,6 @@ from seepsight import ui, workspace
 CONTROL_TYPES = (
     "Invoice quantity exceeds accepted receipt",
     "Invoice price above PO price",
-    "Invoice price exceeds PO price",
     "Duplicate invoice",
     "Duplicate payment reference",
     "Payment without matching invoice",
