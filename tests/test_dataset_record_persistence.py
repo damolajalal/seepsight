@@ -414,7 +414,7 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
         self.assertEqual(saved["item_key"], "maize")
         self.assertEqual(saved["unit"], "bag")
         self.assertEqual(saved["currency"], "NGN")
-        self.assertEqual(saved["price"], 12500.50)
+        self.assertEqual(saved["price"], "12500.50")
         self.assertEqual(saved["supplier"], "Supplier A")
         self.assertEqual(saved["source_type"], "supplier_quote")
 
