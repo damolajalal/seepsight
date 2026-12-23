@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 import pandas as pd
 
+from seepsight import reorder_planner
+
 
 GOAL_METRICS = {
     "total_spend": {
@@ -126,23 +128,33 @@ def derive_workspace_metrics(workspace):
             "evidence": "Count of invoice, receipt and payment control findings in the active analysis.",
         }
 
-    supplemental = workspace.get("supplemental_tables", {})
-    inventory = None
-    if isinstance(supplemental, dict):
-        for name, frame in supplemental.items():
-            key = str(name).strip().casefold().replace("-", "_").replace(" ", "_")
-            if key in {"inventory", "stock", "stock_levels", "inventory_levels"} and isinstance(frame, pd.DataFrame):
-                inventory = frame
-                break
-    if isinstance(inventory, pd.DataFrame) and not inventory.empty and {"stock_on_hand", "reorder_level"} <= set(inventory.columns):
-        stock = pd.to_numeric(inventory["stock_on_hand"], errors="coerce")
-        reorder = pd.to_numeric(inventory["reorder_level"], errors="coerce")
-        comparable = stock.notna() & reorder.notna() & (stock >= 0) & (reorder >= 0)
-        if comparable.any():
-            count = int((stock[comparable] <= reorder[comparable]).sum())
+    inventory = workspace.get("inventory")
+    if not isinstance(inventory, pd.DataFrame) or inventory.empty:
+        inventory = None
+        supplemental = workspace.get("supplemental_tables", {})
+        if isinstance(supplemental, dict):
+            for name, frame in supplemental.items():
+                key = str(name).strip().casefold().replace("-", "_").replace(" ", "_")
+                if key in {"inventory", "stock", "stock_levels", "inventory_levels"} and isinstance(frame, pd.DataFrame):
+                    inventory = frame
+                    break
+    if isinstance(inventory, pd.DataFrame) and not inventory.empty and "stock_on_hand" in inventory.columns:
+        try:
+            plans = reorder_planner.build_reorder_plan(inventory)
+        except (TypeError, ValueError):
+            plans = []
+        assessable = [
+            row for row in plans
+            if row.get("status") in {"reorder", "healthy"}
+        ]
+        if assessable:
+            count = sum(row["status"] == "reorder" for row in assessable)
             metrics["items_at_reorder_point"] = {
                 "value": count, "available": True,
-                "evidence": f"Compared stock and reorder levels for {int(comparable.sum())} inventory rows with both values recorded.",
+                "evidence": (
+                    f"Compared stock with calculated or recorded reorder points for "
+                    f"{len(assessable)} inventory rows using the Reorder Planner rules."
+                ),
             }
     return metrics
 
