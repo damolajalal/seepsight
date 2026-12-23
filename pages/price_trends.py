@@ -27,7 +27,7 @@ ui.page_header(
 )
 st.caption(
     "Trends are calculated only from your company's saved price records. "
-    "Each item, exact unit and currency is analysed separately; these are not external market prices."
+    "Each item, exact unit, currency and source type is analysed separately; these are not external market prices."
 )
 
 try:
@@ -63,7 +63,7 @@ metric_c.metric("Limited history", limited)
 
 st.markdown("### Commodity price movements")
 options = {
-    f'{row["item"]} · {row["unit"]} · {row["currency"]}': row
+    f'{row["item"]} · {row["unit"]} · {row["currency"]} · {row["source_type"].replace("_", " ").title()}': row
     for row in trends
 }
 selected_label = st.selectbox("Select an item and comparison context", list(options))
@@ -120,6 +120,7 @@ overview = pd.DataFrame([
         "Item": row["item"],
         "Unit": row["unit"],
         "Currency": row["currency"],
+        "Source type": row["source_type"].replace("_", " ").title(),
         "Trend": row["status"].replace("_", " ").title(),
         "Change": f'{row["change_percent"]}%' if row["change_percent"] is not None else "Not enough history",
         "Months": row["month_count"],
