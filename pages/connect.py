@@ -1117,21 +1117,13 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                                 result.get("config", {}).get("currency"),
                                 source_dataset_id=dataset_group_id,
                             )
-                            for price_record in price_records:
-                                try:
-                                    firestore_db.save_company_price_record(company_id, price_record)
-                                    price_records_saved += 1
-                                except Exception:
-                                    price_records_failed += 1
-                                    logging.exception(
-                                        "Could not persist an uploaded PO price observation "
-                                        "for company dataset group %s",
-                                        dataset_group_id,
-                                    )
+                            price_records_saved = firestore_db.save_company_price_records(
+                                company_id, price_records
+                            )
                         except Exception:
-                            price_records_failed += 1
+                            price_records_failed = 1
                             logging.exception(
-                                "Could not extract uploaded PO price observations "
+                                "Could not import uploaded PO price observations "
                                 "for company dataset group %s",
                                 dataset_group_id,
                             )
