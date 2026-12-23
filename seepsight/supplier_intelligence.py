@@ -1,0 +1,105 @@
+"""Transparent supplier performance summaries from validated monthly metrics.
+
+This module deliberately avoids a composite supplier score. Missing observations
+remain missing, and latest-month rates are not misrepresented as full-period rates.
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+
+_REQUIRED_COLUMNS = {"supplier", "po_month"}
+_SUM_FIELDS = (
+    "orders", "spend", "late_orders", "short_units", "orders_with_shortage",
+    "price_variance_orders", "slow_approval_orders", "short_delivery_exposure",
+    "price_variance_exposure", "potential_exposure",
+)
+_LATEST_FIELDS = (
+    "avg_days_late", "late_rate", "fill_rate", "shortfall_rate",
+    "avg_approval_days", "approval_delay_rate",
+)
+
+
+def build_supplier_scorecard(supplier_month: pd.DataFrame) -> list[dict]:
+    """Build supplier summaries without inventing missing performance values.
+
+    Totals are summed across available monthly rows. Rate/average fields are
+    reported for the latest month with data, alongside the month and coverage
+    count. The caller should label those metrics as latest-month values.
+    """
+    if not isinstance(supplier_month, pd.DataFrame):
+        raise TypeError("supplier_month must be a pandas DataFrame.")
+    if supplier_month.empty:
+        return []
+    missing = _REQUIRED_COLUMNS - set(supplier_month.columns)
+    if missing:
+        raise ValueError(
+            "Supplier monthly data is missing required columns: "
+            + ", ".join(sorted(missing))
+        )
+
+    frame = supplier_month.copy()
+    frame["supplier"] = frame["supplier"].astype("string").str.strip()
+    frame["po_month"] = frame["po_month"].astype("string").str.strip()
+    frame = frame[
+        frame["supplier"].notna()
+        & frame["supplier"].ne("")
+        & frame["po_month"].notna()
+        & frame["po_month"].ne("")
+    ]
+    if frame.empty:
+        return []
+
+    results = []
+    for supplier, group in frame.groupby("supplier", sort=True):
+        group = group.sort_values("po_month", kind="stable")
+        latest = group.iloc[-1]
+        summary = {
+            "supplier": str(supplier),
+            "months_observed": int(group["po_month"].nunique()),
+            "latest_month": str(latest["po_month"]),
+            "total_orders": None,
+            "total_spend": None,
+            "total_late_orders": None,
+            "total_short_units": None,
+            "total_orders_with_shortage": None,
+            "total_price_variance_orders": None,
+            "total_slow_approval_orders": None,
+            "total_short_delivery_exposure": None,
+            "total_price_variance_exposure": None,
+            "total_potential_exposure": None,
+            "latest_month_metrics": {},
+            "metric_coverage": {},
+        }
+        output_names = {
+            "orders": "total_orders",
+            "spend": "total_spend",
+            "late_orders": "total_late_orders",
+            "short_units": "total_short_units",
+            "orders_with_shortage": "total_orders_with_shortage",
+            "price_variance_orders": "total_price_variance_orders",
+            "slow_approval_orders": "total_slow_approval_orders",
+            "short_delivery_exposure": "total_short_delivery_exposure",
+            "price_variance_exposure": "total_price_variance_exposure",
+            "potential_exposure": "total_potential_exposure",
+        }
+        for field, output in output_names.items():
+            if field not in group.columns:
+                continue
+            values = pd.to_numeric(group[field], errors="coerce")
+            summary[output] = float(values.sum()) if values.notna().any() else None
+
+        for field in _LATEST_FIELDS:
+            if field not in group.columns:
+                summary["latest_month_metrics"][field] = None
+                summary["metric_coverage"][field] = 0
+                continue
+            values = pd.to_numeric(group[field], errors="coerce")
+            valid = values.dropna()
+            summary["metric_coverage"][field] = int(valid.shape[0])
+            summary["latest_month_metrics"][field] = (
+                float(latest[field]) if pd.notna(latest[field]) else None
+            )
+
+        results.append(summary)
+    return results
