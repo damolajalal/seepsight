@@ -563,6 +563,28 @@ class CompanyGoalPersistenceTests(unittest.TestCase):
         saved = self.goal_ref.set.call_args.args[0]
         self.assertEqual(saved["metric"], "short_delivery_rate")
 
+    def test_item_price_goal_persists_exact_comparison_scope(self):
+        with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            goal_id = firestore_db.save_company_goal(
+                "company-a",
+                {
+                    "name": "Reduce maize price",
+                    "metric": "latest_recorded_unit_price",
+                    "baseline": "12500",
+                    "target": "11500",
+                    "item": "Maize",
+                    "unit": "bag",
+                    "currency": "ngn",
+                    "source_type": "purchase_order",
+                },
+            )
+        self.assertEqual(goal_id, "goal-123")
+        saved = self.goal_ref.set.call_args.args[0]
+        self.assertEqual(saved["item"], "Maize")
+        self.assertEqual(saved["unit"], "bag")
+        self.assertEqual(saved["currency"], "NGN")
+        self.assertEqual(saved["source_type"], "purchase_order")
+
     def test_company_goals_are_listed_from_company_scoped_collection(self):
         snapshot = MagicMock()
         snapshot.id = "goal-123"
