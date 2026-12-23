@@ -10,7 +10,8 @@ import pandas as pd
 
 _REQUIRED_COLUMNS = {"supplier", "po_month"}
 _SUM_FIELDS = (
-    "orders", "spend", "late_orders", "short_units", "orders_with_shortage",
+    "orders", "spend", "late_orders", "delivery_observed_orders", "short_units",
+    "orders_with_shortage", "eligible_receipt_orders",
     "price_variance_orders", "slow_approval_orders", "short_delivery_exposure",
     "price_variance_exposure", "potential_exposure",
 )
@@ -61,7 +62,9 @@ def build_supplier_scorecard(supplier_month: pd.DataFrame) -> list[dict]:
             "total_orders": None,
             "total_spend": None,
             "total_late_orders": None,
+            "total_delivery_observed_orders": None,
             "total_short_units": None,
+            "total_eligible_receipt_orders": None,
             "total_orders_with_shortage": None,
             "total_price_variance_orders": None,
             "total_slow_approval_orders": None,
@@ -75,7 +78,9 @@ def build_supplier_scorecard(supplier_month: pd.DataFrame) -> list[dict]:
             "orders": "total_orders",
             "spend": "total_spend",
             "late_orders": "total_late_orders",
+            "delivery_observed_orders": "total_delivery_observed_orders",
             "short_units": "total_short_units",
+            "eligible_receipt_orders": "total_eligible_receipt_orders",
             "orders_with_shortage": "total_orders_with_shortage",
             "price_variance_orders": "total_price_variance_orders",
             "slow_approval_orders": "total_slow_approval_orders",
