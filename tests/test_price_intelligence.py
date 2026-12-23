@@ -56,3 +56,71 @@ def test_malformed_history_rows_are_ignored_not_used_as_evidence():
     result = compare_quote("Maize", "bag", "NGN", "100", records)
     assert result["status"] == "fair"
     assert result["historical_record_count"] == 3
+
+
+from seepsight.price_intelligence import build_price_trends
+
+
+def _monthly_history(prices, item="Maize", unit="bag", currency="NGN"):
+    return [
+        {
+            "price_record_id": f"record-{index}",
+            "item": item,
+            "unit": unit,
+            "currency": currency,
+            "price": str(price),
+            "observed_on": f"2026-{index:02d}-15",
+            "source_type": "purchase_order",
+        }
+        for index, price in enumerate(prices, start=1)
+    ]
+
+
+def test_monthly_price_trends_flag_rising_prices_with_three_periods():
+    trends = build_price_trends(_monthly_history([100, 108, 115]))
+    assert len(trends) == 1
+    assert trends[0]["status"] == "rising"
+    assert trends[0]["change_percent"] == "15.00"
+    assert [month["month"] for month in trends[0]["months"]] == [
+        "2026-01", "2026-02", "2026-03"
+    ]
+
+
+def test_monthly_price_trends_flag_falling_and_stable_prices():
+    falling = build_price_trends(_monthly_history([120, 110, 100]))[0]
+    stable = build_price_trends(_monthly_history([100, 102, 101]))[0]
+    assert falling["status"] == "falling"
+    assert stable["status"] == "stable"
+
+
+def test_monthly_price_trends_require_three_periods_for_alerts():
+    trend = build_price_trends(_monthly_history([100, 130]))[0]
+    assert trend["status"] == "limited_history"
+    assert "at least 3" in trend["reason"]
+
+
+def test_monthly_price_trends_never_mix_units_or_currencies():
+    records = (
+        _monthly_history([100, 110, 120])
+        + _monthly_history([10, 11, 12], unit="tonne")
+        + _monthly_history([90, 95, 100], currency="USD")
+    )
+    trends = build_price_trends(records)
+    assert len(trends) == 3
+    assert {(row["unit"], row["currency"]) for row in trends} == {
+        ("bag", "NGN"), ("tonne", "NGN"), ("bag", "USD")
+    }
+
+
+def test_monthly_price_trends_use_monthly_medians_and_ignore_bad_rows():
+    records = _monthly_history([100, 110, 120])
+    records.extend([
+        {"item": "Maize", "unit": "bag", "currency": "NGN",
+         "price": "300", "observed_on": "2026-01-20"},
+        {"item": "Maize", "unit": "bag", "currency": "NGN",
+         "price": "NaN", "observed_on": "2026-02-20"},
+    ])
+    trend = build_price_trends(records)[0]
+    assert trend["months"][0]["median_price"] == "200"
+    assert trend["months"][0]["observation_count"] == 2
+    assert trend["months"][1]["observation_count"] == 1
