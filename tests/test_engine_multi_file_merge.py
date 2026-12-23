@@ -371,6 +371,7 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
             "po_date": "2026-01-01",
             "ordered_qty": 10,
             "po_unit_price": 100,
+            "unit_of_measure": "bag",
             "supplier_status": "Suspended",
             "receipt_id": "REC-001",
             "received_date": "2026-01-05",
@@ -393,12 +394,41 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         self.assertIn("suppliers", normalized)
         self.assertIn("receipts", normalized)
         self.assertIn("invoices", normalized)
+        self.assertNotIn("inventory", result["supplemental_tables"])
         self.assertEqual(normalized["orders"].loc[0, "po_id"], "PO-WIDE-001")
         self.assertEqual(normalized["suppliers"].loc[0, "supplier_status"], "Suspended")
         self.assertEqual(normalized["receipts"].loc[0, "received_qty"], 8)
         self.assertEqual(normalized["invoices"].loc[0, "invoice_unit_price"], 110)
         self.assertEqual(len(result["source_tables"]["orders"].columns), 54)
         self.assertEqual(len(result["source_tables"]["orders"]), 1)
+
+
+    def test_single_wide_export_recognises_inventory_only_with_stock_evidence(self):
+        row = {
+            "po_id": "PO-INVENTORY-001",
+            "supplier": "Example Supplier",
+            "po_date": "2026-01-01",
+            "ordered_qty": 10,
+            "po_unit_price": 100,
+            "unit_of_measure": "bag",
+            "inventory_id": "INV-001",
+            "stock_on_hand": 40,
+            "quantity_issued": 60,
+            "usage_period_days": 30,
+            "lead_time_days": 5,
+            "safety_stock": 10,
+            "reorder_level": 20,
+            "as_of_date": "2026-01-01",
+        }
+        result = engine.onboard(
+            df=pd.DataFrame([row]), verbose=False, with_ml=False
+        )
+        self.assertFalse(result.get("stopped"), result.get("stopped"))
+        inventory = result["supplemental_tables"]["inventory"]
+        self.assertEqual(inventory.iloc[0]["stock_on_hand"], 40)
+        self.assertEqual(inventory.iloc[0]["unit_of_measure"], "bag")
+        self.assertEqual(inventory.iloc[0]["lead_time_days"], 5)
+        self.assertEqual(inventory.iloc[0]["safety_stock"], 10)
 
 
 if __name__ == "__main__":
