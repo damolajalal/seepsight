@@ -48,8 +48,9 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             list(monthly.columns),
             [
                 "po_month", "orders", "spend", "avg_days_late",
-                "late_rate", "late_orders", "fill_rate", "avg_approval_days", "short_units",
-                "orders_with_shortage", "shortfall_rate", "short_delivery_exposure", "price_variance_orders",
+                "late_rate", "late_orders", "delivery_observed_orders", "fill_rate",
+                "avg_approval_days", "short_units", "orders_with_shortage",
+                "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure", "price_variance_orders",
                 "price_variance_exposure", "slow_approval_orders",
                 "approval_delay_rate", "potential_exposure",
             ],
@@ -59,9 +60,9 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             list(supplier_month.columns),
             [
                 "supplier", "po_month", "orders", "spend",
-                "avg_days_late", "late_rate", "late_orders", "fill_rate",
-                "avg_approval_days", "short_units", "orders_with_shortage",
-                "shortfall_rate", "short_delivery_exposure", "price_variance_orders", "price_variance_exposure",
+                "avg_days_late", "late_rate", "late_orders", "delivery_observed_orders",
+                "fill_rate", "avg_approval_days", "short_units", "orders_with_shortage",
+                "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure", "price_variance_orders", "price_variance_exposure",
                 "slow_approval_orders", "approval_delay_rate", "potential_exposure",
             ],
         )
