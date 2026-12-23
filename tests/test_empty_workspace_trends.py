@@ -201,6 +201,10 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
         # Only the overdue, receipt-confirmed PO contributes: 2 units x PO price 100.
         self.assertEqual(float(monthly.iloc[0]["short_units"]), 2.0)
         self.assertEqual(float(monthly.iloc[0]["short_delivery_exposure"]), 200.0)
+        self.assertEqual(int(monthly.iloc[0]["delivery_observed_orders"]), 2)
+        self.assertEqual(int(monthly.iloc[0]["eligible_receipt_orders"]), 1)
+        self.assertEqual(int(supplier_month.iloc[0]["delivery_observed_orders"]), 2)
+        self.assertEqual(int(supplier_month.iloc[0]["eligible_receipt_orders"]), 1)
         self.assertEqual(float(supplier_month.iloc[0]["short_delivery_exposure"]), 200.0)
         self.assertEqual(float(commodity.iloc[0]["short_units"]), 2.0)
         self.assertEqual(float(commodity.iloc[0]["short_delivery_exposure"]), 200.0)
