@@ -1024,6 +1024,8 @@ def save_company_goal(company_id, goal, goal_id=None):
     if direction == "higher" and Decimal(values["target"]) <= Decimal(values["baseline"]):
         raise ValueError("For this metric, the target must be higher than the baseline.")
 
+    if goal_id is not None:
+        goal_id = _validate_id(goal_id, "goal_id")
     goals_collection = company.collection("goals")
     goal_ref = goals_collection.document(goal_id) if goal_id else goals_collection.document()
     document = {
