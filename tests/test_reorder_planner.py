@@ -1,5 +1,5 @@
 import pandas as pd
-import pytest
+from unittest import TestCase
 
 from seepsight.reorder_planner import build_reorder_plan
 
@@ -59,5 +59,5 @@ def test_reorder_plan_does_not_infer_usage_period_or_lead_time():
 
 
 def test_reorder_plan_rejects_invalid_target_coverage():
-    with pytest.raises(ValueError, match="target_coverage_days"):
+    with TestCase().assertRaisesRegex(ValueError, "target_coverage_days"):
         build_reorder_plan(pd.DataFrame([{"stock_on_hand": 1}]), 0)
