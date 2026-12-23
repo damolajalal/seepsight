@@ -1,0 +1,154 @@
+"""Company goals and evidence-backed procurement performance metrics."""
+from __future__ import annotations
+
+import math
+import pandas as pd
+
+
+GOAL_METRICS = {
+    "total_spend": {
+        "label": "Purchasing spend",
+        "unit": "amount",
+        "direction": "lower",
+        "description": "Total recorded purchasing spend in the active analysis.",
+    },
+    "on_time_delivery_rate": {
+        "label": "On-time delivery rate",
+        "unit": "percent",
+        "direction": "higher",
+        "description": "Orders not recorded as late divided by orders with delivery data.",
+    },
+    "payment_discrepancies": {
+        "label": "Payment and invoice discrepancies",
+        "unit": "count",
+        "direction": "lower",
+        "description": "Payment, invoice and receipt control findings in the active analysis.",
+    },
+    "items_at_reorder_point": {
+        "label": "Items at or below reorder point",
+        "unit": "count",
+        "direction": "lower",
+        "description": "Inventory rows at or below a recorded reorder level.",
+    },
+}
+
+
+def _number(value):
+    try:
+        result = float(pd.to_numeric(pd.Series([value]), errors="coerce").iloc[0])
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _sum_column(frame, column):
+    if not isinstance(frame, pd.DataFrame) or frame.empty or column not in frame:
+        return None
+    values = pd.to_numeric(frame[column], errors="coerce")
+    return float(values.sum()) if values.notna().any() else None
+
+
+def derive_workspace_metrics(workspace):
+    """Derive current goal metrics from available analysis evidence only."""
+    workspace = workspace if isinstance(workspace, dict) else {}
+    metrics = {
+        key: {"value": None, "available": False, "evidence": "Required source data is not available."}
+        for key in GOAL_METRICS
+    }
+
+    supplier_month = workspace.get("supplier_month")
+    spend = _sum_column(supplier_month, "spend")
+    if spend is not None:
+        metrics["total_spend"] = {
+            "value": spend, "available": True,
+            "evidence": "Sum of recorded monthly supplier spend in the active analysis.",
+        }
+
+    if isinstance(supplier_month, pd.DataFrame) and not supplier_month.empty:
+        orders = _sum_column(supplier_month, "orders")
+        late = _sum_column(supplier_month, "late_orders")
+        if orders is not None and late is not None and orders > 0 and 0 <= late <= orders:
+            metrics["on_time_delivery_rate"] = {
+                "value": (orders - late) / orders * 100,
+                "available": True,
+                "evidence": f"Calculated from {orders:g} recorded orders and {late:g} late orders.",
+            }
+
+    findings = workspace.get("findings")
+    payment_types = {
+        "Invoice quantity exceeds accepted receipt",
+        "Invoice price above PO price",
+        "Duplicate invoice",
+        "Duplicate payment reference",
+        "Payment without matching invoice",
+        "Payments exceed invoice amount",
+    }
+    if isinstance(findings, pd.DataFrame) and "finding_type" in findings.columns:
+        count = int(findings["finding_type"].astype("string").isin(payment_types).sum())
+        metrics["payment_discrepancies"] = {
+            "value": count, "available": True,
+            "evidence": "Count of invoice, receipt and payment control findings in the active analysis.",
+        }
+
+    supplemental = workspace.get("supplemental_tables", {})
+    inventory = None
+    if isinstance(supplemental, dict):
+        for name, frame in supplemental.items():
+            key = str(name).strip().casefold().replace("-", "_").replace(" ", "_")
+            if key in {"inventory", "stock", "stock_levels", "inventory_levels"} and isinstance(frame, pd.DataFrame):
+                inventory = frame
+                break
+    if isinstance(inventory, pd.DataFrame) and not inventory.empty and {"stock_on_hand", "reorder_level"} <= set(inventory.columns):
+        stock = pd.to_numeric(inventory["stock_on_hand"], errors="coerce")
+        reorder = pd.to_numeric(inventory["reorder_level"], errors="coerce")
+        comparable = stock.notna() & reorder.notna() & (stock >= 0) & (reorder >= 0)
+        if comparable.any():
+            count = int((stock[comparable] <= reorder[comparable]).sum())
+            metrics["items_at_reorder_point"] = {
+                "value": count, "available": True,
+                "evidence": f"Compared stock and reorder levels for {int(comparable.sum())} inventory rows with both values recorded.",
+            }
+    return metrics
+
+
+def evaluate_goal(goal, current_value):
+    """Calculate progress and gap; do not invent a current value when unavailable."""
+    if not isinstance(goal, dict):
+        raise TypeError("goal must be a dictionary.")
+    metric = goal.get("metric")
+    if metric not in GOAL_METRICS:
+        raise ValueError("The selected goal metric is not supported.")
+    baseline = _number(goal.get("baseline"))
+    target = _number(goal.get("target"))
+    current = _number(current_value)
+    direction = GOAL_METRICS[metric]["direction"]
+    if baseline is None or target is None or baseline < 0 or target < 0:
+        raise ValueError("Goal baseline and target must be finite, non-negative numbers.")
+    if direction == "lower" and target >= baseline:
+        raise ValueError("For this metric, the target must be lower than the baseline.")
+    if direction == "higher" and target <= baseline:
+        raise ValueError("For this metric, the target must be higher than the baseline.")
+    if current is None or current < 0:
+        return {
+            "available": False, "progress_percent": None, "gap": None,
+            "current": None, "achieved": False,
+            "reason": "Current performance cannot be calculated from the available source data.",
+        }
+    span = abs(target - baseline)
+    if direction == "lower":
+        progress = (baseline - current) / span * 100
+        gap = max(0.0, current - target)
+        achieved = current <= target
+    else:
+        progress = (current - baseline) / span * 100
+        gap = max(0.0, target - current)
+        achieved = current >= target
+    return {
+        "available": True,
+        "progress_percent": round(max(0.0, min(100.0, progress)), 1),
+        "raw_progress_percent": round(progress, 1),
+        "gap": gap,
+        "current": current,
+        "achieved": achieved,
+        "reason": "Target achieved." if achieved else "Progress is measured against the baseline and target.",
+    }
