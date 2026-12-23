@@ -46,6 +46,40 @@ class GoalsIntelligenceTests(unittest.TestCase):
         self.assertTrue(metrics["short_delivery_rate"]["available"])
         self.assertTrue(metrics["supplier_price_variance_orders"]["available"])
 
+    def test_latest_recorded_price_uses_exact_item_unit_currency_and_source(self):
+        history = [
+            {"item": "Maize", "unit": "bag", "currency": "NGN",
+             "source_type": "purchase_order", "price": "12000",
+             "observed_on": "2026-01-01"},
+            {"item": "Maize", "unit": "bag", "currency": "NGN",
+             "source_type": "purchase_order", "price": "12500",
+             "observed_on": "2026-02-01"},
+            {"item": "Maize", "unit": "tonne", "currency": "NGN",
+             "source_type": "purchase_order", "price": "200000",
+             "observed_on": "2026-03-01"},
+            {"item": "Maize", "unit": "bag", "currency": "USD",
+             "source_type": "purchase_order", "price": "15",
+             "observed_on": "2026-04-01"},
+            {"item": "Maize", "unit": "bag", "currency": "NGN",
+             "source_type": "market_reference", "price": "13000",
+             "observed_on": "2026-05-01"},
+        ]
+        result = goals_intelligence.derive_latest_recorded_price(
+            history, "maize", "bag", "NGN", "purchase_order"
+        )
+        self.assertEqual(result["value"], 12500)
+        self.assertEqual(result["observed_on"], "2026-02-01")
+
+    def test_latest_recorded_price_stays_unavailable_without_exact_context(self):
+        result = goals_intelligence.derive_latest_recorded_price(
+            [{"item": "Maize", "unit": "tonne", "currency": "NGN",
+              "source_type": "purchase_order", "price": "200000",
+              "observed_on": "2026-03-01"}],
+            "Maize", "bag", "NGN", "purchase_order",
+        )
+        self.assertFalse(result["available"])
+        self.assertIsNone(result["value"])
+
     def test_missing_source_data_remains_unavailable(self):
         metrics = derive_workspace_metrics({})
         self.assertFalse(metrics["total_spend"]["available"])
