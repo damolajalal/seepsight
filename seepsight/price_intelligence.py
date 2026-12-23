@@ -9,6 +9,8 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from statistics import median
 
+import pandas as pd
+
 
 MINIMUM_HISTORY_RECORDS = 3
 DEFAULT_TOLERANCE = Decimal("0.05")
@@ -36,6 +38,39 @@ def _date(value):
     except (TypeError, ValueError):
         return None
 
+
+def build_purchase_order_price_records(ledger, currency, source_dataset_id=None):
+    """Extract only purchase-order prices with complete item/unit/date context."""
+    if not isinstance(ledger, pd.DataFrame):
+        raise TypeError("Purchase-order price extraction requires a DataFrame.")
+    currency_key = _text(currency).upper()
+    if len(currency_key) != 3 or not currency_key.isalpha():
+        return []
+    required = {"product", "unit_of_measure", "po_unit_price", "po_date"}
+    if not required.issubset(ledger.columns):
+        return []
+    records, occurrences = [], {}
+    for _, row in ledger.iterrows():
+        item, unit = _text(row.get("product")), _text(row.get("unit_of_measure"))
+        amount, observed = _price(row.get("po_unit_price")), _date(row.get("po_date"))
+        if not item or not unit or amount is None or observed is None:
+            continue
+        supplier, po_id = _text(row.get("supplier")), _text(row.get("po_id"))
+        identity = (po_id.casefold(), supplier.casefold(), item.casefold(), unit,
+                    currency_key, observed.isoformat(), format(amount, "f"))
+        occurrence = occurrences.get(identity, 0)
+        occurrences[identity] = occurrence + 1
+        import hashlib
+        key = "\x1f".join((*identity, str(occurrence)))
+        records.append({
+            "item": item, "unit": unit, "price": format(amount, "f"),
+            "currency": currency_key, "observed_on": observed.isoformat(),
+            "supplier": supplier, "source_type": "purchase_order",
+            "source_dataset_id": _text(source_dataset_id) or None,
+            "source_reference": po_id or None,
+            "idempotency_key": hashlib.sha256(key.encode("utf-8")).hexdigest(),
+        })
+    return records
 
 def compare_quote(item, unit, currency, quote_price, history, supplier=None,
                   minimum_records=MINIMUM_HISTORY_RECORDS, tolerance=DEFAULT_TOLERANCE,
