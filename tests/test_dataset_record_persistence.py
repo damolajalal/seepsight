@@ -658,3 +658,20 @@ class CompanyGoalPersistenceTests(unittest.TestCase):
         self.assertEqual(goals[0]["goal_id"], "goal-123")
         self.assertEqual(goals[0]["name"], "Reduce spend")
 
+
+
+    def test_purchase_order_price_record_uses_stable_document_id_and_is_idempotent(self):
+        with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            record = {
+                "item": "Maize", "unit": "bag", "price": "1250",
+                "currency": "NGN", "observed_on": "2026-01-02",
+                "source_type": "purchase_order", "source_reference": "PO-1",
+                "idempotency_key": "stable-source-row-key",
+            }
+            first = firestore_db.save_company_price_record("company-a", record)
+            self.price_ref.get.return_value.exists = True
+            second = firestore_db.save_company_price_record("company-a", record)
+
+        self.assertEqual(first, second)
+        self.price_ref.set.assert_called_once()
+        self.price_ref.create.assert_not_called()
