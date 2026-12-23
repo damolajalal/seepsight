@@ -428,7 +428,7 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
 
         base["price"] = "1200"
         base["currency"] = "Naira"
-        with self.assertRaisesRegex(ValueError, "three-letter"):
+        with self.assertRaisesRegex(ValueError, "currency"):
             firestore_db.save_company_price_record("company-a", base)
 
     def test_price_history_filters_item_currency_and_unit(self):
