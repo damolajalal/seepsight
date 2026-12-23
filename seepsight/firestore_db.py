@@ -984,6 +984,116 @@ def delete_company_dataset(company_id, dataset_id):
 # 6. DATASET MAPPING STORAGE
 # ============================================================
 
+
+# ============================================================
+# 6A. COMPANY HISTORICAL PRICE RECORDS
+# ============================================================
+
+def save_company_price_record(company_id, record):
+    """Save one evidence-backed historical price under the verified company."""
+    from decimal import Decimal, InvalidOperation
+    import math
+
+    company = _company_ref(company_id)
+    if not isinstance(record, dict):
+        raise TypeError("A price record must be a dictionary.")
+
+    def required_text(field, max_length):
+        value = str(record.get(field) or "").strip()
+        if not value:
+            raise ValueError(f"{field} is required for a historical price record.")
+        if len(value) > max_length:
+            raise ValueError(f"{field} exceeds the allowed length.")
+        return value
+
+    item = required_text("item", 180)
+    unit = required_text("unit", 40)
+    currency = required_text("currency", 3).upper()
+    if not re.fullmatch(r"[A-Z]{3}", currency):
+        raise ValueError("currency must be a three-letter currency code.")
+
+    try:
+        price = Decimal(str(record.get("price")))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError("price must be a valid positive number.")
+    if not price.is_finite() or price <= 0:
+        raise ValueError("price must be a valid positive number.")
+
+    observed_on = record.get("observed_on")
+    if isinstance(observed_on, str):
+        try:
+            observed_on = datetime.fromisoformat(observed_on.strip()).date()
+        except ValueError as exc:
+            raise ValueError("observed_on must be an ISO date (YYYY-MM-DD).") from exc
+    if isinstance(observed_on, datetime):
+        observed_on = observed_on.date()
+    if not isinstance(observed_on, date):
+        raise ValueError("observed_on must be a date or ISO date string.")
+
+    supplier = str(record.get("supplier") or "").strip()
+    market = str(record.get("market") or "").strip()
+    source_type = str(record.get("source_type") or "manual").strip().lower()
+    if source_type not in {"manual", "purchase_order", "supplier_quote", "market_reference"}:
+        raise ValueError("source_type is not supported.")
+    source_dataset_id = str(record.get("source_dataset_id") or "").strip()
+    source_reference = str(record.get("source_reference") or "").strip()
+    if len(supplier) > 180 or len(market) > 180 or len(source_reference) > 300:
+        raise ValueError("A historical price text field exceeds the allowed length.")
+
+    price_ref = company.collection("price_history").document()
+    document = {
+        "price_record_id": price_ref.id,
+        "item": item,\n        "item_key": item.casefold(),
+        "unit": unit,
+        "price": float(price),
+        "currency": currency,
+        "observed_on": datetime.combine(observed_on, datetime.min.time(), tzinfo=timezone.utc),
+        "supplier": supplier or None,
+        "market": market or None,
+        "source_type": source_type,
+        "source_dataset_id": source_dataset_id or None,
+        "source_reference": source_reference or None,
+        "created_at": datetime.now(timezone.utc),
+    }
+    price_ref.create(document)
+    _write_company_audit_event_to_ref(
+        company, company_id, "price_history.record_saved", "price_record",
+        price_ref.id,
+        {"currency": currency, "unit": unit, "source_type": source_type},
+    )
+    return price_ref.id
+
+
+def get_company_price_history(company_id, item=None, currency=None, unit=None, limit=500):
+    """Return bounded historical prices for one verified company and compatible context."""
+    company = _company_ref(company_id)
+    if not isinstance(limit, int) or limit < 1 or limit > 2000:
+        raise ValueError("limit must be between 1 and 2000.")
+
+    query = company.collection("price_history").order_by(
+        "observed_on", direction="DESCENDING"
+    )
+    if currency:
+        query = query.where("currency", "==", str(currency).strip().upper())
+    if unit:
+        query = query.where("unit", "==", str(unit).strip())
+    if item:
+        query = query.where("item_key", "==", str(item).strip().casefold())
+    query = query.limit(limit)
+
+    records = []
+    for snapshot in _stream_query_pages(query, page_size=min(limit, 500)):
+        value = _denormalise_workspace_value(snapshot.to_dict() or {})
+        value.setdefault("price_record_id", snapshot.id)
+        records.append(value)
+    write_company_audit_event(
+        company_id, "price_history.listed", "price_record", None,
+        {"record_count": len(records), "currency_filter": bool(currency),
+         "unit_filter": bool(unit), "item_filter": bool(item)},
+    )
+    return records
+
+
 def save_company_mapping(
     company_id,
     dataset_id,
