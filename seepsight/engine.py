@@ -1832,18 +1832,19 @@ def _relationship_quality(tables):
             continue
         if child_field not in child_table.columns or parent_field not in parent_table.columns:
             continue
-        child_keys = set(_id_key(child_table[child_field]).dropna())
-        if not child_keys:
-            continue
+        child_normalized = _id_key(child_table[child_field])
+        child_keys = set(child_normalized.dropna())
         parent_keys = set(_id_key(parent_table[parent_field]).dropna())
         matched = child_keys & parent_keys
         orphaned = child_keys - parent_keys
-        coverage = len(matched) / len(child_keys)
+        missing_reference_rows = int(child_normalized.isna().sum())
+        coverage = len(matched) / max(len(child_keys), 1)
         relation = f"{child_name}.{child_field}_to_{parent_name}.{parent_field}"
         report[relation] = {
             "matched_keys": len(matched),
             "source_keys": len(child_keys),
             "orphan_keys": len(orphaned),
+            "missing_reference_rows": missing_reference_rows,
             "coverage": round(coverage, 3),
         }
         if orphaned:
@@ -1851,6 +1852,11 @@ def _relationship_quality(tables):
             warnings.append(
                 f"{relation}: {len(orphaned)} distinct reference value(s) do not match the supplied "
                 f"{parent_name} dataset (examples: {examples}). Source rows were retained."
+            )
+        if missing_reference_rows:
+            warnings.append(
+                f"{relation}: {missing_reference_rows} source row(s) have no {child_field} reference. "
+                "These rows were retained but cannot be reconciled to the supplied master dataset."
             )
     return report, warnings
 
