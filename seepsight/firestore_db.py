@@ -1043,7 +1043,8 @@ def save_company_price_record(company_id, record):
     price_ref = company.collection("price_history").document()
     document = {
         "price_record_id": price_ref.id,
-        "item": item,\n        "item_key": item.casefold(),
+        "item": item,
+        "item_key": item.casefold(),
         "unit": unit,
         "price": format(price, "f"),
         "currency": currency,
