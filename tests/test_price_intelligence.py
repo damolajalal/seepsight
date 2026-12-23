@@ -112,11 +112,32 @@ def test_monthly_price_trends_never_mix_units_or_currencies():
     }
 
 
+def test_monthly_price_trends_keep_different_source_types_separate():
+    records = (
+        _monthly_history([100, 110, 120], item="Maize")
+        + [
+            {
+                "price_record_id": f"market-{index}",
+                "item": "Maize", "unit": "bag", "currency": "NGN",
+                "price": str(price),
+                "observed_on": f"2026-{index:02d}-20",
+                "source_type": "market_reference",
+            }
+            for index, price in enumerate([150, 130, 110], start=1)
+        ]
+    )
+    trends = build_price_trends(records)
+    assert len(trends) == 2
+    by_source = {row["source_type"]: row for row in trends}
+    assert by_source["purchase_order"]["status"] == "rising"
+    assert by_source["market_reference"]["status"] == "falling"
+
+
 def test_monthly_price_trends_use_monthly_medians_and_ignore_bad_rows():
     records = _monthly_history([100, 110, 120])
     records.extend([
         {"item": "Maize", "unit": "bag", "currency": "NGN",
-         "price": "300", "observed_on": "2026-01-20"},
+         "price": "300", "observed_on": "2026-01-20", "source_type": "purchase_order"},
         {"item": "Maize", "unit": "bag", "currency": "NGN",
          "price": "NaN", "observed_on": "2026-02-20"},
     ])
