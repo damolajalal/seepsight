@@ -2661,9 +2661,11 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             avg_days_late=days_late[known_late].mean() if known_late.any() else np.nan,
             late_rate=float(late_orders.sum() / known_late.sum()) if known_late.any() else np.nan,
             late_orders=int(late_orders.sum()),
+            delivery_observed_orders=int(known_late.sum()),
             fill_rate=fill_rate,
             avg_approval_days=approval_days[known_approvals].mean() if known_approvals.any() else np.nan,
             short_units=float(short_units.sum()), orders_with_shortage=int(short_units.gt(0).sum()),
+            eligible_receipt_orders=int(eligible_receipts.sum()),
             shortfall_rate=float(short_units.gt(0).sum() / eligible_receipts.sum()) if eligible_receipts.any() else np.nan,
             short_delivery_exposure=float(short_delivery_exposure.sum()),
             price_variance_orders=int(price_variance_orders.sum()),
@@ -2673,8 +2675,9 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             potential_exposure=float(potential_exposure.sum()),
         ))
     trend_metrics = [
-        "orders", "spend", "avg_days_late", "late_rate", "late_orders", "fill_rate",
-        "avg_approval_days", "short_units", "orders_with_shortage", "shortfall_rate", "short_delivery_exposure",
+        "orders", "spend", "avg_days_late", "late_rate", "late_orders",
+        "delivery_observed_orders", "fill_rate", "avg_approval_days", "short_units",
+        "orders_with_shortage", "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure",
         "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
         "approval_delay_rate", "potential_exposure",
     ]
