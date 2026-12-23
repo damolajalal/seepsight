@@ -1,0 +1,63 @@
+import unittest
+
+import pandas as pd
+
+from seepsight.goals_intelligence import derive_workspace_metrics, evaluate_goal
+
+
+class GoalsIntelligenceTests(unittest.TestCase):
+    def test_spend_and_on_time_metrics_use_recorded_supplier_month_values(self):
+        workspace = {"supplier_month": pd.DataFrame([
+            {"spend": 1000, "orders": 10, "late_orders": 2},
+            {"spend": 500, "orders": 10, "late_orders": 1},
+        ])}
+        metrics = derive_workspace_metrics(workspace)
+        self.assertEqual(metrics["total_spend"]["value"], 1500)
+        self.assertAlmostEqual(metrics["on_time_delivery_rate"]["value"], 85.0)
+
+    def test_payment_discrepancy_count_uses_known_control_types(self):
+        workspace = {"findings": pd.DataFrame({"finding_type": [
+            "Duplicate invoice", "Duplicate invoice", "Unusual order quantity",
+        ]})}
+        metrics = derive_workspace_metrics(workspace)
+        self.assertEqual(metrics["payment_discrepancies"]["value"], 2)
+
+    def test_inventory_goal_requires_stock_and_reorder_level(self):
+        workspace = {"supplemental_tables": {"inventory": pd.DataFrame([
+            {"stock_on_hand": 2, "reorder_level": 5},
+            {"stock_on_hand": 8, "reorder_level": 5},
+            {"stock_on_hand": None, "reorder_level": 5},
+        ])}}
+        metrics = derive_workspace_metrics(workspace)
+        self.assertEqual(metrics["items_at_reorder_point"]["value"], 1)
+
+    def test_missing_source_data_remains_unavailable(self):
+        metrics = derive_workspace_metrics({})
+        self.assertFalse(metrics["total_spend"]["available"])
+        self.assertIsNone(metrics["total_spend"]["value"])
+
+    def test_lower_is_better_progress_and_gap(self):
+        result = evaluate_goal(
+            {"metric": "total_spend", "baseline": 1000, "target": 900}, 950
+        )
+        self.assertEqual(result["progress_percent"], 50)
+        self.assertEqual(result["gap"], 50)
+        self.assertFalse(result["achieved"])
+
+    def test_higher_is_better_and_achieved(self):
+        result = evaluate_goal(
+            {"metric": "on_time_delivery_rate", "baseline": 80, "target": 90}, 92
+        )
+        self.assertEqual(result["progress_percent"], 100)
+        self.assertEqual(result["raw_progress_percent"], 120)
+        self.assertTrue(result["achieved"])
+
+    def test_invalid_target_direction_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "lower than the baseline"):
+            evaluate_goal(
+                {"metric": "total_spend", "baseline": 100, "target": 110}, 90
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
