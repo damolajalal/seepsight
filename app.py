@@ -78,6 +78,11 @@ def authenticated_pages():
                 icon=":material/receipt_long:",
             ),
             st.Page(
+                "pages/reorder_planner.py",
+                title="Reorder Planner",
+                icon=":material/inventory_2:",
+            ),
+            st.Page(
                 "pages/cases.py",
                 title="Cases and actions",
                 icon=":material/task_alt:",
