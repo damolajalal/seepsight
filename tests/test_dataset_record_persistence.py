@@ -449,7 +449,7 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
             }
             rows.append(snapshot)
 
-        with patch.object(firestore_db, "_stream_query_pages", return_value=iter(rows)), \\
+        with patch.object(firestore_db, "_stream_query_pages", return_value=iter(rows)), \
              patch.object(firestore_db, "write_company_audit_event"):
             result = firestore_db.get_company_price_history(
                 "company-a", item="MAIZE", currency="NGN", unit="bag"
