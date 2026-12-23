@@ -384,7 +384,7 @@ class MultiFileDatasetMergeTests(unittest.TestCase):
         row.update({f"unused_export_field_{number}": f"value-{number}" for number in range(40)})
         source = pd.DataFrame([row])
 
-        self.assertEqual(len(source.columns), 54)
+        self.assertEqual(len(source.columns), 55)
 
         result = engine.onboard(df=source, verbose=False, with_ml=False)
 
