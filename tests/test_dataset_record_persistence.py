@@ -511,6 +511,29 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "limit must be between"):
             firestore_db.get_company_price_history("company-a", limit=True)
 
+    def test_price_history_keeps_legacy_positional_limit_argument(self):
+        query = MagicMock()
+        self.collection.order_by.return_value = query
+        snapshots = []
+        for identifier in ("p1", "p2", "p3"):
+            snapshot = MagicMock()
+            snapshot.id = identifier
+            snapshot.to_dict.return_value = {
+                "item": "Maize", "item_key": "maize",
+                "currency": "NGN", "unit": "bag",
+            }
+            snapshots.append(snapshot)
+
+        with patch.object(
+            firestore_db, "_stream_query_pages", return_value=iter(snapshots)
+        ), patch.object(firestore_db, "write_company_audit_event"):
+            result = firestore_db.get_company_price_history(
+                "company-a", None, None, None, 2
+            )
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual([row["price_record_id"] for row in result], ["p1", "p2"])
+
     def test_price_history_filters_item_currency_and_unit(self):
         query = MagicMock()
         self.collection.order_by.return_value = query
