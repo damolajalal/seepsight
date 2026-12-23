@@ -168,24 +168,40 @@ except Exception:
 if not eligible_datasets:
     st.info("No completed, normalized purchase-order datasets are currently available for backfill.")
 else:
+    dataset_by_id = {str(dataset["id"]): dataset for dataset in eligible_datasets}
     dataset_options = {
-        str(dataset["id"]): (
+        dataset_id: (
             f'{dataset.get("filename") or "Purchase orders"} · '
             f'{int(dataset.get("normalized_record_count", dataset.get("record_count", 0)) or 0):,} rows · '
-            f'{str(dataset["id"])[:8]}'
+            f'{dataset_id[:8]}'
         )
-        for dataset in eligible_datasets
+        for dataset_id, dataset in dataset_by_id.items()
     }
+    known_currencies = {"NGN", "KES", "GHS", "ZAR", "USD", "EUR", "GBP", "TZS", "UGX", "INR"}
+    known_currencies.update(
+        str(dataset.get("currency") or "").strip().upper()
+        for dataset in eligible_datasets
+        if len(str(dataset.get("currency") or "").strip()) == 3
+        and str(dataset.get("currency") or "").strip().isalpha()
+    )
+    currency_options = sorted(known_currencies)
     with st.form("price_history_backfill_form"):
         selected_dataset_id = st.selectbox(
             "Completed purchase-order dataset",
             list(dataset_options),
             format_func=lambda value: dataset_options[value],
         )
+        selected_metadata = dataset_by_id[selected_dataset_id]
+        stored_currency = str(selected_metadata.get("currency") or "").strip().upper()
+        currency_index = (
+            currency_options.index(stored_currency)
+            if stored_currency in currency_options else 0
+        )
         selected_currency = st.selectbox(
             "Confirm the currency used in this dataset",
-            ["NGN", "KES", "GHS", "ZAR", "USD", "EUR", "GBP", "TZS", "UGX", "INR"],
-            help="Choose the currency that was actually used in the original upload. Do not select a currency merely to make prices comparable.",
+            currency_options,
+            index=currency_index,
+            help="The saved dataset currency is preselected when available. Confirm the currency actually used in the original upload; do not choose one merely to make prices comparable.",
         )
         run_backfill = st.form_submit_button("Import saved PO prices", type="primary")
 
