@@ -1073,19 +1073,26 @@ def get_company_price_history(company_id, item=None, currency=None, unit=None, l
     query = company.collection("price_history").order_by(
         "observed_on", direction="DESCENDING"
     )
-    if currency:
-        query = query.where("currency", "==", str(currency).strip().upper())
-    if unit:
-        query = query.where("unit", "==", str(unit).strip())
-    if item:
-        query = query.where("item_key", "==", str(item).strip().casefold())
-    query = query.limit(limit)
 
+    # Apply optional filters after reading the company-scoped ordered stream.
+    # This avoids requiring a Firestore composite index for every filter
+    # combination and ensures the requested result limit applies after filtering.
     records = []
-    for snapshot in _stream_query_pages(query, page_size=min(limit, 500)):
+    item_key = str(item).strip().casefold() if item else None
+    currency_key = str(currency).strip().upper() if currency else None
+    unit_key = str(unit).strip() if unit else None
+    for snapshot in _stream_query_pages(query, page_size=500):
         value = _denormalise_workspace_value(snapshot.to_dict() or {})
         value.setdefault("price_record_id", snapshot.id)
+        if item_key and str(value.get("item_key") or str(value.get("item") or "").casefold()) != item_key:
+            continue
+        if currency_key and str(value.get("currency") or "").upper() != currency_key:
+            continue
+        if unit_key and str(value.get("unit") or "").strip() != unit_key:
+            continue
         records.append(value)
+        if len(records) >= limit:
+            break
     write_company_audit_event(
         company_id, "price_history.listed", "price_record", None,
         {"record_count": len(records), "currency_filter": bool(currency),
