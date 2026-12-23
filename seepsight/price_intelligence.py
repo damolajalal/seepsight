@@ -136,3 +136,91 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
         "historical_record_count": len(compatible),
         "evidence": compatible,
     }
+
+
+
+def build_price_trends(history, minimum_months=3, alert_threshold=Decimal("0.05")):
+    """Aggregate compatible price observations into monthly medians and trends.
+
+    Groups are isolated by item, exact unit and currency. Rising/falling alerts
+    require at least three distinct months; shorter series remain informational.
+    """
+    from collections import defaultdict
+
+    if not isinstance(history, (list, tuple)):
+        raise TypeError("History must be a list of historical price records.")
+    if not isinstance(minimum_months, int) or minimum_months < 3:
+        raise ValueError("At least three months are required for trend alerts.")
+    try:
+        threshold = Decimal(str(alert_threshold))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValueError("Alert threshold must be between 0 and 1.") from exc
+    if not threshold.is_finite() or threshold < 0 or threshold >= 1:
+        raise ValueError("Alert threshold must be between 0 and 1.")
+
+    grouped = defaultdict(lambda: defaultdict(list))
+    for row in history:
+        if not isinstance(row, dict):
+            continue
+        item = _text(row.get("item"))
+        unit = _text(row.get("unit"))
+        currency = _text(row.get("currency")).upper()
+        amount = _price(row.get("price"))
+        observed = _date(row.get("observed_on"))
+        if not item or not unit or len(currency) != 3 or not currency.isalpha():
+            continue
+        if amount is None or observed is None:
+            continue
+        key = (item.casefold(), unit, currency)
+        grouped[key][observed.strftime("%Y-%m")].append({
+            "price": amount,
+            "price_record_id": _text(row.get("price_record_id")) or None,
+            "item": item,
+            "unit": unit,
+            "currency": currency,
+            "observed_on": observed.isoformat(),
+            "supplier": _text(row.get("supplier")) or None,
+            "source_type": _text(row.get("source_type")) or "unspecified",
+        })
+
+    trends = []
+    for (item_key, unit, currency), months in grouped.items():
+        month_rows = []
+        for month in sorted(months):
+            observations = months[month]
+            month_median = Decimal(str(median([entry["price"] for entry in observations])))
+            month_rows.append({
+                "month": month,
+                "median_price": format(month_median, "f"),
+                "observation_count": len(observations),
+                "evidence": observations,
+            })
+        first = Decimal(month_rows[0]["median_price"])
+        latest = Decimal(month_rows[-1]["median_price"])
+        change = ((latest - first) / first * 100) if first > 0 else None
+        if len(month_rows) < minimum_months:
+            status = "limited_history"
+        elif change is not None and change > threshold * 100:
+            status = "rising"
+        elif change is not None and change < -threshold * 100:
+            status = "falling"
+        else:
+            status = "stable"
+        trends.append({
+            "item": month_rows[-1]["evidence"][-1]["item"],
+            "item_key": item_key,
+            "unit": unit,
+            "currency": currency,
+            "status": status,
+            "change_percent": format(change, ".2f") if change is not None else None,
+            "month_count": len(month_rows),
+            "observation_count": sum(row["observation_count"] for row in month_rows),
+            "months": month_rows,
+            "reason": (
+                f"{len(month_rows)} monthly periods; "
+                f"{format(change, '.2f')}% change from first to latest month."
+                if status != "limited_history"
+                else f"Only {len(month_rows)} monthly periods; at least {minimum_months} are needed for a trend alert."
+            ),
+        })
+    return sorted(trends, key=lambda row: (row["item"].casefold(), row["unit"], row["currency"]))
