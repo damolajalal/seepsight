@@ -97,20 +97,23 @@ with st.form("best_price_quote_form"):
 
 if check_quote:
     try:
-        history = firestore_db.get_company_price_history(
+        history_result = firestore_db.get_company_price_history(
             company_id,
             item=quote_item,
             currency=quote_currency,
             unit=quote_unit,
             source_type=quote_source,
             limit=2000,
+            include_metadata=True,
         )
+        history = history_result["records"]
         result = price_intelligence.compare_quote(
             quote_item, quote_unit, quote_currency, quote_price, history,
             supplier=quote_supplier,
             source_type=quote_source,
         )
         st.session_state[result_key] = result
+        st.session_state[result_key + "_truncated"] = bool(history_result["truncated"])
     except (ValueError, TypeError, PermissionError) as exc:
         st.error(str(exc))
     except Exception:
@@ -130,6 +133,11 @@ if isinstance(result, dict):
         st.warning("Insufficient data — there is not enough compatible history to classify this quote.")
     st.write(result.get("reason", ""))
     st.caption("Benchmark source: " + str(result.get("source_type", "all recorded sources")).replace("_", " ").title())
+    if st.session_state.get(result_key + "_truncated"):
+        st.warning(
+            "More than 2,000 compatible records exist. This comparison uses the latest "
+            "2,000 records, so the median may not represent your complete price history."
+        )
     metric_a, metric_b, metric_c = st.columns(3)
     metric_a.metric("Quoted price", f'{result.get("currency", "")} {result.get("quote_price", "—")}')
     metric_b.metric("Historical median", result.get("historical_median") or "Not available")
