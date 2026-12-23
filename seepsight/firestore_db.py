@@ -1160,7 +1160,7 @@ def save_company_price_record(company_id, record):
     return price_ref.id
 
 
-def get_company_price_history(company_id, item=None, currency=None, unit=None, source_type=None, limit=500, include_metadata=False):
+def get_company_price_history(company_id, item=None, currency=None, unit=None, limit=500, include_metadata=False, source_type=None):
     """Return bounded historical prices for one verified company and compatible context."""
     company = _company_ref(company_id)
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1 or limit > 2000:
