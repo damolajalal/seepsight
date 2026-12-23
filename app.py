@@ -48,6 +48,11 @@ def authenticated_pages():
                 icon=":material/price_check:",
             ),
             st.Page(
+                "pages/price_trends.py",
+                title="Price Trends",
+                icon=":material/show_chart:",
+            ),
+            st.Page(
                 "pages/connect.py",
                 title="Connect your data",
                 icon=":material/database:",
