@@ -19,6 +19,7 @@ def test_quote_is_compared_with_median_of_exact_compatible_history():
     assert result["difference_percent"] == "20.00"
     assert result["historical_record_count"] == 3
     assert [row["price_record_id"] for row in result["evidence"]] == ["p1", "p2", "p3"]
+    assert all(row["source_type"] == "unspecified" for row in result["evidence"])
 
 
 def test_low_and_fair_classifications_use_configured_tolerance():
