@@ -86,7 +86,7 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
             "observed_on": observed.isoformat(),
             "supplier": _text(row.get("supplier")) or None,
             "market": _text(row.get("market")) or None,
-            "source_type": source_type,
+            "source_type": _text(row.get("source_type")) or "unspecified",
             "source_reference": _text(row.get("source_reference")) or None,
         })
 
