@@ -33,6 +33,24 @@ class GoalsIntelligenceTests(unittest.TestCase):
         metrics = derive_workspace_metrics(workspace)
         self.assertEqual(metrics["items_at_reorder_point"]["value"], 1)
 
+    def test_inventory_goal_uses_same_calculated_reorder_point_as_planner(self):
+        workspace = {"inventory": pd.DataFrame([
+            {
+                "product_id": "ITEM-1", "stock_on_hand": 10,
+                "average_daily_usage": 2, "lead_time_days": 5,
+                "safety_stock": 3, "unit_of_measure": "bag",
+            },
+            {
+                "product_id": "ITEM-2", "stock_on_hand": 40,
+                "average_daily_usage": 2, "lead_time_days": 5,
+                "safety_stock": 3, "unit_of_measure": "bag",
+            },
+        ])}
+        metrics = derive_workspace_metrics(workspace)
+        self.assertTrue(metrics["items_at_reorder_point"]["available"])
+        self.assertEqual(metrics["items_at_reorder_point"]["value"], 1)
+        self.assertIn("Reorder Planner rules", metrics["items_at_reorder_point"]["evidence"])
+
     def test_supplier_short_delivery_and_price_variance_metrics_are_available(self):
         workspace = {"supplier_month": pd.DataFrame([
             {"supplier": "A", "po_month": "2026-01", "orders": 10,
