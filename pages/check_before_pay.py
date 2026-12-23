@@ -72,7 +72,7 @@ visible = controls[controls["finding_type"].isin(selected)].copy()
 display_columns = [
     column for column in (
         "finding_type", "entity", "po_id", "first_seen",
-        "identified_exposure", "currency", "category", "status", "owner",
+        "leakage", "orders_held", "affected_orders", "currency", "category", "status", "owner",
     ) if column in visible.columns
 ]
 st.dataframe(visible[display_columns], hide_index=True, use_container_width=True)
@@ -89,10 +89,11 @@ for row in visible.itertuples(index=False):
         detail = values.get("description") or values.get("evidence")
         if detail and pd.notna(detail):
             st.write(str(detail))
-        if "identified_exposure" in values and pd.notna(values["identified_exposure"]):
+        exposure = values.get("leakage")
+        if exposure is not None and pd.notna(exposure):
             st.metric(
                 "Potential exposure to review",
-                f"{values.get('currency') or currency} {float(values['identified_exposure']):,.2f}",
+                f"{values.get('currency') or currency} {float(exposure):,.2f}",
             )
         if isinstance(evidence, pd.DataFrame) and not evidence.empty and "finding_id" in evidence.columns:
             finding_id = values.get("finding_id")
