@@ -1160,10 +1160,10 @@ def save_company_price_record(company_id, record):
     return price_ref.id
 
 
-def get_company_price_history(company_id, item=None, currency=None, unit=None, limit=500, include_metadata=False):
+def get_company_price_history(company_id, item=None, currency=None, unit=None, source_type=None, limit=500, include_metadata=False):
     """Return bounded historical prices for one verified company and compatible context."""
     company = _company_ref(company_id)
-    if not isinstance(limit, int) or limit < 1 or limit > 2000:
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1 or limit > 2000:
         raise ValueError("limit must be between 1 and 2000.")
 
     query = company.collection("price_history").order_by(
@@ -1181,6 +1181,7 @@ def get_company_price_history(company_id, item=None, currency=None, unit=None, l
     item_key = str(item).strip().casefold() if item else None
     currency_key = str(currency).strip().upper() if currency else None
     unit_key = str(unit).strip() if unit else None
+    source_key = str(source_type).strip().lower() if source_type else None
     for snapshot in _stream_query_pages(query, page_size=500):
         value = _denormalise_workspace_value(snapshot.to_dict() or {})
         value.setdefault("price_record_id", snapshot.id)
@@ -1189,6 +1190,8 @@ def get_company_price_history(company_id, item=None, currency=None, unit=None, l
         if currency_key and str(value.get("currency") or "").upper() != currency_key:
             continue
         if unit_key and str(value.get("unit") or "").strip() != unit_key:
+            continue
+        if source_key and str(value.get("source_type") or "").strip().lower() != source_key:
             continue
         if len(records) >= limit:
             # Read one additional matching record to distinguish a complete
@@ -1200,7 +1203,7 @@ def get_company_price_history(company_id, item=None, currency=None, unit=None, l
         company_id, "price_history.listed", "price_record", None,
         {"record_count": len(records), "truncated": truncated,
          "currency_filter": bool(currency), "unit_filter": bool(unit),
-         "item_filter": bool(item)},
+         "item_filter": bool(item), "source_type_filter": bool(source_type)},
     )
     if include_metadata:
         return {
