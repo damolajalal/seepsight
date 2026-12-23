@@ -1,5 +1,5 @@
 import pandas as pd
-import pytest
+from unittest import TestCase
 
 from seepsight.supplier_intelligence import build_supplier_scorecard
 
@@ -56,5 +56,5 @@ def test_supplier_scorecard_ignores_blank_supplier_and_month_labels():
 
 
 def test_supplier_scorecard_rejects_missing_grouping_columns():
-    with pytest.raises(ValueError, match="supplier monthly data is missing"):
+    with TestCase().assertRaisesRegex(ValueError, "supplier monthly data is missing"):
         build_supplier_scorecard(pd.DataFrame({"orders": [1]}))
