@@ -73,6 +73,11 @@ def authenticated_pages():
                 icon=":material/assessment:",
             ),
             st.Page(
+                "pages/check_before_pay.py",
+                title="Check Before You Pay",
+                icon=":material/receipt_long:",
+            ),
+            st.Page(
                 "pages/cases.py",
                 title="Cases and actions",
                 icon=":material/task_alt:",
