@@ -1111,6 +1111,7 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                         # Stable record keys make retries and re-analysis idempotent.
                         price_records_saved = 0
                         price_records_failed = 0
+                        price_records = []
                         try:
                             price_records = price_intelligence.build_purchase_order_price_records(
                                 result.get("ledger"),
@@ -1121,7 +1122,7 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                                 company_id, price_records
                             )
                         except Exception:
-                            price_records_failed = 1
+                            price_records_failed = max(len(price_records), 1)
                             logging.exception(
                                 "Could not import uploaded PO price observations "
                                 "for company dataset group %s",
