@@ -49,13 +49,21 @@ def build_purchase_order_price_records(ledger, currency, source_dataset_id=None)
     required = {"product", "unit_of_measure", "po_unit_price", "po_date"}
     if not required.issubset(ledger.columns):
         return []
+    def cell_text(value):
+        try:
+            if pd.isna(value):
+                return ""
+        except (TypeError, ValueError):
+            pass
+        return _text(value)
+
     records, occurrences = [], {}
     for _, row in ledger.iterrows():
-        item, unit = _text(row.get("product")), _text(row.get("unit_of_measure"))
+        item, unit = cell_text(row.get("product")), cell_text(row.get("unit_of_measure"))
         amount, observed = _price(row.get("po_unit_price")), _date(row.get("po_date"))
         if not item or not unit or amount is None or observed is None:
             continue
-        supplier, po_id = _text(row.get("supplier")), _text(row.get("po_id"))
+        supplier, po_id = cell_text(row.get("supplier")), cell_text(row.get("po_id"))
         identity = (po_id.casefold(), supplier.casefold(), item.casefold(), unit,
                     currency_key, observed.isoformat(), format(amount, "f"))
         occurrence = occurrences.get(identity, 0)
