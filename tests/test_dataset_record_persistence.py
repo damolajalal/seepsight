@@ -500,3 +500,65 @@ class CompanyPriceHistoryPersistenceTests(unittest.TestCase):
             )
 
         self.assertEqual([row["price_record_id"] for row in result], ["p1"])
+
+
+
+class CompanyGoalPersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.company = MagicMock()
+        self.collection = MagicMock()
+        self.goal_ref = MagicMock()
+        self.goal_ref.id = "goal-123"
+        self.collection.document.return_value = self.goal_ref
+        self.company.collection.return_value = self.collection
+        self.company_patch = patch.object(
+            firestore_db, "_company_ref", return_value=self.company
+        )
+        self.company_patch.start()
+        self.addCleanup(self.company_patch.stop)
+
+    def test_goal_is_saved_under_verified_company_with_numeric_values(self):
+        with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            goal_id = firestore_db.save_company_goal(
+                "company-a",
+                {
+                    "name": "Reduce maize spend",
+                    "metric": "total_spend",
+                    "baseline": "100000",
+                    "target": "95000",
+                },
+            )
+        self.assertEqual(goal_id, "goal-123")
+        self.company.collection.assert_called_once_with("goals")
+        saved = self.goal_ref.set.call_args.args[0]
+        self.assertEqual(saved["metric"], "total_spend")
+        self.assertEqual(saved["baseline"], "100000")
+        self.assertEqual(saved["target"], "95000")
+        self.assertEqual(saved["status"], "active")
+
+    def test_goal_rejects_invalid_metric_and_direction(self):
+        with self.assertRaisesRegex(ValueError, "not supported"):
+            firestore_db.save_company_goal(
+                "company-a",
+                {"name": "Bad metric", "metric": "profit", "baseline": 100, "target": 90},
+            )
+        with self.assertRaisesRegex(ValueError, "lower than the baseline"):
+            firestore_db.save_company_goal(
+                "company-a",
+                {"name": "Bad target", "metric": "total_spend", "baseline": 100, "target": 110},
+            )
+
+    def test_company_goals_are_listed_from_company_scoped_collection(self):
+        snapshot = MagicMock()
+        snapshot.id = "goal-123"
+        snapshot.to_dict.return_value = {
+            "name": "Reduce spend", "metric": "total_spend",
+            "baseline": "100", "target": "90", "status": "active",
+        }
+        self.collection.limit.return_value.stream.return_value = [snapshot]
+        with patch.object(firestore_db, "write_company_audit_event"):
+            goals = firestore_db.get_company_goals("company-a")
+        self.company.collection.assert_called_once_with("goals")
+        self.assertEqual(goals[0]["goal_id"], "goal-123")
+        self.assertEqual(goals[0]["name"], "Reduce spend")
+
