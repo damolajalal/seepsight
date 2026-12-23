@@ -73,7 +73,7 @@ class GoalsIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["observed_on"], "2026-02-01")
 
     def test_latest_recorded_price_stays_unavailable_without_exact_context(self):
-        result = goals_intelligence.derive_latest_recorded_price(
+        result = derive_latest_recorded_price(
             [{"item": "Maize", "unit": "tonne", "currency": "NGN",
               "source_type": "purchase_order", "price": "200000",
               "observed_on": "2026-03-01"}],
