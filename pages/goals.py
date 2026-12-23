@@ -113,6 +113,30 @@ for goal in goals:
     metric = goals_intelligence.GOAL_METRICS.get(goal.get("metric"), {})
     metric_key = goal.get("metric")
     current = metrics.get(metric_key, {})
+    if metric_key == "latest_recorded_unit_price":
+        try:
+            history_result = firestore_db.get_company_price_history(
+                company_id,
+                item=goal.get("item"),
+                currency=goal.get("currency"),
+                unit=goal.get("unit"),
+                limit=2000,
+                include_metadata=True,
+            )
+            current = goals_intelligence.derive_latest_recorded_price(
+                history_result.get("records", []),
+                goal.get("item"),
+                goal.get("unit"),
+                goal.get("currency"),
+                goal.get("source_type"),
+            )
+            if history_result.get("truncated"):
+                current["evidence"] += " The matching history is truncated; latest record is within the returned 2,000 matching records."
+        except Exception:
+            current = {
+                "value": None, "available": False,
+                "evidence": "Company price history could not be loaded.",
+            }
     try:
         evaluation = goals_intelligence.evaluate_goal(goal, current.get("value"))
     except (ValueError, TypeError):
