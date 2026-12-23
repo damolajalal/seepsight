@@ -10,12 +10,12 @@ from seepsight.goals_intelligence import (
 class GoalsIntelligenceTests(unittest.TestCase):
     def test_spend_and_on_time_metrics_use_recorded_supplier_month_values(self):
         workspace = {"supplier_month": pd.DataFrame([
-            {"spend": 1000, "orders": 10, "late_orders": 2},
-            {"spend": 500, "orders": 10, "late_orders": 1},
+            {"spend": 1000, "orders": 10, "late_orders": 2, "delivery_observed_orders": 5},
+            {"spend": 500, "orders": 10, "late_orders": 1, "delivery_observed_orders": 3},
         ])}
         metrics = derive_workspace_metrics(workspace)
         self.assertEqual(metrics["total_spend"]["value"], 1500)
-        self.assertAlmostEqual(metrics["on_time_delivery_rate"]["value"], 85.0)
+        self.assertAlmostEqual(metrics["on_time_delivery_rate"]["value"], 62.5)
 
     def test_payment_discrepancy_count_uses_known_control_types(self):
         workspace = {"findings": pd.DataFrame({"finding_type": [
@@ -54,14 +54,16 @@ class GoalsIntelligenceTests(unittest.TestCase):
     def test_supplier_short_delivery_and_price_variance_metrics_are_available(self):
         workspace = {"supplier_month": pd.DataFrame([
             {"supplier": "A", "po_month": "2026-01", "orders": 10,
-             "late_orders": 2, "orders_with_shortage": 3,
+             "late_orders": 2, "delivery_observed_orders": 8,
+             "orders_with_shortage": 3, "eligible_receipt_orders": 6,
              "price_variance_orders": 4},
             {"supplier": "B", "po_month": "2026-01", "orders": 20,
-             "late_orders": 1, "orders_with_shortage": 2,
+             "late_orders": 1, "delivery_observed_orders": 15,
+             "orders_with_shortage": 2, "eligible_receipt_orders": 4,
              "price_variance_orders": 1},
         ])}
         metrics = derive_workspace_metrics(workspace)
-        self.assertAlmostEqual(metrics["short_delivery_rate"]["value"], (5 / 30) * 100)
+        self.assertAlmostEqual(metrics["short_delivery_rate"]["value"], (5 / 10) * 100)
         self.assertEqual(metrics["supplier_price_variance_orders"]["value"], 5)
         self.assertTrue(metrics["short_delivery_rate"]["available"])
         self.assertTrue(metrics["supplier_price_variance_orders"]["available"])
@@ -99,6 +101,17 @@ class GoalsIntelligenceTests(unittest.TestCase):
         )
         self.assertFalse(result["available"])
         self.assertIsNone(result["value"])
+
+    def test_delivery_metrics_remain_unavailable_without_observed_denominators(self):
+        metrics = derive_workspace_metrics({
+            "supplier_month": pd.DataFrame([{
+                "orders": 100, "late_orders": 0, "orders_with_shortage": 0,
+            }])
+        })
+        self.assertFalse(metrics["on_time_delivery_rate"]["available"])
+        self.assertFalse(metrics["short_delivery_rate"]["available"])
+        self.assertIsNone(metrics["on_time_delivery_rate"]["value"])
+        self.assertIsNone(metrics["short_delivery_rate"]["value"])
 
     def test_missing_source_data_remains_unavailable(self):
         metrics = derive_workspace_metrics({})
