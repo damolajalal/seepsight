@@ -31,11 +31,20 @@ st.caption(
 )
 
 try:
-    history = firestore_db.get_company_price_history(company_id, limit=2000)
+    history_result = firestore_db.get_company_price_history(
+        company_id, limit=2000, include_metadata=True
+    )
+    history = history_result["records"]
     trends = price_intelligence.build_price_trends(history)
 except Exception:
     st.error("Company price history could not be loaded. Please retry.")
     st.stop()
+
+if history_result["truncated"]:
+    st.warning(
+        "This view uses the latest 2,000 matching price records. Older records exist "
+        "but are not included, so the displayed trend may not cover your full history."
+    )
 
 if not trends:
     st.info(
