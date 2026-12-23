@@ -1133,6 +1133,12 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                                 f"{price_records_saved:,} purchase-order price observations "
                                 "are available to Best Price Check and Price Trends."
                             )
+                        elif not price_records_failed:
+                            st.caption(
+                                "No automatic purchase-order price history was added. "
+                                "Map item/product, unit of measure, PO unit price and PO date, "
+                                "and confirm the workspace currency during upload to enable it."
+                            )
                         if price_records_failed:
                             st.warning(
                                 f"{price_records_failed:,} price observations could not be saved. "
