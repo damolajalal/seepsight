@@ -1,0 +1,60 @@
+import pandas as pd
+import pytest
+
+from seepsight.supplier_intelligence import build_supplier_scorecard
+
+
+def test_supplier_scorecard_sums_totals_and_labels_latest_month_metrics():
+    source = pd.DataFrame([
+        {
+            "supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
+            "spend": 1000, "late_orders": 2, "late_rate": 0.2,
+            "fill_rate": 0.9, "potential_exposure": 50,
+        },
+        {
+            "supplier": "Supplier A", "po_month": "2026-02", "orders": 20,
+            "spend": 2400, "late_orders": 1, "late_rate": 0.05,
+            "fill_rate": 0.98, "potential_exposure": 25,
+        },
+    ])
+
+    result = build_supplier_scorecard(source)[0]
+    assert result["total_orders"] == 30
+    assert result["total_spend"] == 3400
+    assert result["total_late_orders"] == 3
+    assert result["total_potential_exposure"] == 75
+    assert result["latest_month"] == "2026-02"
+    assert result["latest_month_metrics"]["late_rate"] == 0.05
+    assert result["latest_month_metrics"]["fill_rate"] == 0.98
+    assert result["metric_coverage"]["late_rate"] == 2
+
+
+def test_supplier_scorecard_does_not_turn_missing_performance_into_zero():
+    source = pd.DataFrame([
+        {"supplier": "Supplier B", "po_month": "2026-01", "orders": 4},
+        {"supplier": "Supplier B", "po_month": "2026-02", "orders": 5},
+    ])
+
+    result = build_supplier_scorecard(source)[0]
+    assert result["latest_month_metrics"]["late_rate"] is None
+    assert result["latest_month_metrics"]["fill_rate"] is None
+    assert result["metric_coverage"]["late_rate"] == 0
+    assert result["total_orders"] == 9
+
+
+def test_supplier_scorecard_ignores_blank_supplier_and_month_labels():
+    source = pd.DataFrame([
+        {"supplier": " ", "po_month": "2026-01", "orders": 3},
+        {"supplier": "Supplier C", "po_month": None, "orders": 2},
+        {"supplier": "Supplier C", "po_month": "2026-03", "orders": 7},
+    ])
+
+    results = build_supplier_scorecard(source)
+    assert len(results) == 1
+    assert results[0]["supplier"] == "Supplier C"
+    assert results[0]["total_orders"] == 7
+
+
+def test_supplier_scorecard_rejects_missing_grouping_columns():
+    with pytest.raises(ValueError, match="supplier monthly data is missing"):
+        build_supplier_scorecard(pd.DataFrame({"orders": [1]}))
