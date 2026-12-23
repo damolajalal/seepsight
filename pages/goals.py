@@ -56,12 +56,32 @@ with st.expander("Create a procurement goal", expanded=not bool(goals)):
         )
         definition = goals_intelligence.GOAL_METRICS[metric_key]
         unit = definition["unit"]
-        baseline_label = "Baseline amount" if unit == "amount" else (
-            "Baseline percentage" if unit == "percent" else "Baseline count"
+        baseline_label = (
+            "Baseline unit price" if metric_key == "latest_recorded_unit_price"
+            else "Baseline amount" if unit == "amount"
+            else "Baseline percentage" if unit == "percent"
+            else "Baseline count"
         )
-        target_label = "Target amount" if unit == "amount" else (
-            "Target percentage" if unit == "percent" else "Target count"
+        target_label = (
+            "Target unit price" if metric_key == "latest_recorded_unit_price"
+            else "Target amount" if unit == "amount"
+            else "Target percentage" if unit == "percent"
+            else "Target count"
         )
+        price_scope = {}
+        if metric_key == "latest_recorded_unit_price":
+            price_scope["item"] = st.text_input("Item name", placeholder="e.g. Maize")
+            price_scope["unit"] = st.text_input("Unit of measure", placeholder="e.g. bag")
+            price_scope["currency"] = st.text_input("Currency code", value="NGN", max_chars=3).upper()
+            price_scope["source_type"] = st.selectbox(
+                "Price record source",
+                ["purchase_order", "supplier_quote", "market_reference", "manual"],
+                format_func=lambda value: value.replace("_", " ").title(),
+            )
+            st.caption(
+                "This goal tracks the latest recorded price only for this exact item, unit, "
+                "currency and source type. It does not claim to be a live market price."
+            )
         left, right = st.columns(2)
         with left:
             baseline = st.number_input(baseline_label, min_value=0.0, value=(80.0 if definition["direction"] == "higher" else 100.0), step=1.0)
@@ -71,10 +91,12 @@ with st.expander("Create a procurement goal", expanded=not bool(goals)):
         create_goal = st.form_submit_button("Save company goal", type="primary")
     if create_goal:
         try:
-            goal_id = firestore_db.save_company_goal(
-                company_id,
-                {"name": name, "metric": metric_key, "baseline": baseline, "target": target},
-            )
+            goal_payload = {
+                "name": name, "metric": metric_key,
+                "baseline": baseline, "target": target,
+                **(price_scope if metric_key == "latest_recorded_unit_price" else {}),
+            }
+            goal_id = firestore_db.save_company_goal(company_id, goal_payload)
             st.success(f"Goal saved. Reference: {goal_id}")
             st.rerun()
         except (ValueError, TypeError, PermissionError) as exc:
