@@ -2102,7 +2102,7 @@ def _extract_inline_procurement_tables(order_frame):
              "average_daily_usage", "usage_period_days", "lead_time_days",
              "safety_stock", "reorder_level", "as_of_date", "stock_value",
              "stock_status", "last_restock_date"],
-            ["inventory_id", "stock_on_hand", "reorder_level", "as_of_date", "unit_of_measure",
+            ["inventory_id", "stock_on_hand", "reorder_level", "as_of_date",
              "stock_value", "stock_status", "average_daily_usage",
              "usage_period_days", "lead_time_days", "safety_stock"],
         ),
