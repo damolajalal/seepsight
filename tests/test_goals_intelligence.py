@@ -2,7 +2,9 @@ import unittest
 
 import pandas as pd
 
-from seepsight.goals_intelligence import derive_workspace_metrics, evaluate_goal
+from seepsight.goals_intelligence import (
+    derive_latest_recorded_price, derive_workspace_metrics, evaluate_goal,
+)
 
 
 class GoalsIntelligenceTests(unittest.TestCase):
@@ -64,7 +66,7 @@ class GoalsIntelligenceTests(unittest.TestCase):
              "source_type": "market_reference", "price": "13000",
              "observed_on": "2026-05-01"},
         ]
-        result = goals_intelligence.derive_latest_recorded_price(
+        result = derive_latest_recorded_price(
             history, "maize", "bag", "NGN", "purchase_order"
         )
         self.assertEqual(result["value"], 12500)
