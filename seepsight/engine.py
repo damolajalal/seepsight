@@ -3263,6 +3263,32 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 "contract_start_date", "contract_end_date", "baseline_unit_price",
             ) if c in contracts.columns]
             contract_master = contracts[contract_fields].drop_duplicates()
+
+            # Pandas can match null merge keys to other null merge keys. That
+            # is unsafe for procurement identity/context fields: two records
+            # with missing product, supplier, currency or unit are not a
+            # verified match. Exclude incomplete keys from both sides and make
+            # the skipped rows visible instead of manufacturing a relationship.
+            def _has_complete_contract_key(frame):
+                complete = frame[join_keys].notna().all(axis=1)
+                for key in join_keys:
+                    if pd.api.types.is_object_dtype(frame[key]) or pd.api.types.is_string_dtype(frame[key]):
+                        values = frame[key].astype("string").str.strip()
+                        complete &= values.notna() & values.ne("")
+                return complete
+
+            valid_order_mask = _has_complete_contract_key(orders)
+            valid_contract_mask = _has_complete_contract_key(contract_master)
+            skipped_order_rows = int((~valid_order_mask).sum())
+            skipped_contract_rows = int((~valid_contract_mask).sum())
+            if skipped_order_rows or skipped_contract_rows:
+                warnings.append(
+                    "Contract matching excluded "
+                                       + f"{skipped_order_rows} order row(s) and {skipped_contract_rows} contract row(s) "
+                    + "with missing contract/product/supplier/currency/unit identity fields."
+                )
+            orders_for_contracts = orders.loc[valid_order_mask].copy()
+            contract_master = contract_master.loc[valid_contract_mask].copy()
             contract_renames = {}
             if "baseline_unit_price" in contract_master.columns:
                 contract_renames["baseline_unit_price"] = "_contract_baseline_unit_price"
@@ -3274,7 +3300,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                 warnings.append("Contract price control skipped: multiple contract records match the same contract/product/supplier/currency/unit key; resolve contract versions before comparison.")
                 warnings.append("Expired-contract control skipped: multiple contract records match the same contract/product/supplier/currency/unit key; resolve contract versions before assessment.")
             else:
-                comparison = orders.merge(contract_master, on=join_keys, how="left", suffixes=("", "_contract"))
+                comparison = orders_for_contracts.merge(contract_master, on=join_keys, how="left", suffixes=("", "_contract"))
                 if "_contract_unit_price" in comparison.columns:
                     comparison["contract_unit_price"] = comparison["_contract_unit_price"]
                     findings = detect_contract_price_violations(comparison)
@@ -3318,7 +3344,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                         "currency", "unit_of_measure", "contract_end_date",
                     )]
                     expiry_master = contracts[expiry_fields].drop_duplicates()
-                    expiry_comparison = orders.merge(expiry_master, on=join_keys, how="left", suffixes=("", "_contract"))
+                    expiry_master = expiry_master.loc[_has_complete_contract_key(expiry_master)].copy()
+                    expiry_comparison = orders_for_contracts.merge(expiry_master, on=join_keys, how="left", suffixes=("", "_contract"))
                     expiry_findings = detect_purchases_against_expired_contracts(expiry_comparison)
                     for item in expiry_findings.itertuples():
                         add("Purchase against expired contract", item.supplier,
