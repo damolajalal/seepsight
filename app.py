@@ -68,6 +68,11 @@ def authenticated_pages():
                 icon=":material/local_shipping:",
             ),
             st.Page(
+                "pages/supplier_scorecard.py",
+                title="Supplier Scorecard",
+                icon=":material/assessment:",
+            ),
+            st.Page(
                 "pages/cases.py",
                 title="Cases and actions",
                 icon=":material/task_alt:",
