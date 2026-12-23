@@ -30,6 +30,12 @@ GOAL_METRICS = {
         "direction": "lower",
         "description": "Orders flagged with a price variance in the supplier performance analysis.",
     },
+    "latest_recorded_unit_price": {
+        "label": "Latest recorded item price",
+        "unit": "amount",
+        "direction": "lower",
+        "description": "Latest recorded price for one item, unit, currency and source type.",
+    },
     "payment_discrepancies": {
         "label": "Payment and invoice discrepancies",
         "unit": "count",
@@ -139,6 +145,47 @@ def derive_workspace_metrics(workspace):
                 "evidence": f"Compared stock and reorder levels for {int(comparable.sum())} inventory rows with both values recorded.",
             }
     return metrics
+
+
+def derive_latest_recorded_price(history, item, unit, currency, source_type):
+    """Return the latest compatible recorded price for one explicit price context."""
+    if not isinstance(history, (list, tuple)):
+        history = []
+    item_key = str(item or "").strip().casefold()
+    unit_key = str(unit or "").strip()
+    currency_key = str(currency or "").strip().upper()
+    source_key = str(source_type or "").strip().lower()
+    if not item_key or not unit_key or not currency_key or not source_key:
+        return {"value": None, "available": False, "evidence": "Item, unit, currency and source type are required."}
+
+    candidates = []
+    for record in history:
+        if not isinstance(record, dict):
+            continue
+        if str(record.get("item") or "").strip().casefold() != item_key:
+            continue
+        if str(record.get("unit") or "").strip() != unit_key:
+            continue
+        if str(record.get("currency") or "").strip().upper() != currency_key:
+            continue
+        if str(record.get("source_type") or "").strip().lower() != source_key:
+            continue
+        price = _number(record.get("price"))
+        observed_on = record.get("observed_on")
+        if price is None or price <= 0 or observed_on is None:
+            continue
+        candidates.append((str(observed_on), price, record))
+    if not candidates:
+        return {
+            "value": None, "available": False,
+            "evidence": "No compatible price records are available for this exact item, unit, currency and source type.",
+        }
+    candidates.sort(key=lambda row: row[0], reverse=True)
+    date_text, price, record = candidates[0]
+    return {
+        "value": price, "available": True, "observed_on": date_text,
+        "evidence": f"Latest {source_key.replace('_', ' ')} record for {item} ({unit}, {currency}) dated {date_text}.",
+    }
 
 
 def evaluate_goal(goal, current_value):
