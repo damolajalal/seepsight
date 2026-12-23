@@ -152,5 +152,30 @@ class SourceValuePreservationTests(unittest.TestCase):
         self.assertFalse(any("may mean either" in w for w in mdy["quality"]["warnings"]))
 
 
+    def test_inventory_onboarding_retains_replenishment_planning_fields(self):
+        import pandas as pd
+
+        orders = pd.DataFrame([{
+            "po_id": "PO-1", "supplier": "Alpha", "po_date": "2026-12-01",
+            "ordered_qty": 10, "po_unit_price": 20,
+        }])
+        inventory = pd.DataFrame([{
+            "inventory_id": "INV-1", "product_id": "ITEM-1",
+            "stock_on_hand": 40, "quantity_issued": 60,
+            "usage_period_days": 30, "lead_time_days": 5,
+            "safety_stock": 10, "reorder_level": 20,
+        }])
+        result = engine.onboard_tables(
+            {"orders": orders, "inventory": inventory},
+            verbose=False, with_ml=False,
+        )
+        retained = result["supplemental_tables"]["inventory"]
+        self.assertEqual(retained.iloc[0]["stock_on_hand"], 40)
+        self.assertEqual(retained.iloc[0]["quantity_issued"], 60)
+        self.assertEqual(retained.iloc[0]["usage_period_days"], 30)
+        self.assertEqual(retained.iloc[0]["lead_time_days"], 5)
+        self.assertEqual(retained.iloc[0]["safety_stock"], 10)
+
+
 if __name__ == "__main__":
     unittest.main()
