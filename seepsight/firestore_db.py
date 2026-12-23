@@ -989,6 +989,81 @@ def delete_company_dataset(company_id, dataset_id):
 # 6A. COMPANY HISTORICAL PRICE RECORDS
 # ============================================================
 
+
+def save_company_goal(company_id, goal, goal_id=None):
+    """Create or update a validated goal under the authenticated company."""
+    from decimal import Decimal, InvalidOperation
+
+    company = _company_ref(company_id)
+    if not isinstance(goal, dict):
+        raise TypeError("A goal must be a dictionary.")
+    name = str(goal.get("name") or "").strip()
+    metric = str(goal.get("metric") or "").strip()
+    if not name or len(name) > 180:
+        raise ValueError("Goal name is required and must be 180 characters or fewer.")
+    if metric not in {
+        "total_spend", "on_time_delivery_rate",
+        "payment_discrepancies", "items_at_reorder_point",
+    }:
+        raise ValueError("The selected goal metric is not supported.")
+
+    values = {}
+    for field in ("baseline", "target"):
+        try:
+            number = Decimal(str(goal.get(field)))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError(f"{field} must be a valid non-negative number.")
+        if not number.is_finite() or number < 0:
+            raise ValueError(f"{field} must be a valid non-negative number.")
+        values[field] = format(number, "f")
+    direction = "lower" if metric in {
+        "total_spend", "payment_discrepancies", "items_at_reorder_point"
+    } else "higher"
+    if direction == "lower" and Decimal(values["target"]) >= Decimal(values["baseline"]):
+        raise ValueError("For this metric, the target must be lower than the baseline.")
+    if direction == "higher" and Decimal(values["target"]) <= Decimal(values["baseline"]):
+        raise ValueError("For this metric, the target must be higher than the baseline.")
+
+    goals_collection = company.collection("goals")
+    goal_ref = goals_collection.document(goal_id) if goal_id else goals_collection.document()
+    document = {
+        "goal_id": goal_ref.id,
+        "name": name,
+        "metric": metric,
+        "baseline": values["baseline"],
+        "target": values["target"],
+        "status": "active",
+        "updated_at": datetime.now(timezone.utc),
+    }
+    if not goal_id:
+        document["created_at"] = datetime.now(timezone.utc)
+    goal_ref.set(document, merge=True)
+    _write_company_audit_event_to_ref(
+        company, company_id, "goals.saved", "goal", goal_ref.id,
+        {"metric": metric, "status": "active"},
+    )
+    return goal_ref.id
+
+
+def get_company_goals(company_id, limit=200):
+    """List active company goals without crossing tenant boundaries."""
+    company = _company_ref(company_id)
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500.")
+    snapshots = list(company.collection("goals").limit(limit).stream())
+    goals = []
+    for snapshot in snapshots:
+        record = _denormalise_workspace_value(snapshot.to_dict() or {})
+        record.setdefault("goal_id", snapshot.id)
+        if record.get("status", "active") == "active":
+            goals.append(record)
+    write_company_audit_event(
+        company_id, "goals.listed", "goal", None, {"goal_count": len(goals)}
+    )
+    return goals
+
+
+
 def save_company_price_record(company_id, record):
     """Save one evidence-backed historical price under the verified company."""
     from decimal import Decimal, InvalidOperation
