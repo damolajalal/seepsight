@@ -548,6 +548,21 @@ class CompanyGoalPersistenceTests(unittest.TestCase):
                 {"name": "Bad target", "metric": "total_spend", "baseline": 100, "target": 110},
             )
 
+    def test_supplier_performance_goal_is_accepted(self):
+        with patch.object(firestore_db, "_write_company_audit_event_to_ref"):
+            goal_id = firestore_db.save_company_goal(
+                "company-a",
+                {
+                    "name": "Reduce short deliveries",
+                    "metric": "short_delivery_rate",
+                    "baseline": 15,
+                    "target": 10,
+                },
+            )
+        self.assertEqual(goal_id, "goal-123")
+        saved = self.goal_ref.set.call_args.args[0]
+        self.assertEqual(saved["metric"], "short_delivery_rate")
+
     def test_company_goals_are_listed_from_company_scoped_collection(self):
         snapshot = MagicMock()
         snapshot.id = "goal-123"
