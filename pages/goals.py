@@ -57,7 +57,7 @@ with st.expander("Create a procurement goal", expanded=not bool(goals)):
         )
         left, right = st.columns(2)
         with left:
-            baseline = st.number_input(baseline_label, min_value=0.0, value=100.0, step=1.0)
+            baseline = st.number_input(baseline_label, min_value=0.0, value=(80.0 if definition["direction"] == "higher" else 100.0), step=1.0)
         with right:
             target = st.number_input(target_label, min_value=0.0, value=90.0, step=1.0)
         st.caption(definition["description"])
