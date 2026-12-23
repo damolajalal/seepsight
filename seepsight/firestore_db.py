@@ -1174,6 +1174,86 @@ def save_company_price_record(company_id, record):
     return price_ref.id
 
 
+
+def save_company_price_records(company_id, records):
+    """Batch-save deterministic imported price observations for one company."""
+    company = _company_ref(company_id)
+    if not isinstance(records, (list, tuple)):
+        raise TypeError("Price records must be supplied as a list or tuple.")
+    if len(records) > 10000:
+        raise ValueError("A single price-history import cannot exceed 10,000 records.")
+
+    prepared = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise TypeError("Every price record must be a dictionary.")
+        item = str(record.get("item") or "").strip()
+        unit = str(record.get("unit") or "").strip()
+        currency = str(record.get("currency") or "").strip().upper()
+        if not item or len(item) > 180 or not unit or len(unit) > 40:
+            raise ValueError("Imported price records require a valid item and unit.")
+        if not re.fullmatch(r"[A-Z]{3}", currency):
+            raise ValueError("currency must be a three-letter currency code.")
+        try:
+            price = Decimal(str(record.get("price")))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValueError("price must be a valid positive number.") from exc
+        if not price.is_finite() or price <= 0:
+            raise ValueError("price must be a valid positive number.")
+        observed_on = record.get("observed_on")
+        if isinstance(observed_on, str):
+            try:
+                observed_on = datetime.fromisoformat(observed_on.strip()).date()
+            except ValueError as exc:
+                raise ValueError("observed_on must be an ISO date (YYYY-MM-DD).") from exc
+        if isinstance(observed_on, datetime):
+            observed_on = observed_on.date()
+        if not isinstance(observed_on, date):
+            raise ValueError("observed_on must be a date or ISO date string.")
+        source_type = str(record.get("source_type") or "purchase_order").strip().lower()
+        if source_type != "purchase_order":
+            raise ValueError("Batch import accepts purchase-order price records only.")
+        key = str(record.get("idempotency_key") or "").strip()
+        if not key or len(key) > 256:
+            raise ValueError("A valid idempotency_key is required for batch import.")
+        supplier = str(record.get("supplier") or "").strip()
+        source_reference = str(record.get("source_reference") or "").strip()
+        if len(supplier) > 180 or len(source_reference) > 300:
+            raise ValueError("A price-history text field exceeds the allowed length.")
+        document_id = "po_" + hashlib.sha256(key.encode("utf-8")).hexdigest()
+        price_ref = company.collection("price_history").document(document_id)
+        document = {
+            "price_record_id": document_id,
+            "item": item,
+            "item_key": item.casefold(),
+            "unit": unit,
+            "price": format(price, "f"),
+            "currency": currency,
+            "observed_on": datetime.combine(observed_on, datetime.min.time(), tzinfo=timezone.utc),
+            "supplier": supplier or None,
+            "market": None,
+            "source_type": source_type,
+            "source_dataset_id": str(record.get("source_dataset_id") or "").strip() or None,
+            "source_reference": source_reference or None,
+            "created_at": datetime.now(timezone.utc),
+        }
+        prepared.append((price_ref, document))
+
+    if not prepared:
+        return 0
+    client = get_firestore_client()
+    for start in range(0, len(prepared), 400):
+        batch = client.batch()
+        for price_ref, document in prepared[start:start + 400]:
+            batch.set(price_ref, document)
+        batch.commit()
+    _write_company_audit_event_to_ref(
+        company, company_id, "price_history.purchase_orders_imported",
+        "price_record", None, {"record_count": len(prepared)},
+    )
+    return len(prepared)
+
+
 def get_company_price_history(company_id, item=None, currency=None, unit=None, limit=500, include_metadata=False, source_type=None):
     """Return bounded historical prices for one verified company and compatible context."""
     company = _company_ref(company_id)
