@@ -1003,7 +1003,8 @@ def save_company_goal(company_id, goal, goal_id=None):
         raise ValueError("Goal name is required and must be 180 characters or fewer.")
     if metric not in {
         "total_spend", "on_time_delivery_rate", "short_delivery_rate",
-        "supplier_price_variance_orders", "payment_discrepancies", "items_at_reorder_point",
+        "supplier_price_variance_orders", "latest_recorded_unit_price",
+        "payment_discrepancies", "items_at_reorder_point",
     }:
         raise ValueError("The selected goal metric is not supported.")
 
@@ -1018,12 +1019,27 @@ def save_company_goal(company_id, goal, goal_id=None):
         values[field] = format(number, "f")
     direction = "lower" if metric in {
         "total_spend", "short_delivery_rate", "supplier_price_variance_orders",
-        "payment_discrepancies", "items_at_reorder_point"
+        "latest_recorded_unit_price", "payment_discrepancies", "items_at_reorder_point"
     } else "higher"
     if direction == "lower" and Decimal(values["target"]) >= Decimal(values["baseline"]):
         raise ValueError("For this metric, the target must be lower than the baseline.")
     if direction == "higher" and Decimal(values["target"]) <= Decimal(values["baseline"]):
         raise ValueError("For this metric, the target must be higher than the baseline.")
+
+    scope = {}
+    if metric == "latest_recorded_unit_price":
+        for field, maximum in (("item", 180), ("unit", 40), ("currency", 3)):
+            value = str(goal.get(field) or "").strip()
+            if not value or len(value) > maximum:
+                raise ValueError(f"{field} is required and must not exceed {maximum} characters.")
+            scope[field] = value
+        scope["currency"] = scope["currency"].upper()
+        if not re.fullmatch(r"[A-Z]{3}", scope["currency"]):
+            raise ValueError("currency must be a three-letter currency code.")
+        source_type = str(goal.get("source_type") or "").strip().lower()
+        if source_type not in {"manual", "purchase_order", "supplier_quote", "market_reference"}:
+            raise ValueError("source_type is not supported for a price goal.")
+        scope["source_type"] = source_type
 
     if goal_id is not None:
         goal_id = _validate_id(goal_id, "goal_id")
@@ -1036,6 +1052,7 @@ def save_company_goal(company_id, goal, goal_id=None):
         "baseline": values["baseline"],
         "target": values["target"],
         "status": "active",
+        **scope,
         "updated_at": datetime.now(timezone.utc),
     }
     if not goal_id:
