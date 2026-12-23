@@ -38,7 +38,8 @@ def _date(value):
 
 
 def compare_quote(item, unit, currency, quote_price, history, supplier=None,
-                  minimum_records=MINIMUM_HISTORY_RECORDS, tolerance=DEFAULT_TOLERANCE):
+                  minimum_records=MINIMUM_HISTORY_RECORDS, tolerance=DEFAULT_TOLERANCE,
+                  source_type=None):
     """Compare a quote with sufficient compatible historical observations.
 
     Returns a dictionary with status high/fair/low/insufficient_data, the
@@ -47,6 +48,7 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
     item_key = _text(item).casefold()
     unit_key = _text(unit)
     currency_key = _text(currency).upper()
+    source_key = _text(source_type).lower() or None
     quote = _price(quote_price)
     if not item_key or not unit_key or len(currency_key) != 3 or not currency_key.isalpha():
         raise ValueError("Item, unit and a three-letter currency code are required.")
@@ -73,6 +75,9 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
             continue
         if _text(row.get("currency")).upper() != currency_key:
             continue
+        row_source = _text(row.get("source_type")).lower() or "unspecified"
+        if source_key and row_source != source_key:
+            continue
         amount = _price(row.get("price"))
         observed = _date(row.get("observed_on"))
         if amount is None or observed is None:
@@ -86,7 +91,7 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
             "observed_on": observed.isoformat(),
             "supplier": _text(row.get("supplier")) or None,
             "market": _text(row.get("market")) or None,
-            "source_type": _text(row.get("source_type")) or "unspecified",
+            "source_type": row_source,
             "source_reference": _text(row.get("source_reference")) or None,
         })
 
@@ -101,6 +106,7 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
             "item": _text(item),
             "unit": unit_key,
             "currency": currency_key,
+            "source_type": source_key or "all recorded sources",
             "quote_price": format(quote, "f"),
             "historical_record_count": len(compatible),
             "historical_median": None,
@@ -128,6 +134,7 @@ def compare_quote(item, unit, currency, quote_price, history, supplier=None,
         "item": _text(item),
         "unit": unit_key,
         "currency": currency_key,
+        "source_type": source_key or "all recorded sources",
         "supplier": _text(supplier) or None,
         "quote_price": format(quote, "f"),
         "historical_median": format(reference, "f"),
