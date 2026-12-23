@@ -145,3 +145,84 @@ if isinstance(result, dict):
         st.dataframe(pd.DataFrame(evidence), hide_index=True, use_container_width=True)
     else:
         st.caption("No compatible historical evidence was found.")
+
+
+st.divider()
+st.markdown("### Import price history from an older saved dataset")
+st.caption(
+    "Use this once for completed company datasets uploaded before automatic PO price history was introduced. "
+    "This reads saved normalized rows only; it does not rerun analysis or change findings."
+)
+try:
+    saved_datasets = firestore_db.get_company_datasets(company_id)
+    eligible_datasets = [
+        dataset for dataset in saved_datasets
+        if dataset.get("status") == "complete"
+        and dataset.get("records_saved") is True
+        and dataset.get("dataset_type") == "orders"
+    ]
+except Exception:
+    eligible_datasets = []
+    st.warning("Saved datasets could not be listed. Please retry before running a backfill.")
+
+if not eligible_datasets:
+    st.info("No completed, normalized purchase-order datasets are currently available for backfill.")
+else:
+    dataset_options = {
+        str(dataset["id"]): (
+            f'{dataset.get("filename") or "Purchase orders"} · '
+            f'{int(dataset.get("normalized_record_count", dataset.get("record_count", 0)) or 0):,} rows · '
+            f'{str(dataset["id"])[:8]}'
+        )
+        for dataset in eligible_datasets
+    }
+    with st.form("price_history_backfill_form"):
+        selected_dataset_id = st.selectbox(
+            "Completed purchase-order dataset",
+            list(dataset_options),
+            format_func=lambda value: dataset_options[value],
+        )
+        selected_currency = st.selectbox(
+            "Confirm the currency used in this dataset",
+            ["NGN", "KES", "GHS", "ZAR", "USD", "EUR", "GBP", "TZS", "UGX", "INR"],
+            help="Choose the currency that was actually used in the original upload. Do not select a currency merely to make prices comparable.",
+        )
+        run_backfill = st.form_submit_button("Import saved PO prices", type="primary")
+
+    if run_backfill:
+        try:
+            selected_metadata = next(
+                dataset for dataset in eligible_datasets
+                if str(dataset.get("id")) == selected_dataset_id
+            )
+            if selected_metadata.get("currency"):
+                stored_currency = str(selected_metadata["currency"]).upper()
+                if stored_currency != selected_currency:
+                    raise ValueError(
+                        f"This dataset was saved with {stored_currency}. Select that currency to continue."
+                    )
+            saved_rows = firestore_db.get_dataset_records(
+                company_id, selected_dataset_id, collection_name="records"
+            )
+            ledger = pd.DataFrame(saved_rows)
+            observations = price_intelligence.build_purchase_order_price_records(
+                ledger,
+                selected_currency,
+                source_dataset_id=selected_dataset_id,
+            )
+            imported_count = firestore_db.save_company_price_records(
+                company_id, observations
+            )
+            st.success(
+                f"Backfill complete: {imported_count:,} purchase-order price observations "
+                "were imported or safely matched to existing records."
+            )
+            if not observations:
+                st.info(
+                    "No eligible price rows were found. The saved normalized dataset must contain "
+                    "item/product, exact unit, positive PO unit price and valid PO date."
+                )
+        except (ValueError, TypeError, PermissionError, FileNotFoundError, RuntimeError) as exc:
+            st.error(str(exc))
+        except Exception:
+            st.error("The saved dataset could not be backfilled. Existing procurement analysis was not changed.")
