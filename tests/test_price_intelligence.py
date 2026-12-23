@@ -22,6 +22,18 @@ def test_quote_is_compared_with_median_of_exact_compatible_history():
     assert all(row["source_type"] == "unspecified" for row in result["evidence"])
 
 
+def test_quote_comparison_can_isolate_purchase_order_benchmarks():
+    records = [
+        {"item": "Maize", "unit": "bag", "currency": "NGN", "price": "100", "observed_on": "2026-01-01", "source_type": "purchase_order"},
+        {"item": "Maize", "unit": "bag", "currency": "NGN", "price": "102", "observed_on": "2026-02-01", "source_type": "purchase_order"},
+        {"item": "Maize", "unit": "bag", "currency": "NGN", "price": "98", "observed_on": "2026-03-01", "source_type": "purchase_order"},
+        {"item": "Maize", "unit": "bag", "currency": "NGN", "price": "150", "observed_on": "2026-04-01", "source_type": "market_reference"},
+    ]
+    result = compare_quote("Maize", "bag", "NGN", "120", records, source_type="purchase_order")
+    assert result["historical_record_count"] == 3
+    assert result["source_type"] == "purchase_order"
+    assert all(row["source_type"] == "purchase_order" for row in result["evidence"])
+
 def test_low_and_fair_classifications_use_configured_tolerance():
     assert compare_quote("Maize", "bag", "NGN", "90", history())["status"] == "low"
     assert compare_quote("Maize", "bag", "NGN", "104", history())["status"] == "fair"
