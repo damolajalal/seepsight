@@ -1045,7 +1045,7 @@ def save_company_price_record(company_id, record):
         "price_record_id": price_ref.id,
         "item": item,\n        "item_key": item.casefold(),
         "unit": unit,
-        "price": float(price),
+        "price": format(price, "f"),
         "currency": currency,
         "observed_on": datetime.combine(observed_on, datetime.min.time(), tzinfo=timezone.utc),
         "supplier": supplier or None,
