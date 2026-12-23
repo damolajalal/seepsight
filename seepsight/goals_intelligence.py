@@ -18,13 +18,13 @@ GOAL_METRICS = {
         "label": "On-time delivery rate",
         "unit": "percent",
         "direction": "higher",
-        "description": "Orders not recorded as late divided by orders with delivery data.",
+        "description": "Orders delivered on time divided by orders with recorded delivery timing.",
     },
     "short_delivery_rate": {
         "label": "Short-delivery rate",
         "unit": "percent",
         "direction": "lower",
-        "description": "Orders recorded with a shortage divided by recorded supplier orders.",
+        "description": "Orders with a shortage divided by orders with an eligible, confirmed receipt.",
     },
     "supplier_price_variance_orders": {
         "label": "Supplier price-variance orders",
@@ -85,24 +85,36 @@ def derive_workspace_metrics(workspace):
         }
 
     if isinstance(supplier_month, pd.DataFrame) and not supplier_month.empty:
-        orders = _sum_column(supplier_month, "orders")
+        delivery_observed = _sum_column(supplier_month, "delivery_observed_orders")
         late = _sum_column(supplier_month, "late_orders")
-        if orders is not None and late is not None and orders > 0 and 0 <= late <= orders:
+        if (
+            delivery_observed is not None and late is not None
+            and delivery_observed > 0 and 0 <= late <= delivery_observed
+        ):
+            on_time = delivery_observed - late
             metrics["on_time_delivery_rate"] = {
-                "value": (orders - late) / orders * 100,
+                "value": on_time / delivery_observed * 100,
                 "available": True,
-                "evidence": f"Calculated from {orders:g} recorded orders and {late:g} late orders.",
+                "evidence": (
+                    f"Calculated from {on_time:g} on-time and {late:g} late orders "
+                    f"among {delivery_observed:g} orders with recorded delivery timing."
+                ),
             }
 
-        if isinstance(supplier_month, pd.DataFrame):
-            orders = _sum_column(supplier_month, "orders")
-            shortages = _sum_column(supplier_month, "orders_with_shortage")
-            if orders is not None and shortages is not None and orders > 0 and 0 <= shortages <= orders:
-                metrics["short_delivery_rate"] = {
-                    "value": shortages / orders * 100,
-                    "available": True,
-                    "evidence": f"Calculated from {shortages:g} orders with recorded shortages across {orders:g} supplier orders.",
-                }
+        shortages = _sum_column(supplier_month, "orders_with_shortage")
+        eligible_receipts = _sum_column(supplier_month, "eligible_receipt_orders")
+        if (
+            shortages is not None and eligible_receipts is not None
+            and eligible_receipts > 0 and 0 <= shortages <= eligible_receipts
+        ):
+            metrics["short_delivery_rate"] = {
+                "value": shortages / eligible_receipts * 100,
+                "available": True,
+                "evidence": (
+                    f"Calculated from {shortages:g} orders with recorded shortages "
+                    f"across {eligible_receipts:g} eligible, confirmed receipt orders."
+                ),
+            }
 
             price_variance_orders = _sum_column(supplier_month, "price_variance_orders")
             if price_variance_orders is not None:
