@@ -16,7 +16,7 @@ import uuid
 import pandas as pd
 import streamlit as st
 
-from seepsight import connection_ui, engine, firestore_db, plain, ui, workspace
+from seepsight import connection_ui, engine, firestore_db, plain, price_intelligence, ui, workspace
 from seepsight.firestore_db import (
     save_company_dataset,
     save_company_mapping,
@@ -1107,6 +1107,45 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                             raise RuntimeError("The analysis workspace was not confirmed as saved.")
                         pack["analysis_id"] = analysis_id
                         st.session_state["mine"] = pack
+                        # Seed historical price intelligence from validated PO rows.
+                        # Stable record keys make retries and re-analysis idempotent.
+                        price_records_saved = 0
+                        price_records_failed = 0
+                        try:
+                            price_records = price_intelligence.build_purchase_order_price_records(
+                                result.get("ledger"),
+                                result.get("config", {}).get("currency"),
+                                source_dataset_id=dataset_group_id,
+                            )
+                            for price_record in price_records:
+                                try:
+                                    firestore_db.save_company_price_record(company_id, price_record)
+                                    price_records_saved += 1
+                                except Exception:
+                                    price_records_failed += 1
+                                    logging.exception(
+                                        "Could not persist an uploaded PO price observation "
+                                        "for company dataset group %s",
+                                        dataset_group_id,
+                                    )
+                        except Exception:
+                            price_records_failed += 1
+                            logging.exception(
+                                "Could not extract uploaded PO price observations "
+                                "for company dataset group %s",
+                                dataset_group_id,
+                            )
+                        if price_records_saved:
+                            st.caption(
+                                f"{price_records_saved:,} purchase-order price observations "
+                                "are available to Best Price Check and Price Trends."
+                            )
+                        if price_records_failed:
+                            st.warning(
+                                f"{price_records_failed:,} price observations could not be saved. "
+                                "Your procurement analysis is saved; verify the price history "
+                                "before relying on a complete benchmark."
+                            )
                         status.update(label="Your procurement review is ready", state="complete")
                     st.session_state["_ws_next"] = "mine"
                     st.session_state["_done"] = True
