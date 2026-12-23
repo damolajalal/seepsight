@@ -1002,8 +1002,8 @@ def save_company_goal(company_id, goal, goal_id=None):
     if not name or len(name) > 180:
         raise ValueError("Goal name is required and must be 180 characters or fewer.")
     if metric not in {
-        "total_spend", "on_time_delivery_rate",
-        "payment_discrepancies", "items_at_reorder_point",
+        "total_spend", "on_time_delivery_rate", "short_delivery_rate",
+        "supplier_price_variance_orders", "payment_discrepancies", "items_at_reorder_point",
     }:
         raise ValueError("The selected goal metric is not supported.")
 
@@ -1017,7 +1017,8 @@ def save_company_goal(company_id, goal, goal_id=None):
             raise ValueError(f"{field} must be a valid non-negative number.")
         values[field] = format(number, "f")
     direction = "lower" if metric in {
-        "total_spend", "payment_discrepancies", "items_at_reorder_point"
+        "total_spend", "short_delivery_rate", "supplier_price_variance_orders",
+        "payment_discrepancies", "items_at_reorder_point"
     } else "higher"
     if direction == "lower" and Decimal(values["target"]) >= Decimal(values["baseline"]):
         raise ValueError("For this metric, the target must be lower than the baseline.")
