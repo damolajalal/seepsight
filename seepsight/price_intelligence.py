@@ -61,7 +61,10 @@ def build_purchase_order_price_records(ledger, currency, source_dataset_id=None)
     for _, row in ledger.iterrows():
         item, unit = cell_text(row.get("product")), cell_text(row.get("unit_of_measure"))
         amount, observed = _price(row.get("po_unit_price")), _date(row.get("po_date"))
-        if not item or not unit or amount is None or observed is None:
+        if (
+            not item or not unit or amount is None
+            or observed is None or pd.isna(observed)
+        ):
             continue
         supplier, po_id = cell_text(row.get("supplier")), cell_text(row.get("po_id"))
         identity = (po_id.casefold(), supplier.casefold(), item.casefold(), unit,
