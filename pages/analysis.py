@@ -6,7 +6,7 @@ deeper analytical sections without replacing or duplicating the dashboard.
 import pandas as pd
 import streamlit as st
 
-from seepsight import chart_engine, ui, workspace
+from seepsight import chart_engine, temporal_analytics, ui, workspace
 
 
 w = workspace.current(allow_empty=True)
@@ -81,9 +81,28 @@ with tabs[0]:
 
 with tabs[1]:
     st.markdown("### Purchasing and risk trends")
-    show_chart(monthly, "purchasing spend trend over time", "Monthly purchasing data is not available.")
-    show_chart(supplier_month, "supplier risk trend over time", "Supplier-month records are not available.")
-    show_chart(commodity_month, "commodity buying price trend over time", "Commodity-month records are not available.")
+    trend_granularity = st.radio(
+        "Time granularity", ["Monthly", "Yearly"],
+        horizontal=True, key="analysis_trend_granularity",
+    )
+    trend_monthly = temporal_analytics.aggregate_time_granularity(monthly, trend_granularity)
+    trend_suppliers = temporal_analytics.aggregate_time_granularity(supplier_month, trend_granularity)
+    trend_commodities = temporal_analytics.aggregate_time_granularity(commodity_month, trend_granularity)
+    show_chart(
+        trend_monthly,
+        f"{trend_granularity.casefold()} purchasing spend trend over time",
+        f"{trend_granularity} purchasing data is not available.",
+    )
+    show_chart(
+        trend_suppliers,
+        f"{trend_granularity.casefold()} supplier risk trend over time",
+        f"{trend_granularity} supplier records are not available.",
+    )
+    show_chart(
+        trend_commodities,
+        f"{trend_granularity.casefold()} commodity buying price trend over time",
+        f"{trend_granularity} commodity records are not available.",
+    )
 
 with tabs[2]:
     st.markdown("### Issue patterns")
