@@ -397,25 +397,42 @@ if not commodity.empty and {"product", "po_month", "avg_po_unit_price", "unit_of
             weighted = weighted[weighted["ordered_qty"] > 0]
         else:
             weighted = pd.DataFrame()
+        # Apply the same monthly/yearly view to commodity prices as to spend and order trends.
+        product_data = product_data.copy()
+        product_data["_period_date"] = pd.to_datetime(
+            product_data["po_month"].astype(str), errors="coerce"
+        )
+        product_data = product_data.dropna(subset=["_period_date"])
+        if trend_granularity == "Yearly":
+            product_data["_trend_period"] = product_data["_period_date"].dt.year.astype(str)
+        else:
+            product_data["_trend_period"] = product_data["_period_date"].dt.strftime("%Y-%m")
+
+        if not product_data.empty and "ordered_qty" in product_data.columns:
+            product_data["ordered_qty"] = pd.to_numeric(product_data["ordered_qty"], errors="coerce")
+            weighted = product_data.dropna(subset=["ordered_qty"])
+            weighted = weighted[weighted["ordered_qty"] > 0]
+        else:
+            weighted = pd.DataFrame()
         if not weighted.empty:
             weighted = weighted.assign(
                 _weighted_price=weighted["avg_po_unit_price"] * weighted["ordered_qty"]
             )
             price_trend = (
-                weighted.groupby("po_month", as_index=False)
+                weighted.groupby("_trend_period", as_index=False)
                 .agg(_weighted_price=("_weighted_price", "sum"), _quantity=("ordered_qty", "sum"))
             )
             price_trend["avg_po_unit_price"] = price_trend["_weighted_price"] / price_trend["_quantity"]
-            price_trend = price_trend[["po_month", "avg_po_unit_price"]].sort_values("po_month")
+            price_trend = price_trend[["_trend_period", "avg_po_unit_price"]].sort_values("_trend_period")
         else:
             price_trend = (
-                product_data.groupby("po_month", as_index=False)["avg_po_unit_price"]
+                product_data.groupby("_trend_period", as_index=False)["avg_po_unit_price"]
                 .mean()
-                .sort_values("po_month")
+                .sort_values("_trend_period")
             )
         if not price_trend.empty:
             st.line_chart(
-                price_trend.set_index("po_month")[["avg_po_unit_price"]],
+                price_trend.set_index("_trend_period")[["avg_po_unit_price"]],
                 height=260,
             )
             latest = price_trend.iloc[-1]
@@ -424,8 +441,8 @@ if not commodity.empty and {"product", "po_month", "avg_po_unit_price", "unit_of
                 f"{cur} {latest['avg_po_unit_price']:,.2f}",
             )
             st.caption(
-                "Monthly averages are calculated from the available product records. "
-                "Compare like-for-like units and locations before drawing conclusions."
+                f"{trend_granularity} weighted average prices are calculated from the available "
+                "product records. Compare like-for-like units and locations before drawing conclusions."
             )
         else:
             st.info("No comparable price observations are available for this selection.")
