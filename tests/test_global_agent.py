@@ -136,5 +136,20 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("Verified result for finding F-1", context)
 
 
+    def test_page_context_includes_active_filters_but_excludes_sensitive_state(self):
+        fake_streamlit = SimpleNamespace(session_state={
+            "supplier_filter": "Northstar Supplies",
+            "date_range_filter": "2026-01 to 2026-12",
+            "auth_token": "must-not-appear",
+            "password": "must-not-appear",
+        })
+        workspace = {"findings": pd.DataFrame([{"finding_id": "F-1"}])}
+        with patch.object(global_agent, "st", fake_streamlit):
+            context = global_agent._page_evidence_context(workspace, "Findings")
+        self.assertIn("supplier_filter=Northstar Supplies", context)
+        self.assertIn("date_range_filter=2026-01 to 2026-12", context)
+        self.assertNotIn("must-not-appear", context)
+
+
 if __name__ == "__main__":
     unittest.main()
