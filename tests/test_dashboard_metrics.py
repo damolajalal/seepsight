@@ -109,3 +109,33 @@ class ExecutiveDashboardMetricsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    def test_issue_rate_uses_unique_po_ids_across_all_issue_groups(self):
+        monthly = pd.DataFrame([{"orders": 777, "spend": 1_000_000}])
+        findings = pd.DataFrame([
+            {"finding_id": f"F{i}", "finding_type": f"Control {i}", "leakage": 0}
+            for i in range(7)
+        ])
+        evidence_rows = []
+        for i in range(771):
+            po_id = f"PO-{i:04d}"
+            evidence_rows.append({"finding_id": "F0", "po_id": po_id})
+            if i % 3 == 0:
+                evidence_rows.append({"finding_id": "F1", "po_id": po_id})
+        evidence = pd.DataFrame(evidence_rows)
+
+        metrics = compute_executive_metrics(monthly, findings, evidence)
+
+        self.assertEqual(metrics["transactions_reviewed"], 777)
+        self.assertEqual(metrics["transactions_with_issues"], 771)
+        self.assertEqual(metrics["issue_groups"], 7)
+        self.assertAlmostEqual(metrics["issue_rate"], 771 / 777 * 100)
+
+    def test_blank_and_whitespace_po_ids_do_not_inflate_issue_rate(self):
+        metrics = compute_executive_metrics(
+            pd.DataFrame([{"orders": 4, "spend": 100}]),
+            pd.DataFrame([{"finding_id": "F1"}]),
+            pd.DataFrame([{"po_id": "PO-1"}, {"po_id": " "}, {"po_id": ""}, {"po_id": None}]),
+        )
+        self.assertEqual(metrics["transactions_with_issues"], 1)
+        self.assertEqual(metrics["issue_rate"], 25)
+
