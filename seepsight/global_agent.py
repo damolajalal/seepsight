@@ -129,12 +129,11 @@ def _investigate(workspace, question, page_title):
             ),
             "table": verified.get("table"),
         }
-    except Exception as exc:
+    except Exception:
         return {
             "answer": (
                 str(verified.get("answer") or "")
                 + "\n\n**AI reasoning was unavailable.** "
-                + str(exc)[:240]
                 + " The verified Seepsight result is unchanged."
             ),
             "table": verified.get("table"),
