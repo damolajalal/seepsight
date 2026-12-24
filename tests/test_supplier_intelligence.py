@@ -31,8 +31,8 @@ def test_supplier_scorecard_sums_totals_and_labels_latest_month_metrics():
 
 def test_supplier_scorecard_does_not_turn_missing_performance_into_zero():
     source = pd.DataFrame([
-        {"supplier": "Supplier B", "po_month": "2026-01", "orders": 4},
-        {"supplier": "Supplier B", "po_month": "2026-02", "orders": 5},
+        {"supplier": "Supplier B", "po_month": "2026-01", "orders": 4, "late_orders": 0},
+        {"supplier": "Supplier B", "po_month": "2026-02", "orders": 5, "late_orders": 0},
     ])
 
     result = build_supplier_scorecard(source)[0]
@@ -40,6 +40,7 @@ def test_supplier_scorecard_does_not_turn_missing_performance_into_zero():
     assert result["latest_month_metrics"]["fill_rate"] is None
     assert result["metric_coverage"]["late_rate"] == 0
     assert result["total_orders"] == 9
+    assert result["total_late_orders"] is None
 
 
 def test_no_delivery_observations_do_not_become_zero_late_orders():
