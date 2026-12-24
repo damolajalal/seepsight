@@ -67,6 +67,35 @@ class UniversalSupplierExposureTests(unittest.TestCase):
         self.assertEqual(linkage["supplier_names_filled"], 1)
         self.assertEqual(linkage["status"], "linked")
 
+    def test_defective_goods_records_purchase_value_separately_from_exposure(self):
+        ledger = pd.DataFrame([{
+            "po_id": "PO-DEF-1", "supplier": "Northstar Supplies Ltd",
+            "po_date": pd.Timestamp("2026-01-10"), "po_status": "Delivered",
+            "ordered_qty": 100, "defective_units": 10, "po_unit_price": 5000,
+            "po_total": 500000,
+        }])
+        findings = engine.detect(ledger)
+        defect = findings[findings["finding_type"] == "Defective goods"].iloc[0]
+        self.assertEqual(float(defect["leakage"]), 0.0)
+        self.assertEqual(float(defect["value_for_review"]), 50000.0)
+        evidence = engine.build_evidence(ledger, findings, {**engine.DEFAULT_CONFIG})
+        defect_evidence = evidence[evidence["finding_id"] == defect["finding_id"]]
+        self.assertEqual(float(defect_evidence["exposure"].sum()), 0.0)
+        self.assertEqual(float(defect_evidence["value_for_review"].sum()), 50000.0)
+        self.assertIn("not confirmed loss", defect_evidence.iloc[0]["exposure_basis"])
+
+    def test_defective_goods_value_is_not_estimated_for_invalid_quantity_or_missing_price(self):
+        ledger = pd.DataFrame([
+            {"po_id": "PO-DEF-2", "supplier": "A", "po_status": "Delivered",
+             "ordered_qty": 10, "defective_units": 12, "po_unit_price": 500},
+            {"po_id": "PO-DEF-3", "supplier": "B", "po_status": "Delivered",
+             "ordered_qty": 10, "defective_units": 2, "po_unit_price": float("nan")},
+        ])
+        findings = engine.detect(ledger)
+        defects = findings[findings["finding_type"] == "Defective goods"]
+        self.assertEqual(len(defects), 1)
+        self.assertEqual(float(defects.iloc[0]["value_for_review"]), 0.0)
+
     def test_supplier_master_can_supply_missing_order_supplier_name(self):
         orders = pd.DataFrame([{
             "po_id": "PO-002",
