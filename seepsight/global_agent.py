@@ -113,7 +113,7 @@ def _investigate(workspace, question, page_title):
         if not context:
             return verified
         context += (
-            "\\n\\nDeterministic Seepsight result (verified calculation):\\n"
+            "\n\nDeterministic Seepsight result (verified calculation):\n"
             + str(verified.get("answer") or "")
         )
         ai_result = nvidia_nim.answer_question(question, context[:40000])
@@ -122,9 +122,9 @@ def _investigate(workspace, question, page_title):
             return verified
         return {
             "answer": (
-                "**AI agent investigation**\\n\\n"
+                "**AI agent investigation**\n\n"
                 + ai_text
-                + "\\n\\n**Seepsight verified result**\\n\\n"
+                + "\n\n**Seepsight verified result**\n\n"
                 + str(verified.get("answer") or "")
             ),
             "table": verified.get("table"),
@@ -133,7 +133,7 @@ def _investigate(workspace, question, page_title):
         return {
             "answer": (
                 str(verified.get("answer") or "")
-                + "\\n\\n**AI reasoning was unavailable.** "
+                + "\n\n**AI reasoning was unavailable.** "
                 + str(exc)[:240]
                 + " The verified Seepsight result is unchanged."
             ),
