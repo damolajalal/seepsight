@@ -8,12 +8,12 @@ def test_supplier_scorecard_sums_totals_and_labels_latest_month_metrics():
     source = pd.DataFrame([
         {
             "supplier": "Supplier A", "po_month": "2026-01", "orders": 10,
-            "spend": 1000, "late_orders": 2, "late_rate": 0.2,
+            "spend": 1000, "late_orders": 2, "delivery_observed_orders": 10, "late_rate": 0.2,
             "fill_rate": 0.9, "potential_exposure": 50,
         },
         {
             "supplier": "Supplier A", "po_month": "2026-02", "orders": 20,
-            "spend": 2400, "late_orders": 1, "late_rate": 0.05,
+            "spend": 2400, "late_orders": 1, "delivery_observed_orders": 20, "late_rate": 0.05,
             "fill_rate": 0.98, "potential_exposure": 25,
         },
     ])
