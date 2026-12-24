@@ -115,6 +115,8 @@ class GlobalAgentTests(unittest.TestCase):
             )
         self.assertIn("AI agent investigation", result["answer"])
         self.assertIn("Verified: one affected PO.", result["answer"])
+        self.assertIn("Evidence references", result["answer"])
+        self.assertIn("PO-1001", result["answer"])
         prompt_context = answer.call_args.args[1]
         self.assertIn("PAGE-SPECIFIC EVIDENCE CONTEXT", prompt_context)
         self.assertIn("PO-1001", prompt_context)
