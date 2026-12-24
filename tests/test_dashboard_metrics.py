@@ -107,8 +107,6 @@ class ExecutiveDashboardMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["issue_rate"], 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
     def test_issue_rate_uses_unique_po_ids_across_all_issue_groups(self):
         monthly = pd.DataFrame([{"orders": 777, "spend": 1_000_000}])
         findings = pd.DataFrame([
@@ -138,4 +136,8 @@ if __name__ == "__main__":
         )
         self.assertEqual(metrics["transactions_with_issues"], 1)
         self.assertEqual(metrics["issue_rate"], 25)
+
+
+if __name__ == "__main__":
+    unittest.main()
 
