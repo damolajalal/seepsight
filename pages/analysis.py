@@ -36,14 +36,28 @@ def show_chart(data, question, empty_message):
     if data.empty:
         st.info(empty_message)
         return
-    figure = chart_engine.build_chart(data, question, currency=currency)
+    choices = chart_engine.available_chart_types(data, question)
+    selected_view = "Recommended"
+    if len(choices) > 2:
+        _chart_instance += 1
+        selected_view = st.radio(
+            "Visualisation", choices, horizontal=True,
+            key=f"analysis_chart_view_{_chart_instance}",
+            label_visibility="collapsed",
+        )
+    if selected_view == "Table":
+        st.dataframe(data, hide_index=True, use_container_width=True)
+        return
+    requested_type = selected_view.casefold() if selected_view != "Recommended" else None
+    figure = chart_engine.build_chart(
+        data, question, currency=currency, chart_type=requested_type
+    )
     if figure is None:
         st.info("There is not enough comparable information in these records to build this chart yet.")
     else:
         _chart_instance += 1
         st.plotly_chart(
-            figure,
-            use_container_width=True,
+            figure, use_container_width=True,
             key=f"analysis_plotly_chart_{_chart_instance}",
         )
 
