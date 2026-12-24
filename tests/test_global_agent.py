@@ -123,5 +123,18 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("F-1", prompt_context)
 
 
+    def test_bounded_context_preserves_page_evidence_when_retrieval_is_large(self):
+        context = global_agent._compose_agent_context(
+            "R" * 50000,
+            "PO-1001 is visible on the Findings page.",
+            "Verified result for finding F-1.",
+            max_chars=1000,
+        )
+        self.assertLessEqual(len(context), 1000)
+        self.assertIn("PAGE-SPECIFIC EVIDENCE CONTEXT", context)
+        self.assertIn("PO-1001", context)
+        self.assertIn("Verified result for finding F-1", context)
+
+
 if __name__ == "__main__":
     unittest.main()
