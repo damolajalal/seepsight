@@ -69,5 +69,15 @@ class NvidiaNimTests(unittest.TestCase):
             nvidia_nim.build_prompt("Explain", "")
 
 
+    def test_prompt_requires_exact_evidence_references(self):
+        prompt = nvidia_nim.build_prompt(
+            "Explain this finding",
+            "Finding F-1 is linked to purchase order PO-1001.",
+        )
+        self.assertIn("cite the exact evidence table and record identifier", prompt)
+        self.assertIn("Never invent a citation", prompt)
+        self.assertIn("evidence reference is unavailable", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()
