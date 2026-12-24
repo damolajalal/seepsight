@@ -681,9 +681,14 @@ else:
         ordered["severity"].map(rank).fillna(3)
         if "severity" in ordered.columns else 3
     )
+    exposure_column = (
+        "identified_exposure" if "identified_exposure" in ordered.columns
+        else "leakage" if "leakage" in ordered.columns
+        else None
+    )
     ordered["_exposure"] = (
-        pd.to_numeric(ordered["identified_exposure"], errors="coerce").fillna(0)
-        if "identified_exposure" in ordered.columns else 0
+        pd.to_numeric(ordered[exposure_column], errors="coerce").fillna(0).clip(lower=0)
+        if exposure_column else 0
     )
     ordered = ordered.sort_values(["_priority", "_exposure"], ascending=[True, False])
 
