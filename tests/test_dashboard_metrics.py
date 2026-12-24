@@ -33,6 +33,43 @@ class ExecutiveDashboardMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["spend_reviewed"], 1500)
         self.assertEqual(metrics["potential_exposure"], 150)
 
+    def test_raw_engine_leakage_is_used_when_export_alias_is_absent(self):
+        monthly = pd.DataFrame([{"orders": 2, "spend": 500}])
+        findings = pd.DataFrame([
+            {"finding_id": "F1", "finding_type": "Invoice price above PO price", "leakage": 125},
+            {"finding_id": "F2", "finding_type": "Missing delivery date", "leakage": 0},
+        ])
+        metrics = compute_executive_metrics(
+            monthly, findings,
+            pd.DataFrame([{"po_id": "PO-1"}, {"po_id": "PO-2"}]),
+        )
+        self.assertEqual(metrics["potential_exposure"], 125)
+        self.assertEqual(metrics["exposure_summary"]["groups_with_positive_exposure"], 1)
+        self.assertEqual(metrics["exposure_summary"]["groups_without_positive_exposure"], 1)
+
+    def test_identified_exposure_takes_precedence_without_double_counting_leakage(self):
+        findings = pd.DataFrame([
+            {"finding_type": "Invoice price above PO price", "identified_exposure": 100, "leakage": 100},
+            {"finding_type": "Defective goods", "identified_exposure": 0, "leakage": 0},
+        ])
+        breakdown, summary = __import__(
+            "seepsight.dashboard_metrics", fromlist=["build_exposure_breakdown"]
+        ).build_exposure_breakdown(findings)
+        self.assertEqual(float(breakdown["potential_exposure"].sum()), 100)
+        self.assertEqual(summary["groups_with_positive_exposure"], 1)
+        self.assertEqual(summary["groups_without_positive_exposure"], 1)
+
+    def test_zero_exposure_does_not_create_an_invented_defect_valuation(self):
+        findings = pd.DataFrame([
+            {"finding_type": "Defective goods", "leakage": 0},
+            {"finding_type": "Missing defect information", "leakage": 0},
+        ])
+        breakdown, summary = __import__(
+            "seepsight.dashboard_metrics", fromlist=["build_exposure_breakdown"]
+        ).build_exposure_breakdown(findings)
+        self.assertEqual(float(breakdown["potential_exposure"].sum()), 0)
+        self.assertEqual(summary["groups_without_positive_exposure"], 2)
+
     def test_missing_order_evidence_is_not_reported_as_zero_affected(self):
         metrics = compute_executive_metrics(
             pd.DataFrame([{"orders": 10, "spend": 100}]),
