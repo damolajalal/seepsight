@@ -6,7 +6,7 @@ st.set_page_config(
     layout="wide",
 )
 
-from seepsight import auth, ui, workspace  # noqa: E402
+from seepsight import auth, global_agent, ui, workspace  # noqa: E402
 
 
 # Apply the application-wide design system.
@@ -94,7 +94,7 @@ def authenticated_pages():
             ),
             st.Page(
                 "pages/ask.py",
-                title="Ask Seepsight",
+                title="Seepsight AI Agent",
                 icon=":material/chat:",
             ),
             st.Page(
@@ -200,6 +200,12 @@ else:
             st.session_state.pop("mine", None)
             st.session_state.pop("cases", None)
             st.rerun()
+
+    # Render the persistent page-aware agent before the selected page content.
+    global_agent.render(
+        active_workspace,
+        getattr(page, "title", "Current page"),
+    )
 
     # Render the selected workspace page.
     page.run()
