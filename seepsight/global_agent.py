@@ -140,7 +140,7 @@ def _evidence_reference_note(workspace, page_title, max_rows=8):
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
-    verified_answer = verified_answer
+    verified_answer = str(verified.get("answer") or "")
     reference_note = _evidence_reference_note(workspace, page_title)
     verified_answer = (verified_answer + "\n\n" + reference_note).strip()
     account = st.session_state.get("seepsight_auth")
@@ -165,7 +165,7 @@ def _investigate(workspace, question, page_title):
     except Exception:
         authorised = False
     if not authorised or not nvidia_nim.is_configured():
-        return verified
+        return {**verified, "answer": verified_answer}
 
     try:
         retrieval_question = (
@@ -180,7 +180,7 @@ def _investigate(workspace, question, page_title):
         )
         context = str(context or "").strip()
         if not context:
-            return verified
+            return {**verified, "answer": verified_answer}
         page_context = _page_evidence_context(workspace, page_title)
         context += (
             "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
@@ -191,20 +191,20 @@ def _investigate(workspace, question, page_title):
         ai_result = nvidia_nim.answer_question(question, context[:40000])
         ai_text = str(ai_result.get("text") or "").strip()
         if not ai_text:
-            return verified
+            return {**verified, "answer": verified_answer}
         return {
             "answer": (
                 "**AI agent investigation**\n\n"
                 + ai_text
                 + "\n\n**Seepsight verified result**\n\n"
-                + str(verified.get("answer") or "")
+                + verified_answer
             ),
             "table": verified.get("table"),
         }
     except Exception:
         return {
             "answer": (
-                str(verified.get("answer") or "")
+                verified_answer
                 + "\n\n**AI reasoning was unavailable.** "
                 + "The verified Seepsight result is unchanged."
             ),
