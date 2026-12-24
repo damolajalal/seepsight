@@ -253,6 +253,40 @@ st.caption(
     "Financial exposure and held order value are separate measures and should not be added together."
 )
 
+with st.expander("Understand potential financial exposure", expanded=bool(exposure == 0 and issue_count)):
+    exposure_summary = metrics["exposure_summary"]
+    exposure_breakdown = metrics["exposure_breakdown"]
+    if exposure_summary["groups_with_positive_exposure"]:
+        st.write(
+            f"{exposure_summary['groups_with_positive_exposure']:,} finding group(s) "
+            f"have a positive recorded monetary amount."
+        )
+    else:
+        st.warning(
+            "No positive monetary amount is recorded against the current finding groups. "
+            "This does not mean the findings have no financial impact: some are operational "
+            "or data-quality issues, while others may need invoice, receipt, quantity, unit, "
+            "currency or valuation evidence before they can be quantified."
+        )
+    st.caption(
+        f"{exposure_summary['groups_without_positive_exposure']:,} finding group(s) "
+        "have no positive exposure amount recorded. See the breakdown to distinguish "
+        "finding types; do not interpret this count as confirmed zero loss."
+    )
+    if not exposure_breakdown.empty:
+        display_exposure = exposure_breakdown.rename(columns={
+            "finding_type": "Finding type",
+            "finding_groups": "Finding groups",
+            "groups_with_positive_exposure": "Groups with positive exposure",
+            "groups_without_positive_exposure": "Groups without positive exposure",
+            "potential_exposure": "Recorded potential exposure",
+        })
+        st.dataframe(display_exposure, hide_index=True, use_container_width=True)
+    st.caption(
+        "Amounts are evidence-based review estimates, not confirmed losses or recovered cash. "
+        "Operational findings are not assigned invented monetary values."
+    )
+
 
 # =========================================================
 # 5. PURCHASING ACTIVITY CHARTS
