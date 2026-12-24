@@ -160,6 +160,10 @@ def render(workspace, page_title):
             st.caption(
                 f"Current page: {page_title} · Evidence-grounded company-workspace investigation"
             )
+            st.caption(
+                "Deterministic Seepsight analysis is always used first. External AI reasoning "
+                "is available only when the company has explicitly authorised it and the model is configured."
+            )
         with right:
             st.page_link("pages/ask.py", label="Full agent", icon=":material/open_in_new:")
         with st.form(f"{state_key}_form", clear_on_submit=True):
