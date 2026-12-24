@@ -702,8 +702,12 @@ def mapping_candidates(df, fields=None, top_n=3):
                     score = max(score, 1.02)
                 elif field == "quantity_received" and header_key in receipt_headers:
                     score *= 0.35
-            candidates.append({"column": col, "confidence": round(float(score), 3),
-                               "name_score": round(float(ns), 3), "content_fit": round(float(fit), 3)})
+            # Confidence is a probability-like match score; prioritisation
+            # bonuses must never produce an impossible value above 100%.
+            score = min(max(float(score), 0.0), 1.0)
+            candidates.append({"column": col, "confidence": round(score, 3),
+                               "name_score": round(min(max(float(ns), 0.0), 1.0), 3),
+                               "content_fit": round(min(max(float(fit), 0.0), 1.0), 3)})
         ranked[field] = sorted(candidates, key=lambda x: x["confidence"], reverse=True)[:top_n]
     return ranked
 
