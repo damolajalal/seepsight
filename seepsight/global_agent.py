@@ -79,18 +79,53 @@ def _page_summary(workspace, page_title):
     }
 
 
+def _page_evidence_context(workspace, page_title, max_rows=8):
+    """Format a bounded, page-specific evidence snapshot with traceable row IDs."""
+    frames = _page_frames(workspace, page_title)
+    if not frames:
+        return (
+            f"Current page: {page_title}. "
+            "No populated page-specific summary tables are available."
+        )
+    sections = [f"Current Seepsight page: {page_title}."]
+    for name, frame in frames.items():
+        view = frame.head(max_rows).copy()
+        sections.append(
+            f"Page data area: {name}. Showing {len(view)} of {len(frame)} available rows."
+        )
+        sections.append("Available fields: " + ", ".join(str(col) for col in view.columns[:20]))
+        id_columns = [
+            col for col in (
+                "finding_id", "po_id", "order_id", "supplier_id",
+                "supplier", "product", "item", "month", "period",
+            ) if col in view.columns
+        ]
+        if id_columns:
+            view = view[id_columns + [col for col in view.columns if col not in id_columns][:12]]
+        sections.append(view.to_string(index=False, max_rows=max_rows, max_cols=16))
+    return "\\n\\n".join(sections)
+
+
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
     account = st.session_state.get("seepsight_auth")
     account = account if isinstance(account, dict) else {}
-    company_id = str(workspace.get("company_id") or account.get("company_id") or "").strip()
+    authenticated_company_id = str(account.get("company_id") or "").strip()
+    workspace_company_id = str(workspace.get("company_id") or "").strip()
     uid = str(account.get("uid") or "").strip()
 
-    # Never send demo data or company evidence to an external model without
-    # the same explicit company-level authorisation used by the full agent.
-    if workspace.get("demo_mode") or not company_id or not uid:
+    # Fail closed if the active workspace does not belong to the signed-in
+    # company. Never use a workspace-supplied ID as a substitute for auth.
+    if (
+        workspace.get("demo_mode")
+        or not authenticated_company_id
+        or not workspace_company_id
+        or workspace_company_id != authenticated_company_id
+        or not uid
+    ):
         return verified
+    company_id = authenticated_company_id
     try:
         authorised = bool(nvidia_authorization.get_authorization(uid, company_id))
     except Exception:
@@ -112,8 +147,11 @@ def _investigate(workspace, question, page_title):
         context = str(context or "").strip()
         if not context:
             return verified
+        page_context = _page_evidence_context(workspace, page_title)
         context += (
-            "\n\nDeterministic Seepsight result (verified calculation):\n"
+            "\\n\\nPAGE-SPECIFIC EVIDENCE CONTEXT:\\n"
+            + page_context
+            + "\\n\\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\\n"
             + str(verified.get("answer") or "")
         )
         ai_result = nvidia_nim.answer_question(question, context[:40000])
@@ -122,9 +160,9 @@ def _investigate(workspace, question, page_title):
             return verified
         return {
             "answer": (
-                "**AI agent investigation**\n\n"
+                "**AI agent investigation**\\n\\n"
                 + ai_text
-                + "\n\n**Seepsight verified result**\n\n"
+                + "\\n\\n**Seepsight verified result**\\n\\n"
                 + str(verified.get("answer") or "")
             ),
             "table": verified.get("table"),
@@ -133,8 +171,8 @@ def _investigate(workspace, question, page_title):
         return {
             "answer": (
                 str(verified.get("answer") or "")
-                + "\n\n**AI reasoning was unavailable.** "
-                + " The verified Seepsight result is unchanged."
+                + "\\n\\n**AI reasoning was unavailable.** "
+                + "The verified Seepsight result is unchanged."
             ),
             "table": verified.get("table"),
         }
