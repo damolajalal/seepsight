@@ -113,8 +113,11 @@ else:
         trend_data = trend_data.dropna(subset=[date_column])
         trend_data = trend_data[trend_data["po_id"].ne("")]
         if not trend_data.empty:
+            # Assign each PO to one canonical month so monthly totals reconcile
+            # with the unique affected-transaction KPI, even if evidence rows
+            # carry conflicting dates for the same purchase order.
+            trend_data = trend_data.sort_values(date_column).drop_duplicates("po_id", keep="first")
             trend_data["month"] = trend_data[date_column].dt.to_period("M").dt.to_timestamp()
-            trend_data = trend_data.drop_duplicates(["month", "po_id"])
             monthly_issues = (
                 trend_data.groupby("month")["po_id"].nunique()
                 .rename("affected_transactions").reset_index()
@@ -131,18 +134,27 @@ else:
     else:
         st.caption("A time trend will appear when the analysis includes purchase-order dates and order IDs.")
 
-    if {"finding_type", "identified_exposure"}.issubset(findings_chart.columns):
-        exposure_chart = findings_chart[["finding_type", "identified_exposure"]].copy()
-        exposure_chart["identified_exposure"] = pd.to_numeric(
-            exposure_chart["identified_exposure"], errors="coerce"
+    exposure_column = (
+        "identified_exposure" if "identified_exposure" in findings_chart.columns
+        else "leakage" if "leakage" in findings_chart.columns
+        else None
+    )
+    if exposure_column and "finding_type" in findings_chart.columns:
+        exposure_chart = findings_chart[["finding_type", exposure_column]].copy()
+        exposure_chart[exposure_column] = pd.to_numeric(
+            exposure_chart[exposure_column], errors="coerce"
         ).fillna(0)
-        exposure_by_type = exposure_chart.groupby("finding_type")["identified_exposure"].sum()
-        if exposure_by_type.abs().sum() > 0:
+        # Only positive recorded amounts contribute to potential exposure.
+        exposure_chart[exposure_column] = exposure_chart[exposure_column].clip(lower=0)
+        exposure_by_type = exposure_chart.groupby("finding_type")[exposure_column].sum()
+        if exposure_by_type.sum() > 0:
             st.markdown("**Potential exposure by issue type**")
             st.bar_chart(exposure_by_type.sort_values(ascending=False), height=260)
             st.caption(f"Amounts shown in {currency}; verify supporting transactions before treating them as losses.")
         else:
-            st.caption("No recorded potential exposure values are available for charting.")
+            st.caption("No positive recorded potential exposure values are available for charting.")
+    else:
+        st.caption("Potential exposure by issue type is unavailable because no supported exposure field was recorded.")
 
     exposure = w.get("exposure")
     if isinstance(exposure, pd.DataFrame) and {"supplier", "total"}.issubset(exposure.columns):
