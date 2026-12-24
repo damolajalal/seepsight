@@ -39,7 +39,7 @@ def _page_frames(workspace, page_title):
 def _is_page_summary(question):
     text = str(question or "").casefold()
     return bool(re.search(
-        r"\\b(this page|the page|this screen|what am i looking at|summari[sz]e this|explain this page)\\b",
+        r"\b(this page|the page|this screen|what am i looking at|summari[sz]e this|explain this page)\b",
         text,
     ))
 
