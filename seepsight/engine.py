@@ -786,6 +786,9 @@ def detect_dataset_type(df, filename=""):
                    if any(signal in h or h in signal for h in header_tokens if h))
         file_hit = sum(1 for signal in signals if signal in file_token)
         score = (hits / max(len(signals), 1)) * 0.85 + (file_hit / max(len(signals), 1)) * 0.15
+        # Keep the displayed signal within a valid probability-like range even
+        # if future scoring weights or registry definitions change.
+        score = min(max(float(score), 0.0), 1.0)
         results.append({"dataset": kind, "label": spec["label"], "confidence": round(score, 3),
                         "header_hits": hits, "filename_hits": file_hit})
     return sorted(results, key=lambda x: x["confidence"], reverse=True)
