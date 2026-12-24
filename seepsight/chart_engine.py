@@ -49,7 +49,7 @@ def _clean(frame):
     return result
 
 
-def select_chart(frame, question=""):
+def select_chart(frame, question="", chart_type=None):
     """Choose one chart from the data structure and question intent."""
     data = _clean(frame)
     if data.empty:
@@ -66,6 +66,20 @@ def select_chart(frame, question=""):
     benchmark = _column(data, "benchmark")
     x = _column(data, "x")
     y = _column(data, "y")
+
+    requested = str(chart_type or "").strip().casefold()
+    group = supplier or product or issue
+    value = exposure or spend or count or actual
+    if requested:
+        if requested == "line":
+            return "line" if date and value else None
+        if requested == "bar":
+            return "bar" if group and value else None
+        if requested == "donut":
+            return "donut" if group and value else None
+        if requested == "scatter":
+            return "scatter" if x and y and x != y else None
+        return None
 
     if any(t in q for t in ("flow", "from supplier to", "sankey")):
         return "sankey" if supplier and product and issue and exposure else None
@@ -104,10 +118,10 @@ def select_chart(frame, question=""):
     return None
 
 
-def build_chart(frame, question="", currency="NGN", title=None):
+def build_chart(frame, question="", currency="NGN", title=None, chart_type=None):
     """Build a Plotly figure only when the data supports the selected visual."""
     data = _clean(frame)
-    kind = select_chart(data, question)
+    kind = select_chart(data, question, chart_type=chart_type)
     if kind is None:
         return None
     date = _column(data, "date")
@@ -264,6 +278,33 @@ def build_chart(frame, question="", currency="NGN", title=None):
     )
     return fig
 
+
+
+def available_chart_types(frame, question=""):
+    """Return chart choices supported by the supplied fields.
+
+    Time-series data is deliberately limited to line charts so monthly/yearly
+    trends are not misrepresented as categorical bars.
+    """
+    data = _clean(frame)
+    if data.empty:
+        return ["Recommended", "Table"]
+    date = _column(data, "date")
+    supplier = _column(data, "supplier")
+    product = _column(data, "product")
+    issue = _column(data, "issue")
+    group = supplier or product or issue
+    value = _column(data, "exposure") or _column(data, "spend") or _column(data, "count") or _column(data, "actual")
+    x, y = _column(data, "x"), _column(data, "y")
+    choices = ["Recommended"]
+    if date and value:
+        choices.append("Line")
+    elif group and value:
+        choices.extend(["Bar", "Donut"])
+        if x and y and x != y:
+            choices.append("Scatter")
+    choices.append("Table")
+    return choices
 
 def chart_title(question, kind=None):
     clean = re.sub(r"\s+", " ", str(question or "").strip())
