@@ -27,6 +27,88 @@ def _period(frame, column):
     return values
 
 
+def aggregate_time_granularity(frame, granularity="Monthly", period_column=None):
+    """Aggregate procurement history into one consistent monthly or yearly axis.
+
+    Monetary/count totals are summed. Rates and averages use quantity/order
+    weighted averages where a suitable denominator exists, otherwise a mean.
+    Supplier, product, unit, currency, branch and category dimensions are kept
+    separate so incompatible records are never blended.
+    """
+    if not isinstance(frame, pd.DataFrame) or frame.empty:
+        return pd.DataFrame()
+    mode = str(granularity or "Monthly").strip().casefold()
+    if mode not in {"monthly", "yearly"}:
+        raise ValueError("granularity must be 'Monthly' or 'Yearly'")
+    period_column = period_column or _column(
+        frame, ("po_month", "month", "period", "date")
+    )
+    if not period_column or period_column not in frame.columns:
+        return pd.DataFrame()
+
+    data = frame.copy()
+    data["_parsed_period"] = pd.to_datetime(data[period_column], errors="coerce")
+    data = data.dropna(subset=["_parsed_period"]).copy()
+    if data.empty:
+        return pd.DataFrame()
+    frequency = "M" if mode == "monthly" else "Y"
+    data["_time_bucket"] = data["_parsed_period"].dt.to_period(frequency).dt.to_timestamp()
+
+    dimensions = [
+        column for column in (
+            "supplier", "supplier_name", "vendor", "product", "product_id",
+            "sku", "category", "unit_of_measure", "currency", "branch",
+            "branch_id", "warehouse",
+        )
+        if column in data.columns and column != period_column
+    ]
+    numeric_columns = [
+        column for column in data.columns
+        if column not in {period_column, "_parsed_period", "_time_bucket", *dimensions}
+        and pd.api.types.is_numeric_dtype(data[column])
+    ]
+    group_keys = dimensions + ["_time_bucket"]
+    records = []
+    for key, group in data.groupby(group_keys, dropna=False, sort=True):
+        key_values = key if isinstance(key, tuple) else (key,)
+        record = dict(zip(group_keys, key_values))
+        for column in numeric_columns:
+            values = pd.to_numeric(group[column], errors="coerce")
+            name = str(column).casefold()
+            is_average = (
+                name.startswith("avg_") or "average" in name
+                or name.endswith("_rate") or name == "fill_rate"
+                or "unit_price" in name or "volatility" in name
+            )
+            if is_average:
+                weight_column = (
+                    "ordered_qty" if any(term in name for term in ("price", "fill", "shortfall"))
+                    else "orders"
+                )
+                weights = (
+                    pd.to_numeric(group[weight_column], errors="coerce").clip(lower=0)
+                    if weight_column in group.columns
+                    else pd.Series(1.0, index=group.index)
+                )
+                valid = values.notna() & weights.notna() & weights.gt(0)
+                record[column] = (
+                    float((values[valid] * weights[valid]).sum() / weights[valid].sum())
+                    if valid.any() else (float(values.mean()) if values.notna().any() else float("nan"))
+                )
+            else:
+                record[column] = float(values.sum()) if values.notna().any() else float("nan")
+        records.append(record)
+
+    result = pd.DataFrame(records)
+    if result.empty:
+        return result
+    result[period_column] = result["_time_bucket"].dt.strftime(
+        "%Y-%m" if mode == "monthly" else "%Y"
+    )
+    result = result.drop(columns=["_time_bucket"])
+    return result.sort_values(dimensions + [period_column]).reset_index(drop=True)
+
+
 def _money(currency, value):
     return f"{currency} {float(value):,.2f}"
 
