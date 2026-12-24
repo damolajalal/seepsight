@@ -72,6 +72,10 @@ def build_prompt(question, verified_evidence):
         "exactly as shown. Do not add numeric claims that are not explicitly present in the evidence.\n"
         "Distinguish recorded facts from interpretation. Explain the business implication, identify "
         "what the evidence does not establish, and recommend practical next checks.\n"
+        "For every material finding, cite the exact evidence table and record identifier "
+        "(for example finding_id, po_id, order_id, invoice_id or supplier name) exactly as supplied. "
+        "Never invent a citation, identifier or source reference. If no traceable identifier is "
+        "available, explicitly say that the evidence reference is unavailable.\n"
         "Never treat missing data or skipped checks as proof that there is no risk.\n"
         "Use concise, professional English and clear Markdown headings where useful.\n\n"
         "USER QUESTION:\n" + str(question or "").strip()[:500]
