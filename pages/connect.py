@@ -962,6 +962,42 @@ if result and st.session_state.get("connect_check_signature") == check_signature
         else:
             st.write("No additional data-quality warnings were returned by the current checks.")
 
+        # Show the parsed dates behind date-sequence warnings so users can
+        # verify the affected source records before changing date interpretation.
+        date_findings = result.get("findings")
+        date_ledger = result.get("ledger")
+        if (
+            isinstance(date_findings, pd.DataFrame)
+            and not date_findings.empty
+            and isinstance(date_ledger, pd.DataFrame)
+            and {"po_id", "po_date", "received_date"}.issubset(date_ledger.columns)
+        ):
+            invalid_dates = date_findings[
+                date_findings["finding_type"].eq("Invalid delivery date sequence")
+            ]
+            affected_ids = set()
+            for _, finding in invalid_dates.iterrows():
+                ids = finding.get("po_ids")
+                if isinstance(ids, (list, tuple, set)):
+                    affected_ids.update(str(value) for value in ids if value is not None)
+                elif pd.notna(finding.get("po_id")):
+                    affected_ids.add(str(finding.get("po_id")))
+            if affected_ids:
+                affected = date_ledger[
+                    date_ledger["po_id"].astype(str).isin(affected_ids)
+                ]
+                columns = [
+                    name for name in ("po_id", "supplier", "product", "po_date", "received_date")
+                    if name in affected.columns
+                ]
+                with st.expander("Inspect purchase orders with date-sequence warnings"):
+                    st.dataframe(affected[columns], hide_index=True, use_container_width=True)
+                    st.caption(
+                        "These are dates after the selected date format was applied. "
+                        "Compare them with the original source cells before changing DMY/MDY "
+                        "and rerunning the analysis."
+                    )
+
         st.markdown("**Available procurement checks**")
         for detector, status in quality.get("detectors", {}).items():
             label = plain.CHECK_LABELS.get(detector, detector)
