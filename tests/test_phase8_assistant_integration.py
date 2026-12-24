@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Phase8AssistantIntegrationTests(unittest.TestCase):
-    def test_assistant_is_part_of_ask_seepsight_navigation(self):
+    def test_assistant_is_named_and_available_globally(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
         page_paths = {
@@ -26,7 +26,10 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
         # destinations in the authenticated workspace navigation.
         self.assertIn("pages/ask.py", page_paths)
         self.assertIn("pages/ask_hybrid.py", page_paths)
-        self.assertIn('title="Ask Seepsight"', source)
+        self.assertIn('title="Seepsight AI Agent"', source)
+        self.assertIn("global_agent.render(", source)
+        agent_source = (ROOT / "seepsight/global_agent.py").read_text(encoding="utf-8")
+        self.assertIn('st.page_link("pages/ask.py"', agent_source)
         self.assertIn('title="Ask Gemini Hybrid AI"', source)
 
     def test_nvidia_retrieval_is_scoped_to_active_company(self):
