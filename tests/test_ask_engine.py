@@ -229,6 +229,37 @@ class AskEngineTests(unittest.TestCase):
                 self.assertIn(expected, result["answer"])
                 self.assertNotIn("I found 3 procurement finding(s)", result["answer"])
 
+    def test_zero_exposure_is_explained_instead_of_ranking_zero_as_impact(self):
+        workspace = {
+            "cur": "NGN",
+            "findings": pd.DataFrame([
+                {"finding_type": "Defective goods", "identified_exposure": 0},
+                {"finding_type": "Missing delivery date", "identified_exposure": 0},
+            ]),
+            "log": {"detectors": {}},
+        }
+        result = answer_question(
+            workspace, "Which issue types contribute the most exposure?"
+        )
+        self.assertIn("No positive monetary exposure is recorded", result["answer"])
+        self.assertIn("not proof that the financial impact is zero", result["answer"])
+        self.assertIsNotNone(result["table"])
+
+    def test_raw_leakage_field_supports_exposure_question(self):
+        workspace = {
+            "cur": "NGN",
+            "findings": pd.DataFrame([
+                {"finding_type": "Invoice price above PO price", "leakage": 2500},
+                {"finding_type": "Missing delivery date", "leakage": 0},
+            ]),
+            "log": {"detectors": {}},
+        }
+        result = answer_question(
+            workspace, "Which issue types contribute the most exposure?"
+        )
+        self.assertIn("Invoice price above PO price", result["answer"])
+        self.assertIn("NGN 2,500.00", result["answer"])
+
     def test_unqualified_findings_count_remains_workspace_wide(self):
         result = answer_question(self.workspace, "How many findings were found?")
         self.assertIn("I found 3 procurement finding(s)", result["answer"])
