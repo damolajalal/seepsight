@@ -47,7 +47,7 @@ def show_chart(data, question, empty_message):
         )
     if selected_view == "Table":
         st.dataframe(data, hide_index=True, use_container_width=True)
-        return
+        return True
     requested_type = selected_view.casefold() if selected_view != "Recommended" else None
     figure = chart_engine.build_chart(
         data, question, currency=currency, chart_type=requested_type
@@ -60,6 +60,7 @@ def show_chart(data, question, empty_message):
             figure, use_container_width=True,
             key=f"analysis_plotly_chart_{_chart_instance}",
         )
+    return False
 
 monthly = frame("monthly")
 findings = frame("findings")
@@ -120,21 +121,21 @@ with tabs[1]:
 
 with tabs[2]:
     st.markdown("### Issue patterns")
-    show_chart(findings, "which issue types contribute the most exposure", "No finding records are available.")
-    if not findings.empty:
+    table_selected = show_chart(findings, "which issue types contribute the most exposure", "No finding records are available.")
+    if not findings.empty and not table_selected:
         st.dataframe(findings, hide_index=True, use_container_width=True)
 
 with tabs[3]:
     st.markdown("### Commodity performance")
-    show_chart(commodity_month, "commodity buying price trend over time", "No comparable commodity records are available.")
-    if not commodity_month.empty:
+    table_selected = show_chart(commodity_month, "commodity buying price trend over time", "No comparable commodity records are available.")
+    if not commodity_month.empty and not table_selected:
         st.dataframe(commodity_month, hide_index=True, use_container_width=True)
 
 with tabs[4]:
     st.markdown("### Supplier performance and exposure")
-    show_chart(supplier_exposure, "which suppliers have the highest potential exposure", "Supplier exposure is not available.")
+    exposure_table_selected = show_chart(supplier_exposure, "which suppliers have the highest potential exposure", "Supplier exposure is not available.")
     show_chart(supplier_month, "supplier performance over time", "Supplier performance history is not available.")
-    if not supplier_exposure.empty:
+    if not supplier_exposure.empty and not exposure_table_selected:
         st.dataframe(supplier_exposure, hide_index=True, use_container_width=True)
 
 with tabs[5]:
