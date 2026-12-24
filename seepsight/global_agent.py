@@ -148,7 +148,7 @@ def _evidence_reference_note(workspace, page_title, max_rows=8):
     frames = _page_frames(workspace, page_title)
     evidence = frames.get("evidence")
     if not isinstance(evidence, pd.DataFrame) or evidence.empty:
-        return "Evidence references: no populated evidence table is available on this page."
+        return ""
     identifier_columns = [
         column for column in (
             "finding_id", "po_id", "order_id", "invoice_id",
@@ -156,7 +156,7 @@ def _evidence_reference_note(workspace, page_title, max_rows=8):
         ) if column in evidence.columns
     ]
     if not identifier_columns:
-        return "Evidence references: the available evidence rows contain no recognised record identifiers."
+        return ""
     references = evidence[identifier_columns].drop_duplicates().head(max_rows)
     lines = [
         "; ".join(
@@ -168,7 +168,7 @@ def _evidence_reference_note(workspace, page_title, max_rows=8):
     ]
     lines = [line for line in lines if line]
     if not lines:
-        return "Evidence references: no non-empty record identifiers were recorded."
+        return ""
     coverage = f"Showing {len(references)} of {len(evidence)} available evidence rows."
     return "Evidence references (exact identifiers from the current page):\n- " + "\n- ".join(lines) + "\n" + coverage
 
@@ -193,7 +193,7 @@ def _investigate(workspace, question, page_title):
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
     reference_note = _evidence_reference_note(workspace, page_title)
-    verified_answer = (verified_answer + "\n\n" + reference_note).strip()
+    verified_answer = (verified_answer + "\n\n" + reference_note).strip() if reference_note else verified_answer
     account = st.session_state.get("seepsight_auth")
     account = account if isinstance(account, dict) else {}
     authenticated_company_id = str(account.get("company_id") or "").strip()
