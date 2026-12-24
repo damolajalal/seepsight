@@ -273,6 +273,20 @@ with st.expander("Understand potential financial exposure", expanded=bool(exposu
         "have no positive exposure amount recorded. See the breakdown to distinguish "
         "finding types; do not interpret this count as confirmed zero loss."
     )
+    if metrics.get("value_for_review") is not None and metrics["value_for_review"] > 0:
+        st.metric(
+            "Recorded purchase value of defective goods for review",
+            ui.money(cur, metrics["value_for_review"]),
+            help=(
+                "Recorded PO unit price multiplied by valid defective units. "
+                "This is a review value, not confirmed loss, because rejection, "
+                "payment, replacement and supplier credit outcomes are not established."
+            ),
+        )
+        st.caption(
+            "This quality-related review value is shown separately and is not added "
+            "to potential financial exposure."
+        )
     if not exposure_breakdown.empty:
         display_exposure = exposure_breakdown.rename(columns={
             "finding_type": "Finding type",
