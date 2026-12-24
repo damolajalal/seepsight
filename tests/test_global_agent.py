@@ -28,7 +28,7 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("Overview", result["answer"])
         table = result["table"]
         self.assertEqual(set(table["Data area"]), {"Monthly", "Findings"})
-        self.assertEqual(int(table.loc[table["Data area"] == "Findings", "Records"].iloc[0]), 2)
+        self.assertEqual(int(table.loc[table["Data area"] == "Findings", "Records available"].iloc[0]), 2)
 
     def test_page_summary_intent_is_detected_without_matching_unrelated_questions(self):
         self.assertTrue(_is_page_summary("Can you explain this page?"))
