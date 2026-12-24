@@ -67,5 +67,28 @@ class ChartSelectionTests(unittest.TestCase):
         self.assertIsNone(chart_engine.build_chart(frame, "Show supplier to commodity to issue flow"))
 
 
+    def test_time_series_choices_keep_line_and_table_not_bar(self):
+        frame = pd.DataFrame({"po_month": ["2026-02", "2026-01"], "spend": [200, 100]})
+        self.assertEqual(chart_engine.available_chart_types(frame, "spend trend over time"), ["Recommended", "Line", "Table"])
+        figure = chart_engine.build_chart(frame, "spend trend over time", chart_type="line")
+        self.assertEqual(list(figure.data[0].x), ["2026-01", "2026-02"])
+
+    def test_non_temporal_supplier_comparison_offers_supported_chart_views(self):
+        frame = pd.DataFrame({"supplier": ["A", "B"], "exposure": [100, 250]})
+        self.assertEqual(chart_engine.available_chart_types(frame, "supplier exposure"), ["Recommended", "Bar", "Donut", "Table"])
+        self.assertIsNotNone(chart_engine.build_chart(frame, "supplier exposure", chart_type="bar"))
+        self.assertIsNotNone(chart_engine.build_chart(frame, "supplier exposure", chart_type="donut"))
+
+    def test_chart_type_override_rejects_unsupported_data(self):
+        frame = pd.DataFrame({"supplier": ["A"], "exposure": [100]})
+        self.assertIsNone(chart_engine.build_chart(frame, "supplier exposure", chart_type="line"))
+
+    def test_temporal_chart_options_do_not_offer_categorical_bar(self):
+        frame = pd.DataFrame({"po_month": ["2026-01", "2026-02"], "supplier": ["A", "A"], "spend": [100, 200]})
+        choices = chart_engine.available_chart_types(frame, "supplier spend trend over time")
+        self.assertIn("Line", choices)
+        self.assertNotIn("Bar", choices)
+
+
 if __name__ == "__main__":
     unittest.main()
