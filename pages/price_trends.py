@@ -113,13 +113,13 @@ else:
         )
         raw_observations["Period"] = raw_observations["Observed on"].dt.year.astype(str)
         summary = (
-            raw_observations.groupby("Period", as_index=False)
-            .agg(
-                **{
-                    "Median unit price": ("Price", "median"),
-                    "Observations": ("Price", "size"),
-                }
-            )
+            raw_observations.groupby("Period")["Price"]
+            .agg(["median", "count"])
+            .reset_index()
+            .rename(columns={
+                "median": "Median unit price",
+                "count": "Observations",
+            })
             .sort_values("Period")
         )
     else:
