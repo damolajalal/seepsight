@@ -1059,7 +1059,9 @@ def detect(led, config=None):
             if quantity <= 0 or pd.isna(defects_value):
                 continue
             defects = safe_amount(defects_value)
-            if defects <= 0:
+            # Do not turn impossible source quantities into quality findings.
+            # quality_report separately surfaces these rows for data correction.
+            if defects <= 0 or defects > quantity:
                 continue
             defect_rate = defects / quantity
             if defect_rate >= float(cfg["defect_high_rate"]):
