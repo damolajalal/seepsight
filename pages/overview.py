@@ -330,11 +330,11 @@ with left:
                     height=250,
                     color="#47796B",
                 )
-                st.caption(f"Total reviewed across available months: {ui.money(cur, spend)}")
+                st.caption(f"Total reviewed across available periods: {ui.money(cur, spend)}")
             else:
                 st.caption("Spend values are not available for charting.")
         else:
-            st.caption("Monthly spend information is not available in the connected records.")
+            st.caption("Trend spend information is not available in the connected records.")
 
 with right:
     with st.container(border=True):
@@ -349,11 +349,11 @@ with right:
                     height=250,
                     color="#D18A58",
                 )
-                st.caption(f"{int(orders_chart['orders'].sum()):,} orders represented in the monthly trend.")
+                st.caption(f"{int(orders_chart['orders'].sum()):,} orders represented in the {trend_granularity.casefold()} trend.")
             else:
                 st.caption("Order counts are not available for charting.")
         else:
-            st.caption("Monthly order information is not available in the connected records.")
+            st.caption("Trend order information is not available in the connected records.")
 
 
 # =========================================================
