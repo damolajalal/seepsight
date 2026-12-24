@@ -683,7 +683,12 @@ for filename, frame in raw.items():
     guessed_label = DATASET_LABELS.get(guessed, DATASET_LABELS["orders"])
     with st.container(border=True):
         st.write(f"**{filename}**")
-        st.caption(f"{len(frame):,} rows · {len(frame.columns):,} columns · suggested: {guessed_label} ({confidence:.0%} signal)")
+        confidence_value = pd.to_numeric(pd.Series([confidence]), errors="coerce").iloc[0]
+        confidence_value = 0.0 if pd.isna(confidence_value) else max(0.0, min(1.0, float(confidence_value)))
+        st.caption(
+            f"{len(frame):,} rows · {len(frame.columns):,} columns · "
+            f"suggested: {guessed_label} ({confidence_value:.0%} recognition signal)"
+        )
         saved_kind = saved_file_kinds.get(filename)
         if saved_kind in DATASET_LABELS:
             chosen_label = st.selectbox(
@@ -725,7 +730,11 @@ for filename, frame in raw.items():
                 "any receipt, invoice, supplier, payment or contract fields in it."
             )
         if len(ranked) > 1:
-            alternatives = ", ".join(f"{DATASET_LABELS[item['dataset']]} {item['confidence']:.0%}" for item in ranked[:3])
+            alternatives = ", ".join(
+                f"{DATASET_LABELS[item['dataset']]} "
+                f"{max(0.0, min(1.0, float(item.get('confidence', 0) or 0))):.0%}"
+                for item in ranked[:3]
+            )
             st.caption(f"Other recognition signals: {alternatives}")
 
 # Every recognised dataset type is now an ingestible input. The orders table
@@ -1012,7 +1021,9 @@ if result and st.session_state.get("connect_check_signature") == check_signature
                 mapping_rows.append({
                     "Seepsight field": plain.FIELD_LABELS.get(field.split(".")[-1], field),
                     "Source column": info.get("column"),
-                    "Confidence": f"{float(info.get('confidence', 0)):.0%}",
+                    "Confidence": (
+                        f"{max(0.0, min(1.0, float(info.get('confidence', 0) or 0))):.0%}"
+                    ),
                     "Mapping source": info.get("source", "automatic"),
                 })
             if mapping_rows:
