@@ -137,6 +137,21 @@ def _evidence_reference_note(workspace, page_title, max_rows=8):
     return "Evidence references (exact identifiers from the current page):\n- " + "\n- ".join(lines) + "\n" + coverage
 
 
+
+def _compose_agent_context(retrieval_context, page_context, verified_answer, max_chars=40000):
+    """Keep page evidence and deterministic results inside the bounded model context."""
+    priority_context = (
+        "\\n\\nPAGE-SPECIFIC EVIDENCE CONTEXT:\\n"
+        + str(page_context or "")
+        + "\\n\\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\\n"
+        + str(verified_answer or "")
+    )
+    priority_context = priority_context[-min(30000, max_chars):]
+    retrieval_budget = max(0, max_chars - len(priority_context))
+    return str(retrieval_context or "")[:retrieval_budget] + priority_context
+
+
+
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
@@ -182,18 +197,9 @@ def _investigate(workspace, question, page_title):
         if not context:
             return {**verified, "answer": verified_answer}
         page_context = _page_evidence_context(workspace, page_title)
-        priority_context = (
-            "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
-            + page_context
-            + "\n\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
-            + verified_answer
-        )
-        # Reserve space for the page-specific rows and verified calculation;
-        # otherwise a full retrieval context could truncate the very context
-        # that makes this investigation page-aware.
-        priority_context = priority_context[-30000:]
-        retrieval_budget = max(0, 40000 - len(priority_context))
-        bounded_context = context[:retrieval_budget] + priority_context
+        # Reserve space for page rows and deterministic results so a full
+        # retrieval context cannot truncate the context that makes this page-aware.
+        bounded_context = _compose_agent_context(context, page_context, verified_answer)
         ai_result = nvidia_nim.answer_question(question, bounded_context)
         ai_text = str(ai_result.get("text") or "").strip()
         if not ai_text:
