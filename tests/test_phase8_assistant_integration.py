@@ -32,6 +32,13 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
         self.assertIn('st.page_link("pages/ask.py"', agent_source)
         self.assertIn('title="Ask Gemini Hybrid AI"', source)
 
+
+    def test_global_agent_renders_before_selected_page_content(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertLess(source.index("global_agent.render("), source.index("page.run()"))
+        self.assertIn("page_title", source[source.index("global_agent.render("):source.index("global_agent.render(") + 300])
+
+
     def test_nvidia_retrieval_is_scoped_to_active_company(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
