@@ -106,9 +106,43 @@ def _page_evidence_context(workspace, page_title, max_rows=8):
     return "\n\n".join(sections)
 
 
+
+def _evidence_reference_note(workspace, page_title, max_rows=8):
+    """Return exact identifiers from page evidence without inventing references."""
+    frames = _page_frames(workspace, page_title)
+    evidence = frames.get("evidence")
+    if not isinstance(evidence, pd.DataFrame) or evidence.empty:
+        return "Evidence references: no populated evidence table is available on this page."
+    identifier_columns = [
+        column for column in (
+            "finding_id", "po_id", "order_id", "invoice_id",
+            "receipt_id", "supplier_id", "supplier",
+        ) if column in evidence.columns
+    ]
+    if not identifier_columns:
+        return "Evidence references: the available evidence rows contain no recognised record identifiers."
+    references = evidence[identifier_columns].drop_duplicates().head(max_rows)
+    lines = [
+        "; ".join(
+            f"{column}={str(row[column]).strip()}"
+            for column in identifier_columns
+            if pd.notna(row[column]) and str(row[column]).strip()
+        )
+        for _, row in references.iterrows()
+    ]
+    lines = [line for line in lines if line]
+    if not lines:
+        return "Evidence references: no non-empty record identifiers were recorded."
+    coverage = f"Showing {len(references)} of {len(evidence)} available evidence rows."
+    return "Evidence references (exact identifiers from the current page):\n- " + "\n- ".join(lines) + "\n" + coverage
+
+
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
+    verified_answer = verified_answer
+    reference_note = _evidence_reference_note(workspace, page_title)
+    verified_answer = (verified_answer + "\n\n" + reference_note).strip()
     account = st.session_state.get("seepsight_auth")
     account = account if isinstance(account, dict) else {}
     authenticated_company_id = str(account.get("company_id") or "").strip()
@@ -124,7 +158,7 @@ def _investigate(workspace, question, page_title):
         or workspace_company_id != authenticated_company_id
         or not uid
     ):
-        return verified
+        return {**verified, "answer": verified_answer}
     company_id = authenticated_company_id
     try:
         authorised = bool(nvidia_authorization.get_authorization(uid, company_id))
@@ -152,7 +186,7 @@ def _investigate(workspace, question, page_title):
             "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
             + page_context
             + "\n\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
-            + str(verified.get("answer") or "")
+            + verified_answer
         )
         ai_result = nvidia_nim.answer_question(question, context[:40000])
         ai_text = str(ai_result.get("text") or "").strip()
