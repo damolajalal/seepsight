@@ -141,9 +141,9 @@ def _evidence_reference_note(workspace, page_title, max_rows=8):
 def _compose_agent_context(retrieval_context, page_context, verified_answer, max_chars=40000):
     """Keep page evidence and deterministic results inside the bounded model context."""
     priority_context = (
-        "\\n\\nPAGE-SPECIFIC EVIDENCE CONTEXT:\\n"
+        "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
         + str(page_context or "")
-        + "\\n\\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\\n"
+        + "\n\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
         + str(verified_answer or "")
     )
     priority_context = priority_context[-min(30000, max_chars):]
