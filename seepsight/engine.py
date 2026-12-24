@@ -910,7 +910,7 @@ def detect(led, config=None):
 
     as_of = pd.Timestamp(cfg.get("as_of_date") or pd.Timestamp.now()).normalize()
 
-    def add_transaction(finding_type, idx, evidence, leakage=0.0, orders_held=0.0):
+    def add_transaction(finding_type, idx, evidence, leakage=0.0, orders_held=0.0, value_for_review=0.0):
         row = led.loc[idx]
         supplier = row.get("supplier")
         entity = supplier if pd.notna(supplier) and str(supplier).strip() else str(row.get("branch", "Unassigned"))
@@ -919,6 +919,7 @@ def detect(led, config=None):
         rows.append(dict(
             finding_type=finding_type, entity=str(entity), severity=severity,
             affected_orders=1, leakage=round(amount, 2), orders_held=round(float(orders_held or 0.0), 2),
+            value_for_review=round(float(value_for_review or 0.0), 2),
             first_seen=row.get("invoice_date", row.get("po_date")),
             last_seen=row.get("invoice_date", row.get("po_date")),
             po_id=row.get("po_id"), evidence=evidence,
@@ -1063,10 +1064,20 @@ def detect(led, config=None):
                 severity = "Medium"
             else:
                 severity = "Low"
+            unit_price = safe_amount(row.get("po_unit_price"))
+            # Recorded PO value of affected units for review, not confirmed loss:
+            # the source does not establish rejection, payment, credit or replacement.
+            value_for_review = (
+                defects * unit_price
+                if unit_price > 0 and defects <= quantity
+                else 0.0
+            )
             add_transaction(
                 "Defective goods", idx,
                 f"{defects:g} defective unit(s) recorded from {quantity:g} ordered "
-                f"({defect_rate:.1%} defect rate). Review the inspection and receipt records.",
+                f"({defect_rate:.1%} defect rate). Review inspection, receipt, invoice "
+                "and any supplier credit/replacement records.",
+                value_for_review=value_for_review,
             )
             rows[-1]["severity"] = severity
 
@@ -1219,11 +1230,11 @@ def detect(led, config=None):
                     fr = m["rec"].iloc[-w:].sum() / denominator_recent if denominator_recent else np.nan
                     ev += f"; fill rate went from {fe:.3f} to {fr:.3f}"
                 rows.append(dict(finding_type="Supplier performance decline", entity=str(sup),
-                                 affected_orders=None, leakage=0.0, orders_held=0.0,
+                                 affected_orders=None, leakage=0.0, orders_held=0.0, value_for_review=0.0,
                                  first_seen=None, last_seen=None, po_id=None, evidence=ev,
                                  severity="High" if recent - early >= 5 else "Medium"))
 
-    cols = ["finding_id", "finding_type", "entity", "severity", "affected_orders", "leakage", "orders_held",
+    cols = ["finding_id", "finding_type", "entity", "severity", "affected_orders", "leakage", "orders_held", "value_for_review",
             "first_seen", "last_seen", "po_id", "po_ids", "supplier_count", "supplier_names", "evidence"]
     if not rows:
         return pd.DataFrame(columns=cols)
@@ -1248,6 +1259,7 @@ def detect(led, config=None):
             "affected_orders": len(po_ids),
             "leakage": round(float(group["leakage"].sum()), 2),
             "orders_held": round(float(group["orders_held"].sum()), 2),
+            "value_for_review": round(float(group["value_for_review"].sum()), 2),
             "first_seen": first_values.min() if len(first_values) else None,
             "last_seen": last_values.max() if len(last_values) else None,
             "po_id": None, "po_ids": po_ids, "supplier_count": len(supplier_names),
@@ -2466,7 +2478,7 @@ ANSWER_KEYS = {
     "company_b": [("Short delivery", "Mombasa Grain Traders"), ("Invoice price above PO price", "Rift Valley Cleaning Co"),
                   ("Slow approvals", "Kisumu branch finance approvals"), ("Supplier performance decline", "Nyali Handling Equipment")],
 }
-EVIDENCE_COLUMNS = ["po_id", "supplier", "branch", "product", "po_date", "promised_date", "received_date",
+EVIDENCE_COLUMNS = ["po_id", "supplier", "branch", "product", "po_date", "promised_date", "received_date", "defective_units",
                     "ordered_qty", "received_qty", "invoice_qty", "po_unit_price", "invoice_unit_price",
                     "approval_days", "days_late", "po_total", "invoice_overpriced_count", "overpriced_invoice_ids", "invoice_overprice_exposure"]
 
@@ -2502,6 +2514,26 @@ def build_evidence(led, findings, cfg):
             else:
                 d["exposure"] = (d["invoice_unit_price"] - d["po_unit_price"]).clip(lower=0) * d["invoice_qty"]
             basis = "identified exposure"
+        elif f.finding_type == "Defective goods" and len(d):
+            defects = pd.to_numeric(
+                d.get("defective_units", pd.Series(float("nan"), index=d.index)),
+                errors="coerce",
+            )
+            ordered = pd.to_numeric(
+                d.get("ordered_qty", pd.Series(float("nan"), index=d.index)),
+                errors="coerce",
+            )
+            unit_price = pd.to_numeric(
+                d.get("po_unit_price", pd.Series(float("nan"), index=d.index)),
+                errors="coerce",
+            )
+            valid_value = (
+                defects.gt(0) & ordered.gt(0) & defects.le(ordered)
+                & unit_price.gt(0)
+            )
+            d["value_for_review"] = (defects * unit_price).where(valid_value, 0.0)
+            d["exposure"] = 0.0
+            basis = "defective goods purchase value for review (not confirmed loss)"
         elif f.finding_type == "Slow approvals" and len(d):
             d["exposure"] = d["po_total"]
             basis = "order value held up"
@@ -2515,13 +2547,15 @@ def build_evidence(led, findings, cfg):
             basis = "supporting record"
             d = d.copy()
             d["exposure"] = 0.0
+        if "value_for_review" not in d.columns:
+            d["value_for_review"] = 0.0
         cols = [c for c in base_cols if c in d.columns]
-        d = d[cols + ["exposure"]].copy()
+        d = d[cols + ["exposure", "value_for_review"]].copy()
         d.insert(0, "exposure_basis", basis)
         d.insert(0, "finding_id", f.finding_id)
         parts.append(d)
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
-        columns=["finding_id", "exposure_basis"] + base_cols + ["exposure"])
+        columns=["finding_id", "exposure_basis"] + base_cols + ["exposure", "value_for_review"])
 
 
 def scorecard(findings, key):
