@@ -1,8 +1,11 @@
 """Tests for the persistent page-aware agent entry point."""
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pandas as pd
 
+from seepsight import global_agent
 from seepsight.global_agent import _is_page_summary, _page_frames, _page_summary
 
 
@@ -34,6 +37,88 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertTrue(_is_page_summary("Can you explain this page?"))
         self.assertTrue(_is_page_summary("Summarize this"))
         self.assertFalse(_is_page_summary("Which supplier has the highest exposure?"))
+
+
+    def test_page_evidence_context_contains_page_and_traceable_ids(self):
+        workspace = {
+            "findings": pd.DataFrame([{"finding_id": "F-1", "finding_type": "Short delivery"}]),
+            "evidence": pd.DataFrame([{
+                "finding_id": "F-1", "po_id": "PO-1001",
+                "supplier": "Northstar Supplies", "ordered_qty": 10, "received_qty": 8,
+            }]),
+        }
+        context = global_agent._page_evidence_context(workspace, "Findings")
+        self.assertIn("Current Seepsight page: Findings", context)
+        self.assertIn("F-1", context)
+        self.assertIn("PO-1001", context)
+        self.assertIn("Northstar Supplies", context)
+
+    def test_page_evidence_context_is_bounded(self):
+        workspace = {"findings": pd.DataFrame([
+            {"finding_id": f"F-{i}", "po_id": f"PO-{i:05d}"} for i in range(100)
+        ])}
+        context = global_agent._page_evidence_context(workspace, "Findings", max_rows=5)
+        self.assertIn("Showing 5 of 100 available rows", context)
+        self.assertIn("PO-00000", context)
+        self.assertNotIn("PO-00099", context)
+
+    def test_company_mismatch_fails_closed_before_external_retrieval(self):
+        workspace = {"company_id": "company-other", "demo_mode": False,
+                     "findings": pd.DataFrame([{"finding_id": "F-1"}])}
+        fake_streamlit = SimpleNamespace(session_state={
+            "seepsight_auth": {"uid": "user-1", "company_id": "company-1"}
+        })
+        with patch.object(global_agent, "st", fake_streamlit), \
+             patch.object(global_agent.ask_engine, "answer_question",
+                          return_value={"answer": "verified", "table": None}), \
+             patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context") as retrieve, \
+             patch.object(global_agent.nvidia_authorization, "get_authorization") as authorize:
+            result = global_agent._investigate(workspace, "Check this finding", "Findings")
+        self.assertEqual(result["answer"], "verified")
+        retrieve.assert_not_called()
+        authorize.assert_not_called()
+
+    def test_demo_workspace_never_uses_external_reasoning(self):
+        workspace = {"company_id": "company-1", "demo_mode": True}
+        fake_streamlit = SimpleNamespace(session_state={
+            "seepsight_auth": {"uid": "user-1", "company_id": "company-1"}
+        })
+        with patch.object(global_agent, "st", fake_streamlit), \
+             patch.object(global_agent.ask_engine, "answer_question",
+                          return_value={"answer": "verified demo answer", "table": None}), \
+             patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context") as retrieve:
+            result = global_agent._investigate(workspace, "Check this finding", "Findings")
+        self.assertEqual(result["answer"], "verified demo answer")
+        retrieve.assert_not_called()
+
+    def test_authorised_company_investigation_includes_page_context_and_ids(self):
+        workspace = {
+            "company_id": "company-1", "demo_mode": False,
+            "findings": pd.DataFrame([{"finding_id": "F-1", "finding_type": "Short delivery"}]),
+            "evidence": pd.DataFrame([{"finding_id": "F-1", "po_id": "PO-1001"}]),
+        }
+        fake_streamlit = SimpleNamespace(session_state={
+            "seepsight_auth": {"uid": "user-1", "company_id": "company-1"}
+        })
+        with patch.object(global_agent, "st", fake_streamlit), \
+             patch.object(global_agent.ask_engine, "answer_question",
+                          return_value={"answer": "Verified: one affected PO.", "table": None}), \
+             patch.object(global_agent.nvidia_authorization, "get_authorization", return_value=True), \
+             patch.object(global_agent.nvidia_nim, "is_configured", return_value=True), \
+             patch.object(global_agent.workspace_module, "cases", return_value={}), \
+             patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context",
+                          return_value="Company evidence context"), \
+             patch.object(global_agent.nvidia_nim, "answer_question",
+                          return_value={"text": "Review PO-1001 [Evidence: F-1]."}) as answer:
+            result = global_agent._investigate(
+                workspace, "Why is this order flagged?", "Findings"
+            )
+        self.assertIn("AI agent investigation", result["answer"])
+        self.assertIn("Verified: one affected PO.", result["answer"])
+        prompt_context = answer.call_args.args[1]
+        self.assertIn("PAGE-SPECIFIC EVIDENCE CONTEXT", prompt_context)
+        self.assertIn("PO-1001", prompt_context)
+        self.assertIn("F-1", prompt_context)
 
 
 if __name__ == "__main__":
