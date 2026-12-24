@@ -92,3 +92,34 @@ def test_supplier_scorecard_ignores_blank_supplier_and_month_labels():
 def test_supplier_scorecard_rejects_missing_grouping_columns():
     with TestCase().assertRaisesRegex(ValueError, "supplier monthly data is missing"):
         build_supplier_scorecard(pd.DataFrame({"orders": [1]}))
+
+def test_partial_delivery_coverage_sums_only_observed_months():
+    source = pd.DataFrame([
+        {
+            "supplier": "Supplier D", "po_month": "2026-01", "orders": 10,
+            "late_orders": 2, "delivery_observed_orders": 10, "late_rate": 0.2,
+        },
+        {
+            "supplier": "Supplier D", "po_month": "2026-02", "orders": 8,
+            "late_orders": 0, "delivery_observed_orders": 0, "late_rate": None,
+        },
+    ])
+
+    result = build_supplier_scorecard(source)[0]
+    assert result["total_orders"] == 18
+    assert result["total_delivery_observed_orders"] == 10
+    assert result["total_late_orders"] == 2
+    assert result["latest_month_metrics"]["late_rate"] is None
+    assert result["metric_coverage"]["late_rate"] == 1
+
+
+def test_positive_late_count_without_delivery_coverage_is_not_reported_as_verified():
+    source = pd.DataFrame([{
+        "supplier": "Supplier E", "po_month": "2026-01", "orders": 5,
+        "late_orders": 3,
+    }])
+
+    result = build_supplier_scorecard(source)[0]
+    assert result["total_late_orders"] is None
+    assert result["total_delivery_observed_orders"] is None
+
