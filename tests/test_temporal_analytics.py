@@ -20,6 +20,23 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertEqual(yearly["spend"].tolist(), [300.0, 300.0])
         self.assertEqual(yearly["orders"].tolist(), [5.0, 4.0])
 
+    def test_monthly_and_yearly_labels_remain_separate_and_chronological_with_bad_dates(self):
+        source = pd.DataFrame([
+            {"po_month": "2026-12", "spend": 120},
+            {"po_month": "not-a-date", "spend": 999},
+            {"po_month": "2025-11", "spend": 50},
+            {"po_month": "2026-02", "spend": 20},
+        ])
+        monthly = aggregate_time_granularity(source, "Monthly")
+        yearly = aggregate_time_granularity(source, "Yearly")
+        self.assertEqual(monthly["po_month"].tolist(), ["2025-11", "2026-02", "2026-12"])
+        self.assertEqual(yearly["po_month"].tolist(), ["2025", "2026"])
+        self.assertEqual(yearly["spend"].tolist(), [50.0, 140.0])
+
+    def test_unsupported_time_granularity_is_rejected(self):
+        with self.assertRaises(ValueError):
+            aggregate_time_granularity(pd.DataFrame([{"po_month": "2026-01", "spend": 10}]), "Quarterly")
+
     def test_yearly_time_granularity_preserves_supplier_and_weighted_average(self):
         source = pd.DataFrame([
             {"supplier": "A", "po_month": "2022-01", "orders": 2, "avg_days_late": 5.0,
