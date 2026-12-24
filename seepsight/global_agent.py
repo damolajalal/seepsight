@@ -79,6 +79,42 @@ def _page_summary(workspace, page_title):
     }
 
 
+
+def _active_page_filter_context():
+    """Collect only non-sensitive, user-selected filter controls from Streamlit state."""
+    try:
+        state = st.session_state
+        keys = list(state.keys())
+    except Exception:
+        return "Active page filters: unavailable."
+    filter_terms = ("filter", "selected", "date_range", "granularity", "period")
+    excluded_terms = ("auth", "token", "password", "secret", "credential", "email")
+    entries = []
+    for key in keys:
+        key_text = str(key)
+        lowered = key_text.casefold()
+        if not any(term in lowered for term in filter_terms):
+            continue
+        if any(term in lowered for term in excluded_terms):
+            continue
+        try:
+            value = state[key]
+        except Exception:
+            continue
+        if isinstance(value, (str, int, float, bool)):
+            rendered = str(value).strip()
+        elif isinstance(value, (list, tuple)):
+            rendered = ", ".join(str(item)[:60] for item in value[:10])
+        else:
+            continue
+        if rendered:
+            entries.append(f"{key_text}={rendered[:160]}")
+    if not entries:
+        return "Active page filters: none recorded."
+    return "Active page filters: " + "; ".join(entries[:20])
+
+
+
 def _page_evidence_context(workspace, page_title, max_rows=8):
     """Format a bounded, page-specific evidence snapshot with traceable row IDs."""
     frames = _page_frames(workspace, page_title)
@@ -87,7 +123,7 @@ def _page_evidence_context(workspace, page_title, max_rows=8):
             f"Current page: {page_title}. "
             "No populated page-specific summary tables are available."
         )
-    sections = [f"Current Seepsight page: {page_title}."]
+    sections = [f"Current Seepsight page: {page_title}.", _active_page_filter_context()]
     for name, frame in frames.items():
         view = frame.head(max_rows).copy()
         sections.append(
