@@ -42,6 +42,39 @@ def test_supplier_scorecard_does_not_turn_missing_performance_into_zero():
     assert result["total_orders"] == 9
 
 
+def test_no_delivery_observations_do_not_become_zero_late_orders():
+    source = pd.DataFrame([{
+        "supplier": "Northstar Supplies",
+        "po_month": "2026-01",
+        "orders": 12,
+        "late_orders": 0,
+        "delivery_observed_orders": 0,
+        "late_rate": float("nan"),
+        "eligible_receipt_orders": 0,
+        "short_units": 0,
+        "orders_with_shortage": 0,
+        "short_delivery_exposure": 0,
+    }])
+    scorecard = build_supplier_scorecard(source)[0]
+    assert scorecard["total_late_orders"] is None
+    assert scorecard["total_short_units"] is None
+    assert scorecard["total_orders_with_shortage"] is None
+    assert scorecard["total_short_delivery_exposure"] is None
+
+
+def test_observed_delivery_with_zero_late_orders_remains_a_valid_zero():
+    source = pd.DataFrame([{
+        "supplier": "Northstar Supplies",
+        "po_month": "2026-01",
+        "orders": 12,
+        "late_orders": 0,
+        "delivery_observed_orders": 12,
+        "late_rate": 0.0,
+    }])
+    scorecard = build_supplier_scorecard(source)[0]
+    assert scorecard["total_late_orders"] == 0.0
+
+
 def test_supplier_scorecard_ignores_blank_supplier_and_month_labels():
     source = pd.DataFrame([
         {"supplier": " ", "po_month": "2026-01", "orders": 3},
