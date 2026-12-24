@@ -103,7 +103,7 @@ def _page_evidence_context(workspace, page_title, max_rows=8):
         if id_columns:
             view = view[id_columns + [col for col in view.columns if col not in id_columns][:12]]
         sections.append(view.to_string(index=False, max_rows=max_rows, max_cols=16))
-    return "\\n\\n".join(sections)
+    return "\n\n".join(sections)
 
 
 def _investigate(workspace, question, page_title):
@@ -149,9 +149,9 @@ def _investigate(workspace, question, page_title):
             return verified
         page_context = _page_evidence_context(workspace, page_title)
         context += (
-            "\\n\\nPAGE-SPECIFIC EVIDENCE CONTEXT:\\n"
+            "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
             + page_context
-            + "\\n\\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\\n"
+            + "\\n\\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
             + str(verified.get("answer") or "")
         )
         ai_result = nvidia_nim.answer_question(question, context[:40000])
@@ -160,9 +160,9 @@ def _investigate(workspace, question, page_title):
             return verified
         return {
             "answer": (
-                "**AI agent investigation**\\n\\n"
+                "**AI agent investigation**\n\n"
                 + ai_text
-                + "\\n\\n**Seepsight verified result**\\n\\n"
+                + "\n\n**Seepsight verified result**\n\n"
                 + str(verified.get("answer") or "")
             ),
             "table": verified.get("table"),
@@ -171,7 +171,7 @@ def _investigate(workspace, question, page_title):
         return {
             "answer": (
                 str(verified.get("answer") or "")
-                + "\\n\\n**AI reasoning was unavailable.** "
+                + "\n\n**AI reasoning was unavailable.** "
                 + "The verified Seepsight result is unchanged."
             ),
             "table": verified.get("table"),
