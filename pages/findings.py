@@ -258,16 +258,50 @@ ev = (
 case = workspace.cases().setdefault(fid, {"status": "Open", "owner": "", "note": "", "due_date": "", "resolution_outcome": "", "history": []})
 
 st.markdown(f"## {plain.title(r)}")
-st.markdown(f"{ui.chip(ui.SEV_LABEL[r['severity']], ui.SEV_KIND[r['severity']])} &nbsp; "
-            f"{ui.chip(case['status'], ui.STATUS_KIND[case['status']])}", unsafe_allow_html=True)
+severity = str(r.get("severity", "Low"))
+severity_label = ui.SEV_LABEL.get(severity, "Review")
+severity_kind = ui.SEV_KIND.get(severity, "blue")
+case_status = str(case.get("status", "Open"))
+case_kind = ui.STATUS_KIND.get(case_status, "blue")
+st.markdown(
+    f"{ui.chip(severity_label, severity_kind)} &nbsp; "
+    f"{ui.chip(case_status, case_kind)}",
+    unsafe_allow_html=True,
+)
 
 st.markdown("#### What we found")
 st.write(plain.what_we_found(r, ev, cur))
 st.markdown("#### Why it matters")
-st.write(plain.WHY[r["finding_type"]] + " This is a possible problem to check, not a confirmed loss.")
+st.write(
+    plain.WHY.get(
+        r["finding_type"],
+        "The supplied procurement records contain a pattern that warrants verification. "
+        "Review the affected transactions and source documents before drawing a conclusion.",
+    )
+    + " This is a possible problem to check, not a confirmed loss."
+)
 
 st.markdown("#### Records supporting this finding")
-cols = [c for c in plain.EVIDENCE_COLUMNS[r["finding_type"]] if c in ev.columns]
+cols = [
+    column for column in plain.EVIDENCE_COLUMNS.get(r["finding_type"], [])
+    if column in ev.columns
+]
+if not cols and not ev.empty:
+    # New detector families may not yet have a bespoke display schema.
+    # Prefer recognisable procurement evidence fields; fall back to available
+    # source columns rather than crashing or hiding the evidence entirely.
+    preferred_evidence_columns = [
+        "po_id", "supplier", "product", "po_date", "ordered_qty",
+        "received_qty", "defective_units", "unit_price", "po_unit_price",
+        "po_status", "received_date", "promised_date", "exposure",
+        "source_row", "source_file",
+    ]
+    cols = [column for column in preferred_evidence_columns if column in ev.columns]
+    if not cols:
+        cols = [
+            column for column in ev.columns
+            if column not in {"finding_id", "analysis_id", "company_id"}
+        ]
 view = ev.sort_values("exposure", ascending=False) if "exposure" in ev.columns else ev
 st.dataframe(view[cols].head(25).rename(columns=plain.EVIDENCE_LABELS), hide_index=True, width="stretch")
 st.caption(f"This grouped issue contains {len(ev):,} supporting purchase-order record(s). Showing up to 25 records.")
@@ -281,10 +315,22 @@ with st.expander("Explain this finding with Hybrid AI", expanded=False):
 
 
 st.markdown("#### What may have caused this")
-st.write(plain.CAUSE[r["finding_type"]])
+st.write(
+    plain.CAUSE.get(
+        r["finding_type"],
+        "The available records do not establish the root cause. Check the original "
+        "purchase order, supplier documentation and related receiving or invoice records.",
+    )
+)
 st.caption("These are possibilities until someone investigates.")
 st.markdown("#### What we recommend")
-st.write(plain.ACTION[r["finding_type"]])
+st.write(
+    plain.ACTION.get(
+        r["finding_type"],
+        "Verify the supporting records, contact the responsible procurement owner, "
+        "document the outcome and record any corrective action.",
+    )
+)
 
 ex = w.get("explanations")
 # Older or optional explanation exports may exist without the legacy lookup
