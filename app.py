@@ -201,9 +201,16 @@ else:
             st.session_state.pop("cases", None)
             st.rerun()
 
+    # Keep the agent available even before the company has uploaded its first dataset.
+    agent_workspace = active_workspace if isinstance(active_workspace, dict) else {
+        "company_id": account.get("company_id"),
+        "cur": account.get("currency", "NGN"),
+        "demo_mode": False,
+    }
+
     # Render the persistent page-aware agent before the selected page content.
     global_agent.render(
-        active_workspace,
+        agent_workspace,
         getattr(page, "title", "Current page"),
     )
 
