@@ -6,7 +6,7 @@ from seepsight import ask_engine, bigquery_enrichment, chart_engine, hybrid_retr
 w = workspace.current()
 company_id = w.get("company_id")
 ui.page_header(
-    "Ask Seepsight",
+    "Seepsight AI Agent",
     (
         "Ask questions about the illustrative demo findings and evidence. "
         "For Firebase Gemini, open Ask Gemini Hybrid AI."
