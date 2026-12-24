@@ -91,6 +91,7 @@ def compute_executive_metrics(monthly, findings, evidence):
     exposure_values, _ = _exposure_values(findings)
     exposure = float(exposure_values.where(exposure_values > 0, 0).sum())
     held_value = _numeric_total(findings, "order_value_held_up")
+    value_for_review = _numeric_total(findings, "value_for_review")
 
     issue_count = len(findings) if isinstance(findings, pd.DataFrame) else 0
 
@@ -114,6 +115,7 @@ def compute_executive_metrics(monthly, findings, evidence):
         "spend_reviewed": spend,
         "potential_exposure": exposure,
         "orders_awaiting_attention": held_value,
+        "value_for_review": value_for_review,
         "exposure_summary": exposure_summary,
         "exposure_breakdown": exposure_breakdown,
     }
