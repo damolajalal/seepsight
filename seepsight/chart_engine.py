@@ -130,7 +130,10 @@ def build_chart(frame, question="", currency="NGN", title=None):
         plot = plot.dropna().sort_values(date)
         if plot.empty:
             return None
-        fig = (px.area if kind == "area" else px.line)(plot, x=date, y=value, markers=True, title=title)
+        line_group = group if group and group not in {date, value} else None
+        fig = (px.area if kind == "area" else px.line)(
+            plot, x=date, y=value, color=line_group, markers=True, title=title
+        )
     elif kind == "dual_line" and date and actual and benchmark:
         plot = data[[date, actual, benchmark]].copy()
         plot[actual], plot[benchmark] = _numeric(plot, actual), _numeric(plot, benchmark)
