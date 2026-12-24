@@ -16,6 +16,17 @@ class ChartSelectionTests(unittest.TestCase):
         self.assertEqual(chart_engine.select_chart(frame, "How has spend changed over time?"), "line")
         self.assertIsNotNone(chart_engine.build_chart(frame, "How has spend changed over time?"))
 
+    def test_grouped_time_trend_renders_a_separate_line_per_supplier(self):
+        frame = pd.DataFrame({
+            "po_month": ["2026-01", "2026-02", "2026-01", "2026-02"],
+            "supplier": ["A", "A", "B", "B"],
+            "spend": [100, 150, 200, 175],
+        })
+        figure = chart_engine.build_chart(frame, "supplier spend trend over time")
+        self.assertIsNotNone(figure)
+        self.assertEqual(len(figure.data), 2)
+        self.assertEqual({trace.name for trace in figure.data}, {"A", "B"})
+
     def test_supplier_exposure_uses_exposure_not_spend(self):
         frame = pd.DataFrame({
             "supplier": ["A", "B"],
