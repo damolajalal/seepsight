@@ -59,6 +59,22 @@ class ExecutiveDashboardMetricsTests(unittest.TestCase):
         self.assertEqual(summary["groups_with_positive_exposure"], 1)
         self.assertEqual(summary["groups_without_positive_exposure"], 1)
 
+    def test_defective_goods_review_value_is_separate_from_financial_exposure(self):
+        findings = pd.DataFrame([
+            {
+                "finding_type": "Defective goods",
+                "identified_exposure": 0,
+                "value_for_review": 50000,
+            }
+        ])
+        metrics = compute_executive_metrics(
+            pd.DataFrame([{"orders": 1, "spend": 500000}]),
+            findings,
+            pd.DataFrame([{"po_id": "PO-1"}]),
+        )
+        self.assertEqual(metrics["potential_exposure"], 0)
+        self.assertEqual(metrics["value_for_review"], 50000)
+
     def test_zero_exposure_does_not_create_an_invented_defect_valuation(self):
         findings = pd.DataFrame([
             {"finding_type": "Defective goods", "leakage": 0},
