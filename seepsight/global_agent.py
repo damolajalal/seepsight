@@ -182,13 +182,19 @@ def _investigate(workspace, question, page_title):
         if not context:
             return {**verified, "answer": verified_answer}
         page_context = _page_evidence_context(workspace, page_title)
-        context += (
+        priority_context = (
             "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
             + page_context
             + "\n\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
             + verified_answer
         )
-        ai_result = nvidia_nim.answer_question(question, context[:40000])
+        # Reserve space for the page-specific rows and verified calculation;
+        # otherwise a full retrieval context could truncate the very context
+        # that makes this investigation page-aware.
+        priority_context = priority_context[-30000:]
+        retrieval_budget = max(0, 40000 - len(priority_context))
+        bounded_context = context[:retrieval_budget] + priority_context
+        ai_result = nvidia_nim.answer_question(question, bounded_context)
         ai_text = str(ai_result.get("text") or "").strip()
         if not ai_text:
             return {**verified, "answer": verified_answer}
