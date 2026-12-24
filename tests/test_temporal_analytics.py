@@ -3,10 +3,40 @@ import unittest
 
 import pandas as pd
 
-from seepsight.temporal_analytics import answer_question
+from seepsight.temporal_analytics import aggregate_time_granularity, answer_question
 
 
 class TemporalAnalyticsTests(unittest.TestCase):
+    def test_time_granularity_separates_monthly_and_yearly_axes(self):
+        source = pd.DataFrame([
+            {"po_month": "2022-01", "spend": 100, "orders": 2},
+            {"po_month": "2022-02", "spend": 200, "orders": 3},
+            {"po_month": "2023-01", "spend": 300, "orders": 4},
+        ])
+        monthly = aggregate_time_granularity(source, "Monthly")
+        yearly = aggregate_time_granularity(source, "Yearly")
+        self.assertEqual(monthly["po_month"].tolist(), ["2022-01", "2022-02", "2023-01"])
+        self.assertEqual(yearly["po_month"].tolist(), ["2022", "2023"])
+        self.assertEqual(yearly["spend"].tolist(), [300.0, 300.0])
+        self.assertEqual(yearly["orders"].tolist(), [5.0, 4.0])
+
+    def test_yearly_time_granularity_preserves_supplier_and_weighted_average(self):
+        source = pd.DataFrame([
+            {"supplier": "A", "po_month": "2022-01", "orders": 2, "avg_days_late": 5.0,
+             "ordered_qty": 10, "avg_po_unit_price": 100.0, "spend": 1000},
+            {"supplier": "A", "po_month": "2022-02", "orders": 8, "avg_days_late": 10.0,
+             "ordered_qty": 30, "avg_po_unit_price": 200.0, "spend": 6000},
+            {"supplier": "B", "po_month": "2022-02", "orders": 1, "avg_days_late": 3.0,
+             "ordered_qty": 5, "avg_po_unit_price": 50.0, "spend": 250},
+        ])
+        yearly = aggregate_time_granularity(source, "Yearly")
+        supplier_a = yearly[yearly["supplier"] == "A"].iloc[0]
+        self.assertEqual(supplier_a["po_month"], "2022")
+        self.assertEqual(supplier_a["orders"], 10.0)
+        self.assertAlmostEqual(supplier_a["avg_days_late"], 9.0)
+        self.assertAlmostEqual(supplier_a["avg_po_unit_price"], 175.0)
+        self.assertEqual(set(yearly["supplier"]), {"A", "B"})
+
     def test_supplier_shortfall_identifies_worst_month(self):
         workspace = {
             "supplier_month": pd.DataFrame([
