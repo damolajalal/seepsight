@@ -151,7 +151,7 @@ def _investigate(workspace, question, page_title):
         context += (
             "\n\nPAGE-SPECIFIC EVIDENCE CONTEXT:\n"
             + page_context
-            + "\\n\\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
+            + "\n\nDETERMINISTIC SEEPSIGHT RESULT (verified calculation):\n"
             + str(verified.get("answer") or "")
         )
         ai_result = nvidia_nim.answer_question(question, context[:40000])
