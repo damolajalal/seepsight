@@ -323,18 +323,45 @@ if not DEMO_MODE:
         st.warning("Saved datasets could not be loaded right now. Refresh the page and try again.")
 
     if saved_groups:
+        seen_source_hashes = {}
         for group in saved_groups:
             files_label = ", ".join(group.get("files", [])[:4])
             if len(group.get("files", [])) > 4:
                 files_label += f" and {len(group['files']) - 4} more"
+            group_id = str(group.get("dataset_group_id") or "")
             st.write(f"**{group.get('company_name') or 'Procurement dataset'}**")
             st.caption(
                 f"{group.get('file_count', 0)} file(s) · "
                 f"{group.get('record_count', 0):,} normalized rows · "
-                f"{group.get('source_record_count', 0):,} source rows"
+                f"{group.get('source_record_count', 0):,} source rows · "
+                f"Dataset reference {group_id[:8] or 'not available'} · "
+                f"{group.get('analysis_count', 0):,} saved analysis version(s)"
             )
             if files_label:
                 st.caption(files_label)
+            exact_duplicate_sources = []
+            for file_item in group.get("file_items", []):
+                fingerprint = str(file_item.get("source_sha256") or "").strip().lower()
+                if not fingerprint:
+                    continue
+                previous_group = seen_source_hashes.get(fingerprint)
+                if previous_group and previous_group != group_id:
+                    exact_duplicate_sources.append(
+                        (file_item.get("filename") or "Uploaded file", previous_group[:8])
+                    )
+                else:
+                    seen_source_hashes[fingerprint] = group_id
+            if exact_duplicate_sources:
+                duplicate_names = ", ".join(
+                    f"{filename} (also in {previous_id})"
+                    for filename, previous_id in exact_duplicate_sources[:3]
+                )
+                st.warning(
+                    "An exact source-file copy is saved in another dataset group: "
+                    f"{duplicate_names}. These are separate uploads; Seepsight has not "
+                    "merged or deleted either dataset. Compare the dataset references "
+                    "before deciding whether one should be removed."
+                )
         if account.get("role") == "owner":
             safe_groups = saved_groups
             used_groups = [item for item in saved_groups if item.get("used")]
