@@ -4,7 +4,13 @@ import re
 import pandas as pd
 import streamlit as st
 
-from seepsight import ask_engine
+from seepsight import (
+    ask_engine,
+    hybrid_retrieval,
+    nvidia_authorization,
+    nvidia_nim,
+    workspace as workspace_module,
+)
 
 
 PAGE_TABLES = {
@@ -73,6 +79,68 @@ def _page_summary(workspace, page_title):
     }
 
 
+def _investigate(workspace, question, page_title):
+    """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
+    verified = ask_engine.answer_question(workspace, question)
+    account = st.session_state.get("seepsight_auth")
+    account = account if isinstance(account, dict) else {}
+    company_id = str(workspace.get("company_id") or account.get("company_id") or "").strip()
+    uid = str(account.get("uid") or "").strip()
+
+    # Never send demo data or company evidence to an external model without
+    # the same explicit company-level authorisation used by the full agent.
+    if workspace.get("demo_mode") or not company_id or not uid:
+        return verified
+    try:
+        authorised = bool(nvidia_authorization.get_authorization(uid, company_id))
+    except Exception:
+        authorised = False
+    if not authorised or not nvidia_nim.is_configured():
+        return verified
+
+    try:
+        retrieval_question = (
+            f"Current Seepsight page: {page_title}. "
+            f"Prioritise evidence relevant to this page. User question: {question}"
+        )
+        context = hybrid_retrieval.retrieve_workspace_context(
+            workspace,
+            retrieval_question,
+            cases=workspace_module.cases(),
+            company_id=company_id,
+        )
+        context = str(context or "").strip()
+        if not context:
+            return verified
+        context += (
+            "\\n\\nDeterministic Seepsight result (verified calculation):\\n"
+            + str(verified.get("answer") or "")
+        )
+        ai_result = nvidia_nim.answer_question(question, context[:40000])
+        ai_text = str(ai_result.get("text") or "").strip()
+        if not ai_text:
+            return verified
+        return {
+            "answer": (
+                "**AI agent investigation**\\n\\n"
+                + ai_text
+                + "\\n\\n**Seepsight verified result**\\n\\n"
+                + str(verified.get("answer") or "")
+            ),
+            "table": verified.get("table"),
+        }
+    except Exception as exc:
+        return {
+            "answer": (
+                str(verified.get("answer") or "")
+                + "\\n\\n**AI reasoning was unavailable.** "
+                + str(exc)[:240]
+                + " The verified Seepsight result is unchanged."
+            ),
+            "table": verified.get("table"),
+        }
+
+
 def render(workspace, page_title):
     """Render the persistent quick-investigation agent above the selected page."""
     if not isinstance(workspace, dict):
@@ -112,7 +180,7 @@ def render(workspace, page_title):
         if _is_page_summary(clean_question):
             result = _page_summary(workspace, page_title)
         else:
-            result = ask_engine.answer_question(workspace, clean_question)
+            result = _investigate(workspace, clean_question, page_title)
         st.session_state[answer_key] = {
             "question": clean_question,
             "answer": result.get("answer", "No answer was returned."),
