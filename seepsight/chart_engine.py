@@ -125,12 +125,13 @@ def build_chart(frame, question="", currency="NGN", title=None):
     value = exposure or spend or count or actual
 
     if kind in ("line", "area") and date and value:
-        plot = data[[date, value]].copy()
+        line_group = group if group and group not in {date, value} else None
+        plot_columns = [date, value] + ([line_group] if line_group else [])
+        plot = data[plot_columns].copy()
         plot[value] = _numeric(plot, value)
         plot = plot.dropna().sort_values(date)
         if plot.empty:
             return None
-        line_group = group if group and group not in {date, value} else None
         fig = (px.area if kind == "area" else px.line)(
             plot, x=date, y=value, color=line_group, markers=True, title=title
         )
