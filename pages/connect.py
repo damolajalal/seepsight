@@ -1011,9 +1011,12 @@ if result and st.session_state.get("connect_check_signature") == check_signature
         for detector, status in quality.get("detectors", {}).items():
             label = plain.CHECK_LABELS.get(detector, detector)
             if status == "ready":
-                st.write(f"✓ {label} — ready")
+                st.write(f"✓ {label} — ready to run (required fields mapped)")
             else:
-                st.write(f"• {label} — not ready: {status}")
+                reason = str(status).strip()
+                if reason.lower().startswith("skipped"):
+                    reason = reason.split("-", 1)[-1].strip()
+                st.write(f"• {label} — skipped; required evidence missing: {reason}")
 
         with st.expander("Review confirmed column mappings"):
             mapping_rows = []
