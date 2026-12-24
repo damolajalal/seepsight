@@ -123,23 +123,36 @@ def answer_question(workspace, question):
         r"(?:most|highest|largest).*(?:exposure|impact).*(?:issue|finding)\s+types?",
         r"which.*(?:issue|finding)\s+types?.*(?:contribute|account|responsible)",
     ]):
-        if "finding_type" not in findings.columns or "identified_exposure" not in findings.columns:
+        exposure_column = (
+            "identified_exposure" if "identified_exposure" in findings.columns
+            else "leakage" if "leakage" in findings.columns
+            else None
+        )
+        if "finding_type" not in findings.columns or exposure_column is None:
             return finish("Finding-type exposure is not available in the saved analysis.")
-        by_type = findings[["finding_type", "identified_exposure"]].copy()
-        by_type["identified_exposure"] = pd.to_numeric(
-            by_type["identified_exposure"], errors="coerce"
+        by_type = findings[["finding_type", exposure_column]].copy()
+        by_type[exposure_column] = pd.to_numeric(
+            by_type[exposure_column], errors="coerce"
         ).fillna(0)
         by_type = (
-            by_type.groupby("finding_type", dropna=False)["identified_exposure"]
+            by_type.groupby("finding_type", dropna=False)[exposure_column]
             .sum().reset_index()
-            .sort_values("identified_exposure", ascending=False)
+            .sort_values(exposure_column, ascending=False)
         )
         by_type = by_type.rename(columns={
             "finding_type": "Issue type",
-            "identified_exposure": "Potential exposure",
+            exposure_column: "Potential exposure",
         })
         if by_type.empty:
             return finish("No finding-type exposure values are available in the saved analysis.")
+        if not pd.to_numeric(by_type["Potential exposure"], errors="coerce").gt(0).any():
+            return finish(
+                "No positive monetary exposure is recorded for the current finding types. "
+                "Some findings are operational or data-quality issues; others may need "
+                "invoice, receipt, payment, contract, quantity or valuation evidence before "
+                "they can be quantified. This is not proof that the financial impact is zero.",
+                by_type,
+            )
         top = by_type.iloc[0]
         return finish(
             f"{top['Issue type']} contributes the highest recorded potential exposure at "
