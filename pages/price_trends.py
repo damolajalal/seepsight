@@ -79,25 +79,64 @@ else:
     st.warning("Limited history · more monthly records are needed before a trend alert can be issued.")
 
 st.write(selected["reason"])
-chart_data = pd.DataFrame([
-    {"Month": month["month"], "Median unit price": float(month["median_price"])}
-    for month in selected["months"]
-]).set_index("Month")
-st.line_chart(chart_data, use_container_width=True)
-st.caption(
-    "The chart shows the median of recorded unit prices for each month. "
-    "It does not forecast future prices."
+granularity = st.radio(
+    "Trend time view", ["Monthly", "Yearly"],
+    horizontal=True, key="price_trends_time_granularity",
 )
+if granularity == "Monthly":
+    summary = pd.DataFrame([
+        {
+            "Period": month["month"],
+            "Median unit price": float(month["median_price"]),
+            "Observations": int(month["observation_count"]),
+        }
+        for month in selected["months"]
+    ])
+else:
+    raw_observations = pd.DataFrame([
+        {
+            "Observed on": record["observed_on"],
+            "Price": record["price"],
+        }
+        for month in selected["months"]
+        for record in month["evidence"]
+    ])
+    if not raw_observations.empty:
+        raw_observations["Observed on"] = pd.to_datetime(
+            raw_observations["Observed on"], errors="coerce"
+        )
+        raw_observations["Price"] = pd.to_numeric(
+            raw_observations["Price"], errors="coerce"
+        )
+        raw_observations = raw_observations.dropna(
+            subset=["Observed on", "Price"]
+        )
+        raw_observations["Period"] = raw_observations["Observed on"].dt.year.astype(str)
+        summary = (
+            raw_observations.groupby("Period", as_index=False)
+            .agg(
+                **{
+                    "Median unit price": ("Price", "median"),
+                    "Observations": ("Price", "size"),
+                }
+            )
+            .sort_values("Period")
+        )
+    else:
+        summary = pd.DataFrame(columns=["Period", "Median unit price", "Observations"])
 
-st.markdown("**Monthly evidence summary**")
-summary = pd.DataFrame([
-    {
-        "Month": month["month"],
-        "Median unit price": month["median_price"],
-        "Observations": month["observation_count"],
-    }
-    for month in selected["months"]
-])
+if summary.empty:
+    st.info(f"No {granularity.casefold()} price observations are available for this selection.")
+else:
+    chart_data = summary.set_index("Period")[["Median unit price"]]
+    st.line_chart(chart_data, use_container_width=True)
+    st.caption(
+        f"The chart shows the median of recorded unit prices for each {granularity.casefold()} period. "
+        "It does not forecast future prices. The rising/falling status above is assessed from the "
+        "underlying monthly history."
+    )
+
+st.markdown(f"**{granularity} evidence summary**")
 st.dataframe(summary, hide_index=True, use_container_width=True)
 
 with st.expander("View source records used in this trend"):
