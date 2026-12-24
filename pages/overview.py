@@ -3,7 +3,7 @@
 import pandas as pd
 import streamlit as st
 
-from seepsight import plain, ui, workspace
+from seepsight import plain, temporal_analytics, ui, workspace
 
 
 # =========================================================
@@ -309,17 +309,23 @@ with st.expander("Understand potential financial exposure", expanded=bool(exposu
 st.markdown('<div class="sp-section-kicker">Spend and activity</div>', unsafe_allow_html=True)
 st.markdown("### Purchasing performance")
 
+trend_granularity = st.radio(
+    "Trend time view", ["Monthly", "Yearly"],
+    horizontal=True, key="overview_trend_granularity",
+)
+trend_data = temporal_analytics.aggregate_time_granularity(mo, trend_granularity)
+
 left, right = st.columns(2, gap="large")
 
 with left:
     with st.container(border=True):
-        st.markdown("**Monthly purchasing spend**")
-        if not mo.empty and {"po_month", "spend"}.issubset(mo.columns):
-            spend_chart = mo[["po_month", "spend"]].copy()
+        st.markdown(f"**{trend_granularity} purchasing spend**")
+        if not trend_data.empty and {"po_month", "spend"}.issubset(trend_data.columns):
+            spend_chart = trend_data[["po_month", "spend"]].copy()
             spend_chart["spend"] = pd.to_numeric(spend_chart["spend"], errors="coerce")
             spend_chart = spend_chart.dropna(subset=["spend"]).sort_values("po_month")
             if not spend_chart.empty:
-                st.bar_chart(
+                st.line_chart(
                     spend_chart.set_index("po_month")[["spend"]],
                     height=250,
                     color="#47796B",
@@ -332,13 +338,13 @@ with left:
 
 with right:
     with st.container(border=True):
-        st.markdown("**Monthly purchase orders**")
-        if not mo.empty and {"po_month", "orders"}.issubset(mo.columns):
-            orders_chart = mo[["po_month", "orders"]].copy()
+        st.markdown(f"**{trend_granularity} purchase orders**")
+        if not trend_data.empty and {"po_month", "orders"}.issubset(trend_data.columns):
+            orders_chart = trend_data[["po_month", "orders"]].copy()
             orders_chart["orders"] = pd.to_numeric(orders_chart["orders"], errors="coerce")
             orders_chart = orders_chart.dropna(subset=["orders"]).sort_values("po_month")
             if not orders_chart.empty:
-                st.bar_chart(
+                st.line_chart(
                     orders_chart.set_index("po_month")[["orders"]],
                     height=250,
                     color="#D18A58",
