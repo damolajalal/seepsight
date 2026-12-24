@@ -35,8 +35,10 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
 
     def test_global_agent_renders_before_selected_page_content(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertLess(source.index("global_agent.render("), source.index("page.run()"))
-        self.assertIn("page_title", source[source.index("global_agent.render("):source.index("global_agent.render(") + 300])
+        agent_index = source.index("global_agent.render(")
+        selected_page_index = source.index("page.run()", agent_index)
+        self.assertLess(agent_index, selected_page_index)
+        self.assertIn("getattr(page, \"title\"", source[agent_index:agent_index + 300])
 
 
     def test_nvidia_retrieval_is_scoped_to_active_company(self):
