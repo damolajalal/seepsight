@@ -96,16 +96,22 @@ def build_supplier_scorecard(supplier_month: pd.DataFrame) -> list[dict]:
             # observable evidence. No delivery observations must not become
             # "zero late orders"; no eligible receipts must not become "zero
             # short units" or "zero short-delivery exposure".
-            if field == "late_orders" and "delivery_observed_orders" in group.columns:
-                coverage = pd.to_numeric(
-                    group["delivery_observed_orders"], errors="coerce"
-                )
-                values = values.where(coverage.gt(0))
-            if field in {"short_units", "orders_with_shortage", "short_delivery_exposure"} and "eligible_receipt_orders" in group.columns:
-                coverage = pd.to_numeric(
-                    group["eligible_receipt_orders"], errors="coerce"
-                )
-                values = values.where(coverage.gt(0))
+            if field == "late_orders":
+                if "delivery_observed_orders" in group.columns:
+                    coverage = pd.to_numeric(
+                        group["delivery_observed_orders"], errors="coerce"
+                    )
+                    values = values.where(coverage.gt(0))
+                else:
+                    values = pd.Series(float("nan"), index=group.index)
+            if field in {"short_units", "orders_with_shortage", "short_delivery_exposure"}:
+                if "eligible_receipt_orders" in group.columns:
+                    coverage = pd.to_numeric(
+                        group["eligible_receipt_orders"], errors="coerce"
+                    )
+                    values = values.where(coverage.gt(0))
+                else:
+                    values = pd.Series(float("nan"), index=group.index)
             summary[output] = float(values.sum()) if values.notna().any() else None
 
         for field in _LATEST_FIELDS:
