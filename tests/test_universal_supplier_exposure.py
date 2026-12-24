@@ -8,6 +8,28 @@ from seepsight import engine
 
 
 class UniversalSupplierExposureTests(unittest.TestCase):
+    def test_mapping_confidence_never_exceeds_one_hundred_percent(self):
+        frame = pd.DataFrame([{
+            "Order Number": "PO-001",
+            "Supplier Name": "Northstar Supplies",
+            "Order Date": "2026-01-01",
+            "Quantity": 10,
+            "Unit Price": 100,
+            "Invoice Quantity": 10,
+            "Invoice Unit Price": 100,
+        }])
+        candidates = engine.mapping_candidates(frame)
+        self.assertTrue(candidates)
+        for options in candidates.values():
+            for option in options:
+                self.assertGreaterEqual(option["confidence"], 0.0)
+                self.assertLessEqual(option["confidence"], 1.0)
+                self.assertLessEqual(option["name_score"], 1.0)
+                self.assertLessEqual(option["content_fit"], 1.0)
+        mapping, _, _ = engine.suggest_mapping(frame)
+        for match in mapping.values():
+            self.assertLessEqual(match["confidence"], 1.0)
+
     def test_supplier_id_is_not_confused_with_supplier_display_name(self):
         frame = pd.DataFrame([{
             "Supplier ID": "SUP-001",
