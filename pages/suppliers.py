@@ -31,7 +31,11 @@ if isinstance(ex, pd.DataFrame) and not ex.empty:
     else:
         st.info("Supplier exposure records exist, but the expected supplier and amount fields are unavailable.")
 else:
-    st.info("No supplier had a potential extra cost to review in these records.")
+    st.info(
+        "Supplier-level potential exposure is not available for this workspace. "
+        "This may mean no exposure was identified, or that the available findings "
+        "do not contain enough supplier-linked financial evidence to calculate it."
+    )
 
 findings = w.get("findings")
 if isinstance(findings, pd.DataFrame) and not findings.empty and "finding_type" in findings.columns:
@@ -63,7 +67,10 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
             hide_index=True,
             width="stretch",
         )
-        st.caption("Trend charts are available on the Findings page; this page keeps the supplier-level records.")
+        st.caption(
+            "These are recorded monthly supplier metrics, not a complete delivery history. "
+            "Missing months or fields are not interpreted as zero performance."
+        )
     else:
         st.info("No supplier names are available in the monthly delivery records.")
 elif isinstance(sm, pd.DataFrame) and not sm.empty:
