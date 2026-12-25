@@ -16,6 +16,7 @@ if w is None:
     st.stop()
 
 currency = w.get("cur", "NGN")
+demo_workspace = bool(w.get("demo_mode"))
 ui.page_header(
     "Procurement analysis",
     "Explore trends, issues, commodities, suppliers, market references, financial exposure and relationships.",
@@ -83,9 +84,9 @@ with tabs[0]:
     orders = pd.to_numeric(monthly.get("orders", pd.Series(dtype=float)), errors="coerce").sum()
     exposure_total = pd.to_numeric(supplier_exposure.get("total", pd.Series(dtype=float)), errors="coerce").sum()
     a, b, c = st.columns(3)
-    a.metric("Purchasing value reviewed", f"{currency} {spend:,.2f}" if len(monthly) else "Not available")
+    a.metric("Purchasing value reviewed", f"{spend:,.2f}" if demo_workspace else f"{currency} {spend:,.2f}" if len(monthly) else "Not available")
     b.metric("Purchase orders represented", f"{int(orders):,}" if len(monthly) else "Not available")
-    c.metric("Potential exposure", f"{currency} {exposure_total:,.2f}" if len(supplier_exposure) else "Not available")
+    c.metric("Potential exposure", f"{exposure_total:,.2f}" if demo_workspace and len(supplier_exposure) else f"{currency} {exposure_total:,.2f}" if len(supplier_exposure) else "Not available")
     left, right = st.columns(2)
     with left:
         st.markdown("**Purchasing activity**")
