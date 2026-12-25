@@ -106,4 +106,4 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
 elif isinstance(sm, pd.DataFrame) and not sm.empty:
     st.info("Monthly delivery records exist, but supplier or month fields are missing.")
 else:
-    st.info("Monthly delivery performance records are not available for this workspace.")
+    st.info("{ui.evidence_status_message('unavailable', 'Monthly delivery performance records')}")
