@@ -204,7 +204,7 @@ st.markdown('<div class="sp-section-kicker">Executive summary</div>', unsafe_all
 st.markdown("### Procurement health at a glance")
 
 if total_transactions is None:
-    st.warning("{ui.evidence_status_message('unavailable', 'Transaction volume')} Re-run the review to calculate a reliable transaction count.")
+    st.warning(f"{ui.evidence_status_message('unavailable', 'Transaction volume')} Re-run the review to calculate a reliable transaction count.")
 elif affected_transactions is None:
     st.warning(
         f"{total_transactions:,} transactions were reviewed and {issue_count:,} issue groups were identified, "
