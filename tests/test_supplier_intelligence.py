@@ -1,7 +1,11 @@
 import pandas as pd
 from unittest import TestCase
 
-from seepsight.supplier_intelligence import build_supplier_scorecard, source_order_ids
+from seepsight.supplier_intelligence import (
+    build_supplier_scorecard,
+    delivery_coverage_labels,
+    source_order_ids,
+)
 
 
 def test_supplier_scorecard_sums_totals_and_labels_latest_month_metrics():
@@ -138,3 +142,24 @@ def test_source_order_ids_does_not_invent_identifiers_when_column_is_missing():
     source = pd.DataFrame({"supplier": ["Supplier A"], "orders": [1]})
 
     assert source_order_ids(source) == []
+
+
+def test_delivery_coverage_distinguishes_no_evidence_from_good_performance():
+    no_evidence = delivery_coverage_labels(12, 0, 0)
+    assert "Not assessable" in no_evidence["coverage"]
+    assert "Not assessable" in no_evidence["assessment"]
+
+    observed_no_late = delivery_coverage_labels(12, 12, 0)
+    assert "all represented orders" in observed_no_late["coverage"]
+    assert "No late deliveries observed" in observed_no_late["assessment"]
+
+
+def test_delivery_coverage_reports_partial_evidence_and_recorded_lateness():
+    result = delivery_coverage_labels(12, 5, 2)
+    assert "Partial evidence (5 of 12 orders)" == result["coverage"]
+    assert "2 late delivery" in result["assessment"]
+
+
+def test_delivery_coverage_does_not_claim_complete_when_counts_conflict():
+    result = delivery_coverage_labels(5, 7, 1)
+    assert "exceeds order count" in result["coverage"]
