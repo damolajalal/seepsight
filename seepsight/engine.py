@@ -2707,6 +2707,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             # displayed metric can be traced to the purchase-order records.
             source_po_ids=json.dumps(source_order_ids(g)),
             delivery_evidence_po_ids=json.dumps(source_order_ids(g, known_late)),
+            fill_rate_evidence_po_ids=json.dumps(source_order_ids(g, known)),
             receipt_evidence_po_ids=json.dumps(source_order_ids(g, received_date.notna() | received.notna())),
             receipt_observed_orders=int((received_date.notna() | received.notna()).sum()),
             avg_days_late=days_late[known_late].mean() if known_late.any() else np.nan,
@@ -2727,7 +2728,8 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
         ))
     trend_metrics = [
         "orders", "spend", "source_po_ids", "delivery_evidence_po_ids",
-        "receipt_evidence_po_ids", "receipt_observed_orders", "avg_days_late",
+        "fill_rate_evidence_po_ids", "receipt_evidence_po_ids",
+        "receipt_observed_orders", "avg_days_late",
         "late_rate", "late_orders",
         "delivery_observed_orders", "fill_rate", "avg_approval_days", "short_units",
         "orders_with_shortage", "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure",
