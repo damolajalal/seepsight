@@ -6,6 +6,7 @@ import streamlit as st
 
 from seepsight import (
     ask_engine,
+    finding_explanations,
     hybrid_retrieval,
     procurement_memory,
     nvidia_authorization,
@@ -188,6 +189,62 @@ def _compose_agent_context(retrieval_context, page_context, verified_answer, max
     return str(retrieval_context or "")[:retrieval_budget] + priority_context
 
 
+
+
+def _finding_explanation_context(workspace, question):
+    """Explain only an explicitly identified finding or an unambiguous singleton."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(explain|why|evidence|impact|investigat|what happened|next step)\\b", text):
+        return ""
+    findings = workspace.get("findings")
+    if not isinstance(findings, pd.DataFrame) or findings.empty:
+        return ""
+    candidates = []
+    for _, row in findings.iterrows():
+        finding_id = str(row.get("finding_id") or "").strip()
+        finding_type = str(row.get("finding_type") or "").strip()
+        entity = str(row.get("entity") or row.get("supplier") or "").strip()
+        if finding_id and finding_id.casefold() in text:
+            candidates.append(row)
+        elif finding_type and finding_type.casefold() in text:
+            candidates.append(row)
+        elif entity and entity.casefold() in text:
+            candidates.append(row)
+    if not candidates and len(findings) == 1:
+        candidates = [findings.iloc[0]]
+    if not candidates:
+        if len(findings) > 1:
+            return (
+                "A specific finding was not selected. Ask using its finding ID or "
+                "finding type so the agent does not explain the wrong record."
+            )
+        return ""
+    # A supplier or type can match multiple records. Do not collapse them into
+    # one explanation or attach evidence from unrelated findings.
+    unique = {}
+    for row in candidates:
+        key = str(row.get("finding_id") or f"{row.get('finding_type')}|{row.get('entity')}")
+        unique[key] = row
+    if len(unique) > 1:
+        ids = [str(row.get("finding_id")) for row in unique.values() if str(row.get("finding_id") or "").strip()]
+        return (
+            "More than one finding matches that description. Specify one finding ID "
+            + (", ".join(ids[:8]) if ids else "or a narrower finding type")
+            + " before requesting a single-record explanation."
+        )
+    finding = next(iter(unique.values()))
+    finding_id = str(finding.get("finding_id") or "").strip()
+    evidence = workspace.get("evidence")
+    if not isinstance(evidence, pd.DataFrame):
+        evidence = pd.DataFrame()
+    if finding_id and "finding_id" in evidence.columns:
+        evidence = evidence[evidence["finding_id"].astype(str) == finding_id]
+    else:
+        evidence = evidence.iloc[0:0]
+    explanation = finding_explanations.explain_finding(
+        finding, evidence, str(workspace.get("cur") or "")
+    )
+    return finding_explanations.format_finding_explanation(explanation)
 
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""

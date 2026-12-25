@@ -62,6 +62,53 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("PO-00000", context)
         self.assertNotIn("PO-00099", context)
 
+    def test_single_finding_explanation_uses_only_its_linked_evidence(self):
+        workspace = {
+            "cur": "NGN",
+            "findings": pd.DataFrame([{
+                "finding_id": "F-10", "finding_type": "Short delivery",
+                "entity": "Northstar Supplies", "affected_orders": 1,
+                "identified_exposure": 500,
+            }]),
+            "evidence": pd.DataFrame([
+                {"finding_id": "F-10", "po_id": "PO-10"},
+                {"finding_id": "F-OTHER", "po_id": "PO-OTHER"},
+            ]),
+        }
+        result = global_agent._finding_explanation_context(
+            workspace, "Explain finding F-10"
+        )
+        self.assertIn("PO-10", result)
+        self.assertNotIn("PO-OTHER", result)
+        self.assertIn("not a confirmed loss", result)
+
+    def test_ambiguous_findings_are_not_arbitrarily_explained(self):
+        workspace = {
+            "findings": pd.DataFrame([
+                {"finding_id": "F-1", "finding_type": "Short delivery"},
+                {"finding_id": "F-2", "finding_type": "Short delivery"},
+            ]),
+            "evidence": pd.DataFrame(),
+        }
+        result = global_agent._finding_explanation_context(
+            workspace, "Explain the short delivery finding"
+        )
+        self.assertIn("More than one finding matches", result)
+        self.assertIn("F-1", result)
+        self.assertIn("F-2", result)
+
+    def test_finding_explanation_requires_explanation_intent(self):
+        workspace = {
+            "findings": pd.DataFrame([{
+                "finding_id": "F-1", "finding_type": "Short delivery",
+            }]),
+            "evidence": pd.DataFrame(),
+        }
+        self.assertEqual(
+            global_agent._finding_explanation_context(workspace, "How many findings?"),
+            "",
+        )
+
     def test_company_mismatch_fails_closed_before_external_retrieval(self):
         workspace = {"company_id": "company-other", "demo_mode": False,
                      "findings": pd.DataFrame([{"finding_id": "F-1"}])}
