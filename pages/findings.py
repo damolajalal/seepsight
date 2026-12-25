@@ -6,13 +6,16 @@ import streamlit as st
 
 from seepsight import hybrid_ai, plain, ui, workspace
 from seepsight.dashboard_metrics import build_exposure_breakdown
-from seepsight.finding_signals import add_finding_signal_class, classify_finding_signal
+from seepsight.finding_signals import (
+    add_finding_signal_class, classify_finding_signal, prioritise_findings,
+)
 
 w = workspace.current()
 cur = w.get("cur", "NGN")
 f = w.get("findings")
 if not isinstance(f, pd.DataFrame):
     f = pd.DataFrame()
+f = prioritise_findings(f)
 evidence_frame = w.get("evidence")
 if not isinstance(evidence_frame, pd.DataFrame):
     evidence_frame = pd.DataFrame()
