@@ -18,6 +18,7 @@ from seepsight import (
     supplier_cashflow,
     supplier_dependency,
     supplier_risk_profile,
+    supplier_quote_comparison,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
