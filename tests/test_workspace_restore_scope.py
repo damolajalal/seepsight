@@ -21,6 +21,8 @@ def _saved(company_name, analysis_id):
             "findings": [{"finding_id": f"{analysis_id}-finding"}],
             "evidence": [{"po_id": f"{analysis_id}-po"}],
             "monthly": [],
+            "commodity_month": [{"product": "Rice", "po_month": "2026-01", "avg_po_unit_price": 1250}],
+            "supplier_month": [{"supplier": "Supplier A", "po_month": "2026-01", "orders": 3}],
         },
     }
 
@@ -94,4 +96,8 @@ def test_restored_company_pack_reconstructs_primary_and_supplemental_tables():
     assert isinstance(restored["findings"], pd.DataFrame)
     assert restored["findings"].iloc[0]["finding_id"] == "analysis-a-finding"
     assert restored["supplemental_tables"]["budgets"].iloc[0]["budget_id"] == "B-1"
+    assert restored["commodity_month"].iloc[0]["product"] == "Rice"
+    assert restored["commodity_month"].iloc[0]["avg_po_unit_price"] == 1250
+    assert restored["supplier_month"].iloc[0]["supplier"] == "Supplier A"
+    assert restored["supplier_month"].iloc[0]["orders"] == 3
     assert restored["analysis_id"] == "analysis-a"
