@@ -34,6 +34,8 @@ from itertools import permutations
 import numpy as np
 import pandas as pd
 
+from seepsight.supplier_intelligence import source_order_ids
+
 # ---------------------------------------------------------------- data contract
 # One row per purchase order. Only the first five fields are required to start.
 CONTRACT = {
@@ -2701,6 +2703,11 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
         fill_rate = (float(received_known.sum()) / float(ordered_known.sum())) if known.any() and ordered_known.sum() > 0 else np.nan
         return pd.Series(dict(
             orders=len(g), spend=pd.to_numeric(g.get("po_total", pd.Series(0.0, index=g.index)), errors="coerce").fillna(0).sum(),
+            # Keep source identifiers beside supplier-month aggregates so each
+            # displayed metric can be traced to the purchase-order records.
+            source_po_ids=json.dumps(source_order_ids(g)),
+            delivery_evidence_po_ids=json.dumps(source_order_ids(g, known_late)),
+            receipt_evidence_po_ids=json.dumps(source_order_ids(g, received_date.notna() | received.notna())),
             avg_days_late=days_late[known_late].mean() if known_late.any() else np.nan,
             late_rate=float(late_orders.sum() / known_late.sum()) if known_late.any() else np.nan,
             late_orders=int(late_orders.sum()),
@@ -2718,7 +2725,8 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             potential_exposure=float(potential_exposure.sum()),
         ))
     trend_metrics = [
-        "orders", "spend", "avg_days_late", "late_rate", "late_orders",
+        "orders", "spend", "source_po_ids", "delivery_evidence_po_ids",
+        "receipt_evidence_po_ids", "avg_days_late", "late_rate", "late_orders",
         "delivery_observed_orders", "fill_rate", "avg_approval_days", "short_units",
         "orders_with_shortage", "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure",
         "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
