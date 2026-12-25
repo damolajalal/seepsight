@@ -7,6 +7,8 @@ import re
 
 import pandas as pd
 
+from seepsight import supplier_early_warning
+
 
 def _frame(value):
     return value if isinstance(value, pd.DataFrame) else pd.DataFrame()
@@ -319,6 +321,12 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         "supplier health", "supplier performance trend",
     ))
     if deterioration_question and not supplier_month.empty:
+        warning = supplier_early_warning.analyse_supplier_early_warnings(supplier_month)
+        if warning["status"] == "success":
+            return (finish(warning["message"], warning["signals"].head(30))
+                    if finish else {"answer": warning["message"], "table": warning["signals"].head(30)})
+        return (finish(warning["message"])
+                if finish else {"answer": warning["message"], "table": None})
         frame = supplier_month.copy()
         supplier_col = _column(frame, ("supplier", "supplier_name", "vendor"))
         period_col = _column(frame, ("po_month", "month", "period", "date"))
