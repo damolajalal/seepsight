@@ -59,8 +59,10 @@ def generate_management_report(workspace, title="Procurement management report")
         report["metrics"]["finding_count"] = None
     else:
         if "finding_id" in findings.columns:
-            identified = findings[findings["finding_id"].map(_text).ne("")]
-            unique = identified.drop_duplicates(subset=["finding_id"])
+            has_id = findings["finding_id"].map(_text).ne("")
+            identified = findings[has_id].drop_duplicates(subset=["finding_id"])
+            unidentified = findings[~has_id]
+            unique = pd.concat([identified, unidentified], ignore_index=True, sort=False)
             finding_count = int(len(unique))
         else:
             unique = findings
@@ -75,7 +77,8 @@ def generate_management_report(workspace, title="Procurement management report")
             }
         report["metrics"]["severity_counts"] = severity_counts
         exposure_col = "identified_exposure" if "identified_exposure" in unique.columns else None
-        exposure_total = float(_finite_positive(unique[exposure_col]).sum()) if exposure_col else None
+        exposure_values = _finite_positive(unique[exposure_col]) if exposure_col else pd.Series(dtype=float)
+        exposure_total = float(exposure_values.sum()) if exposure_col and exposure_values.gt(0).any() else None
         report["metrics"]["potential_exposure"] = exposure_total
         report["sections"].append({
             "name": "Findings overview",
@@ -98,7 +101,7 @@ def generate_management_report(workspace, title="Procurement management report")
             "summary": (
                 f"Recorded potential exposure totals {exposure_total:,.2f}."
                 if exposure_total is not None
-                else "No identified_exposure field is available; financial exposure is not quantified."
+                else "No positive, finite identified_exposure amount is recorded; financial exposure is not quantified."
             ),
             "items": [],
         })
