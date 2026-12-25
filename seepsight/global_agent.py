@@ -372,7 +372,7 @@ def _supplier_price_dispersion_context(workspace, question):
 
 def _supplier_dependency_context(workspace, question):
     text=str(question or "").casefold()
-    if not re.search(r"\\b(supplier dependency|supplier concentration|spend concentration|supplier reliance|single supplier reliance|supplier dependence)\\b",text):
+    if not re.search(r"\b(supplier dependency|supplier concentration|spend concentration|supplier reliance|single supplier reliance|supplier dependence)\b",text):
         return ""
     if not isinstance(workspace,dict) or workspace.get("demo_mode") or str(workspace.get("kind","")).casefold()=="demo":
         return "Supplier dependency analysis requires company purchase-order records; the shared demo is not used for this assessment."
