@@ -39,6 +39,12 @@ class SupplierCashflowTests(unittest.TestCase):
         row=result["rows"].set_index("invoice_id").loc["I-1"]
         self.assertEqual(row["paid_amount"],0)
 
+    def test_payment_rows_without_status_are_not_counted_as_settled(self):
+        inv,pay=self.inputs()
+        pay=pay.drop(columns="payment_status")
+        result=analyse_supplier_cashflow(inv,pay,as_of_date="2026-01-05")
+        row=result["rows"].set_index("invoice_id").loc["I-1"]
+        self.assertEqual(row["paid_amount"],0)
     def test_duplicate_invoice_ids_excluded(self):
         inv,pay=self.inputs()
         inv=pd.concat([inv,inv.iloc[[0]]],ignore_index=True)

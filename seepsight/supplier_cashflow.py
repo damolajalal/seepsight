@@ -36,6 +36,8 @@ def analyse_supplier_cashflow(invoices, payments=None, as_of_date=None):
         pay["_currency"]=pay["currency"].astype("string").str.strip().str.upper()
         if "payment_status" in pay:
             pay=pay.loc[pay["payment_status"].astype("string").str.strip().str.casefold().isin(_SETTLED_STATUSES)]
+        else:
+            pay=pay.iloc[0:0].copy()
         if "supplier_id" in inv.columns and "supplier_id" in pay.columns:
             pay["_supplier"]=pay["supplier_id"].astype("string").str.strip().str.casefold()
             inv["_supplier"]=inv["supplier_id"].astype("string").str.strip().str.casefold()
@@ -59,8 +61,8 @@ def analyse_supplier_cashflow(invoices, payments=None, as_of_date=None):
             due=pd.Timestamp(row["_due"]).normalize()
             status="Overdue" if due<as_of else "Due today" if due==as_of else "Upcoming"
         due=pd.Timestamp(row["_due"]).normalize()
-        supplier_id=str(row.get("supplier_id","") or "")
-        supplier=str(row.get("supplier","") or "")
+        supplier_id="" if pd.isna(row.get("supplier_id","")) else str(row.get("supplier_id",""))
+        supplier="" if pd.isna(row.get("supplier","")) else str(row.get("supplier",""))
         rows.append({"invoice_id":str(row["invoice_id"]),"supplier_id":supplier_id,"supplier":supplier,
                      "currency":str(row["_currency"]),"invoice_date":str(row.get("invoice_date","")),
                      "due_date":due.date().isoformat(),"invoice_amount":amount,"paid_amount":paid,
