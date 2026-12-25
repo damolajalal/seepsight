@@ -45,7 +45,7 @@ def test_invalid_rates_are_excluded_not_clipped():
     result = analyse_supplier_risk_profile(None, history)
     alpha = result["profiles"].iloc[0]
     assert alpha["Latest late-delivery rate"] == 0.20
-    assert alpha["Latest late-delivery rate evidence month"] == "2026-05"
+    assert alpha["late-delivery rate evidence month"] == "2026-05"
 
 
 def test_insufficient_inputs_return_inconclusive_result():
