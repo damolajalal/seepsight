@@ -372,6 +372,26 @@ def _supplier_price_dispersion_context(workspace, question):
 
 
 
+
+
+def _supplier_quote_comparison_context(workspace, question):
+    """Compare company quotations only when all critical join fields are present."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(supplier quote comparison|compare supplier quotes|compare quotations|quotation comparison|bid comparison|compare bids)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Supplier quote comparison requires company quotation records; the shared demo is not used for this assessment."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    quotes = next((frame for frame in (
+        workspace.get("quotations"), workspace.get("quotes"),
+        supplemental.get("quotations"), supplemental.get("quotes"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if not isinstance(quotes, pd.DataFrame) or quotes.empty:
+        return "Supplier quote comparison is inconclusive: no company quotation register is available."
+    result = supplier_quote_comparison.compare_supplier_quotes(quotes)
+    return supplier_quote_comparison.format_supplier_quote_comparison(result)
+
 def _supplier_risk_profile_context(workspace, question):
     text = str(question or "").casefold()
     if not re.search(r"\\b(supplier risk profile|supplier risk assessment|supplier scorecard|supplier health profile|supplier risk overview)\\b", text):
@@ -554,6 +574,9 @@ def _investigate(workspace, question, page_title):
     dependency_result = _supplier_dependency_context(workspace, question)
     if dependency_result:
         verified_answer = (verified_answer + "\\n\\n" + dependency_result).strip()
+    quote_comparison_result = _supplier_quote_comparison_context(workspace, question)
+    if quote_comparison_result:
+        verified_answer = (verified_answer + "\\n\\n" + quote_comparison_result).strip()
     risk_profile_result = _supplier_risk_profile_context(workspace, question)
     if risk_profile_result:
         verified_answer = (verified_answer + "\\n\\n" + risk_profile_result).strip()
