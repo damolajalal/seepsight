@@ -60,7 +60,11 @@ class SupplierAlternativeCoverageTests(unittest.TestCase):
         ])
         result = analyse_supplier_alternative_coverage(quotations=quotes)
         assert result["excluded_rows"]["quotations"] == 2
-        assert result["status"] == "insufficient_data"
+        assert result["status"] == "success"
+        product = result["products"][0]
+        assert product["observed_supplier_count"] == 1
+        assert product["alternative_count"] is None
+        assert product["alternatives"] == []
 
 
     def test_no_alternatives_is_not_presented_as_no_risk():
