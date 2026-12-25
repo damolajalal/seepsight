@@ -7,6 +7,7 @@ import streamlit as st
 from seepsight import (
     ask_engine,
     finding_explanations,
+    investigation_assistant,
     hybrid_retrieval,
     procurement_memory,
     nvidia_authorization,
@@ -246,10 +247,71 @@ def _finding_explanation_context(workspace, question):
     )
     return finding_explanations.format_finding_explanation(explanation)
 
+def _agent_text(value):
+    """Convert a scalar workspace value to text without leaking NA markers."""
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        return ""
+    return str(value).strip()
+
+
+def _investigation_assistant_context(workspace, question):
+    """Build a transaction investigation only for one safely selected finding."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(investigat|trace|reconcil|timeline|chronology|transaction trail|audit trail)\\b", text):
+        return ""
+    findings = workspace.get("findings")
+    if not isinstance(findings, pd.DataFrame) or findings.empty:
+        return ""
+    matches = []
+    for _, row in findings.iterrows():
+        finding_id = _agent_text(row.get("finding_id"))
+        finding_type = _agent_text(row.get("finding_type"))
+        entity = _agent_text(row.get("entity")) or _agent_text(row.get("supplier"))
+        if finding_id and finding_id.casefold() in text:
+            matches.append(row)
+        elif finding_type and finding_type.casefold() in text:
+            matches.append(row)
+        elif entity and entity.casefold() in text:
+            matches.append(row)
+    if not matches and len(findings) == 1:
+        matches = [findings.iloc[0]]
+    unique = {}
+    for row in matches:
+        finding_id = _agent_text(row.get("finding_id"))
+        if finding_id:
+            unique[finding_id] = row
+    if len(unique) != 1:
+        if len(unique) > 1:
+            return (
+                "More than one finding matches this investigation request. "
+                "Specify one finding ID: " + ", ".join(list(unique)[:8]) + "."
+            )
+        if len(findings) > 1:
+            return (
+                "A single finding was not selected. Include its finding ID "
+                "so the transaction investigation does not attach unrelated records."
+            )
+        return ""
+    finding_id = next(iter(unique))
+    result = investigation_assistant.investigate_finding(workspace, finding_id)
+    return investigation_assistant.format_investigation(result)
+
+
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
+    finding_explanation = _finding_explanation_context(workspace, question)
+    if finding_explanation:
+        verified_answer = (verified_answer + "\\n\\n" + finding_explanation).strip()
+    investigation_context = _investigation_assistant_context(workspace, question)
+    if investigation_context:
+        verified_answer = (verified_answer + "\\n\\n" + investigation_context).strip()
     reference_note = _evidence_reference_note(workspace, page_title)
     verified_answer = (verified_answer + "\n\n" + reference_note).strip() if reference_note else verified_answer
     account = st.session_state.get("seepsight_auth")

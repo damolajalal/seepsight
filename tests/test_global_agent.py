@@ -229,5 +229,30 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertNotIn("must-not-appear", context)
 
 
+
+    def test_investigation_assistant_requires_single_finding_and_formats_linked_records(self):
+        workspace = {
+            "findings": pd.DataFrame([
+                {"finding_id": "F-1", "finding_type": "Short delivery"},
+                {"finding_id": "F-2", "finding_type": "Invoice price above PO price"},
+            ]),
+            "evidence": pd.DataFrame([
+                {"finding_id": "F-1", "po_id": "PO-1"},
+                {"finding_id": "F-2", "po_id": "PO-2"},
+            ]),
+            "supplemental_tables": {
+                "invoices": pd.DataFrame([{"invoice_id": "INV-1", "po_id": "PO-1"}]),
+            },
+        }
+        result = global_agent._investigation_assistant_context(
+            workspace, "Investigate finding F-1"
+        )
+        self.assertIn("Investigation pack: F-1", result)
+        self.assertIn("INV-1", result)
+        ambiguous = global_agent._investigation_assistant_context(
+            workspace, "Investigate short delivery"
+        )
+        self.assertIn("single finding was not selected", ambiguous)
+
 if __name__ == "__main__":
     unittest.main()
