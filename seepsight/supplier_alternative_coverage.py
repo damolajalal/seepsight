@@ -110,13 +110,12 @@ def analyse_supplier_alternative_coverage(orders=None, quotations=None, products
         master = preferred.get(key, {})
         preferred_id = master.get("supplier_id", "")
         candidates = []
+        observed_suppliers = []
         for supplier in product_evidence["suppliers"].values():
             sid = supplier["supplier_id"]
-            if preferred_id and sid.casefold() == preferred_id.casefold():
-                continue
             po_ids, quote_ids = supplier["purchase_order_ids"], supplier["quote_ids"]
             status = supplier_status.get(sid.casefold()) or supplier["recorded_supplier_status"]
-            candidates.append({
+            observed = {
                 "supplier_id": sid, "supplier": supplier["supplier"],
                 "evidence": "Historical purchases and quotations" if po_ids and quote_ids
                     else "Historical purchases" if po_ids else "Quotation records only",
@@ -125,7 +124,11 @@ def analyse_supplier_alternative_coverage(orders=None, quotations=None, products
                 "latest_purchase_date": supplier["latest_purchase_date"].strftime("%Y-%m-%d") if supplier["latest_purchase_date"] is not None else None,
                 "latest_quote_date": supplier["latest_quote_date"].strftime("%Y-%m-%d") if supplier["latest_quote_date"] is not None else None,
                 "recorded_supplier_status": status or None,
-            })
+            }
+            observed_suppliers.append(observed)
+            if preferred_id and sid.casefold() != preferred_id.casefold():
+                candidates.append(observed)
+        observed_suppliers.sort(key=lambda item: (-item["purchase_order_count"], -item["quote_count"], item["supplier"].casefold()))
         candidates.sort(key=lambda item: (-item["purchase_order_count"], -item["quote_count"], item["supplier"].casefold()))
         results.append({
             "product_id": product_evidence["product_id"],
@@ -137,8 +140,10 @@ def analyse_supplier_alternative_coverage(orders=None, quotations=None, products
                 s["supplier_id"].casefold() == preferred_id.casefold()
                 for s in product_evidence["suppliers"].values()
             ) if preferred_id else None,
-            "alternative_count": len(candidates),
-            "alternatives": candidates,
+            "observed_supplier_count": len(observed_suppliers),
+            "observed_suppliers": observed_suppliers,
+            "alternative_count": len(candidates) if preferred_id else None,
+            "alternatives": candidates if preferred_id else [],
             "coverage_status": "Observed alternative suppliers" if candidates
                 else "No alternative supplier evidence found" if preferred_id
                 else "Preferred supplier and alternatives not established",
@@ -171,6 +176,8 @@ def format_supplier_alternative_coverage(result):
             f"- **{product['product']}** (product ID {product['product_id']}): "
             f"{product['coverage_status']}; preferred supplier ID: {product['preferred_supplier_id'] or 'not recorded'}."
         )
+        if not product["preferred_supplier_id"]:
+            lines.append(f"  - Preferred supplier is not recorded; {product['observed_supplier_count']} supplier(s) have historical interaction evidence, but alternative status cannot be determined.")
         for supplier in product["alternatives"][:10]:
             status = supplier["recorded_supplier_status"] or "status not recorded"
             lines.append(

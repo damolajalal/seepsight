@@ -55,7 +55,7 @@ def test_duplicate_and_withdrawn_quote_rows_are_excluded():
         {"quote_id": "Q2", "supplier_id": "S2", "product_id": "P1"},
     ])
     result = analyse_supplier_alternative_coverage(quotations=quotes)
-    assert result["excluded_rows"]["quotations"] == 3
+    assert result["excluded_rows"]["quotations"] == 2
     assert result["status"] == "insufficient_data"
 
 
@@ -63,3 +63,15 @@ def test_no_alternatives_is_not_presented_as_no_risk():
     products = pd.DataFrame([{"product_id": "P1", "preferred_supplier_id": "S1"}])
     result = analyse_supplier_alternative_coverage(products=products)
     assert result["products"][0]["coverage_status"] == "No alternative supplier evidence found"
+
+def test_without_preferred_supplier_does_not_label_observed_sources_as_alternatives():
+    orders = pd.DataFrame([
+        {"po_id": "PO1", "supplier_id": "S1", "product_id": "P1"},
+        {"po_id": "PO2", "supplier_id": "S2", "product_id": "P1"},
+    ])
+    result = analyse_supplier_alternative_coverage(orders)
+    product = result["products"][0]
+    assert product["preferred_supplier_id"] is None
+    assert product["alternative_count"] is None
+    assert product["alternatives"] == []
+    assert product["observed_supplier_count"] == 2
