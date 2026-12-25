@@ -61,6 +61,7 @@ findings_chart = add_finding_signal_class(f)
 currency = cur or "NGN"
 demo_workspace = bool(w.get("demo_mode"))
 
+st.markdown('<div class="sp-section-kicker">Signal overview</div>', unsafe_allow_html=True)
 st.markdown("### Findings at a glance")
 st.caption(
     "Each issue groups the same procurement problem across the company; it can include many purchase orders and suppliers. "
@@ -148,6 +149,7 @@ else:
     else:
         st.caption("A time trend will appear when the analysis includes purchase-order dates and order IDs.")
 
+    st.markdown('<div class="sp-section-kicker">Financial context</div>', unsafe_allow_html=True)
     exposure_column = (
         "identified_exposure" if "identified_exposure" in findings_chart.columns
         else "leakage" if "leakage" in findings_chart.columns
@@ -203,6 +205,7 @@ else:
             st.bar_chart(supplier_chart.set_index("supplier"), height=280, horizontal=True)
             st.caption("Leading suppliers by recorded potential exposure; these amounts require review.")
 
+    st.markdown('<div class="sp-section-kicker">Supplier performance</div>', unsafe_allow_html=True)
     supplier_month = w.get("supplier_month")
     required_trend_columns = {"supplier", "po_month", "avg_days_late", "fill_rate"}
     if isinstance(supplier_month, pd.DataFrame) and required_trend_columns.issubset(supplier_month.columns):
@@ -233,6 +236,7 @@ else:
                     st.caption(f"{ui.evidence_status_message('unavailable', 'Delivery fill-rate data')}")
 
 st.divider()
+st.markdown('<div class="sp-section-kicker">Detector coverage and next actions</div>', unsafe_allow_html=True)
 # Always show coverage, including when some controls found issues. A positive
 # finding from one control must not hide other controls that could not run.
 run_log = w.get("log", {}) or {}
