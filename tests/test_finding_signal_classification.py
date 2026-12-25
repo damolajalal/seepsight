@@ -34,6 +34,10 @@ def test_unknown_finding_type_is_not_guessed_into_a_risk_class():
     assert classify_finding_signal("New detector family") == UNCLASSIFIED_SIGNAL
 
 
+def test_missing_finding_type_is_unclassified():
+    assert classify_finding_signal(pd.NA) == UNCLASSIFIED_SIGNAL
+
+
 def test_dataframe_classification_preserves_original_records():
     source = pd.DataFrame({"finding_type": ["Defective goods", "Duplicate invoice"]})
     result = add_finding_signal_class(source)
