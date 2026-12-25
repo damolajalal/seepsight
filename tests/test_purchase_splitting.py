@@ -1,5 +1,4 @@
 import pandas as pd
-import pytest
 from seepsight.purchase_splitting import detect_purchase_splitting, format_purchase_splitting
 
 
@@ -64,7 +63,8 @@ def test_formatter_labels_aggregate_as_order_value_not_exposure():
 
 
 def test_rejects_invalid_configuration():
-    with pytest.raises(ValueError):
+    import unittest
+    with unittest.TestCase().assertRaises(ValueError):
         detect_purchase_splitting(sample(),window_days=0)
-    with pytest.raises(ValueError):
+    with unittest.TestCase().assertRaises(ValueError):
         detect_purchase_splitting(sample(),proximity_ratio=1)
