@@ -35,8 +35,8 @@ class DatasetRecognitionConfidenceTests(unittest.TestCase):
 
     def test_user_confirmed_mapping_confidence_is_exactly_one(self):
         frame = pd.DataFrame([{"PO Number": "PO-001"}])
-        mapping, _, _ = engine.suggest_mapping(
-            frame, fields=["po_id"],
+        mapping = engine._map_table(
+            frame, ["po_id"], engine.DEFAULT_CONFIG,
             overrides={"po_id": "PO Number"},
         )
         self.assertEqual(mapping["po_id"]["confidence"], 1.0)
