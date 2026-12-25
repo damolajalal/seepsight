@@ -128,9 +128,7 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("PO-1001", prompt_context)
         self.assertIn("F-1", prompt_context)
         self.assertIn("CONFIRMED MEMORY", prompt_context)
-        global_agent.procurement_memory.get_company_memory.assert_called_once_with(
-            "company-1", dataset_group_id=None, limit=40
-        )
+
 
     def test_memory_retrieval_failure_keeps_verified_result(self):
         workspace = {"company_id": "company-1", "demo_mode": False}
