@@ -36,7 +36,7 @@ class EvidenceStatusUITests(unittest.TestCase):
 
 
     def test_page_evidence_status_helpers_are_evaluated_not_rendered_as_literals(self):
-        for page in ("overview.py", "findings.py", "suppliers.py"):
+        for page in ("overview.py", "findings.py", "suppliers.py", "analysis.py"):
             source = (Path(__file__).resolve().parents[1] / "pages" / page).read_text(encoding="utf-8")
             helper_lines = [
                 line for line in source.splitlines()
