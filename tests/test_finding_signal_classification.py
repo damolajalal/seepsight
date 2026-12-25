@@ -68,3 +68,13 @@ def test_prioritisation_does_not_double_count_exposure_aliases():
     ])
     ordered = prioritise_findings(findings)
     assert ordered["finding_id"].tolist() == ["F2", "F1"]
+
+
+
+def test_prioritisation_uses_legacy_leakage_when_preferred_field_is_absent():
+    findings = pd.DataFrame([
+        {"finding_id": "F1", "severity": "High", "leakage": 75},
+        {"finding_id": "F2", "severity": "High", "leakage": 200},
+    ])
+    ordered = prioritise_findings(findings)
+    assert ordered["finding_id"].tolist() == ["F2", "F1"]
