@@ -13,6 +13,7 @@ from seepsight import (
     maverick_spend,
     purchase_splitting,
     demand_aggregation,
+    spend_categorisation,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -366,6 +367,21 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+def _spend_categorisation_context(workspace, question):
+    """Classify company PO spend using explicit categories and cautious suggestions."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(spend categorisation|spend categorization|categorise spend|categorize spend|spend categories|spend classification|classify spend)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Spend categorisation requires company purchase-order records; the shared demo is not used for this assessment."
+    supplemental=workspace.get("supplemental_tables")
+    supplemental=supplemental if isinstance(supplemental,dict) else {}
+    orders=next((f for f in (workspace.get("purchase_orders"),workspace.get("orders"),workspace.get("evidence"),supplemental.get("purchase_orders"),supplemental.get("orders"),supplemental.get("evidence")) if isinstance(f,pd.DataFrame)),None)
+    if not isinstance(orders,pd.DataFrame):
+        return "Spend categorisation is inconclusive: no company purchase-order table is available."
+    return spend_categorisation.format_spend_categories(spend_categorisation.categorise_spend(orders))
+
+
 def _demand_aggregation_context(workspace, question):
     """Aggregate recorded company requisition lines when explicitly requested."""
     text = str(question or "").casefold()
@@ -462,6 +478,9 @@ def _investigate(workspace, question, page_title):
     demand = _demand_aggregation_context(workspace, question)
     if demand:
         verified_answer = (verified_answer + "\\n\\n" + demand).strip()
+    categorisation = _spend_categorisation_context(workspace, question)
+    if categorisation:
+        verified_answer = (verified_answer + "\\n\\n" + categorisation).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
