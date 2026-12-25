@@ -129,7 +129,13 @@ def detect_duplicate_suppliers(suppliers):
             similarity = SequenceMatcher(None, name_a, name_b).ratio()
             same_country = bool(left["supplier_country"] and left["supplier_country"] == right["supplier_country"])
             exact_name = name_a == name_b
-            if exact_name and same_country or similarity >= 0.94 and same_country:
+            # Conflicting formal registration/tax identifiers outweigh name similarity.
+            conflicting_legal_id = any(
+                left["identifiers"].get(field) and right["identifiers"].get(field)
+                and left["identifiers"][field].isdisjoint(right["identifiers"][field])
+                for field in ("supplier_registration_id", "supplier_tax_id")
+            )
+            if not conflicting_legal_id and (exact_name and same_country or similarity >= 0.94 and same_country):
                 candidates.append(_pair(
                     left, right, ["Similar normalized supplier names", "Same recorded country"],
                     "name_similarity_review",
