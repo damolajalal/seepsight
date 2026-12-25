@@ -108,6 +108,12 @@ class GlobalAgentTests(unittest.TestCase):
              patch.object(global_agent.workspace_module, "cases", return_value={}), \
              patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context",
                           return_value="Company evidence context"), \
+             patch.object(global_agent.procurement_memory, "get_company_memory",
+                          return_value=[{"category": "policy", "statement": "Two approvals required.",
+                                         "source_ids": ["POL-1"], "confidence": 0.9,
+                                         "evidence_summary": "Confirmed policy.", "status": "active"}]), \
+             patch.object(global_agent.procurement_memory, "format_memory_context",
+                          return_value="CONFIRMED MEMORY: Two approvals required [POL-1]."), \
              patch.object(global_agent.nvidia_nim, "answer_question",
                           return_value={"text": "Review PO-1001 [Evidence: F-1]."}) as answer:
             result = global_agent._investigate(
@@ -121,6 +127,33 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("PAGE-SPECIFIC EVIDENCE CONTEXT", prompt_context)
         self.assertIn("PO-1001", prompt_context)
         self.assertIn("F-1", prompt_context)
+        self.assertIn("CONFIRMED MEMORY", prompt_context)
+        global_agent.procurement_memory.get_company_memory.assert_called_once_with(
+            "company-1", dataset_group_id=None, limit=40
+        )
+
+    def test_memory_retrieval_failure_keeps_verified_result(self):
+        workspace = {"company_id": "company-1", "demo_mode": False}
+        fake_streamlit = SimpleNamespace(session_state={
+            "seepsight_auth": {"uid": "user-1", "company_id": "company-1"}
+        })
+        with patch.object(global_agent, "st", fake_streamlit), \
+             patch.object(global_agent.ask_engine, "answer_question",
+                          return_value={"answer": "Verified calculation.", "table": None}), \
+             patch.object(global_agent.nvidia_authorization, "get_authorization", return_value=True), \
+             patch.object(global_agent.nvidia_nim, "is_configured", return_value=True), \
+             patch.object(global_agent.workspace_module, "cases", return_value={}), \
+             patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context",
+                          return_value="Current evidence"), \
+             patch.object(global_agent.procurement_memory, "get_company_memory",
+                          side_effect=RuntimeError("memory store unavailable")), \
+             patch.object(global_agent.nvidia_nim, "answer_question",
+                          return_value={"text": "AI explanation."}):
+            result = global_agent._investigate(
+                workspace, "Explain this result", "Findings"
+            )
+        self.assertIn("Verified calculation.", result["answer"])
+        self.assertIn("AI agent investigation", result["answer"])
 
 
     def test_bounded_context_preserves_page_evidence_when_retrieval_is_large(self):
