@@ -1,7 +1,7 @@
 import pandas as pd
 from unittest import TestCase
 
-from seepsight.supplier_intelligence import build_supplier_scorecard
+from seepsight.supplier_intelligence import build_supplier_scorecard, source_order_ids
 
 
 def test_supplier_scorecard_sums_totals_and_labels_latest_month_metrics():
@@ -123,3 +123,18 @@ def test_positive_late_count_without_delivery_coverage_is_not_reported_as_verifi
     assert result["total_late_orders"] is None
     assert result["total_delivery_observed_orders"] is None
 
+
+
+def test_source_order_ids_returns_only_real_unique_identifiers():
+    source = pd.DataFrame(
+        {"po_id": ["PO-2", "PO-1", "PO-2", None, " ", "null"], "late": [True, False, True, True, True, True]}
+    )
+
+    assert source_order_ids(source) == ["PO-1", "PO-2"]
+    assert source_order_ids(source, source["late"]) == ["PO-2"]
+
+
+def test_source_order_ids_does_not_invent_identifiers_when_column_is_missing():
+    source = pd.DataFrame({"supplier": ["Supplier A"], "orders": [1]})
+
+    assert source_order_ids(source) == []
