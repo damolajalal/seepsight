@@ -1,0 +1,88 @@
+"""Tests for exact-key procurement investigation assembly."""
+import pandas as pd
+
+from seepsight.investigation_assistant import investigate_finding, format_investigation
+
+
+def _workspace():
+    return {
+        "cur": "NGN",
+        "findings": pd.DataFrame([{
+            "finding_id": "F-1", "finding_type": "Short delivery",
+            "identified_exposure": 1250,
+        }]),
+        "evidence": pd.DataFrame([
+            {"finding_id": "F-1", "po_id": "PO-1", "supplier_id": "SUP-1"},
+            {"finding_id": "F-1", "po_id": "PO-2", "supplier_id": "SUP-2"},
+            {"finding_id": "F-OTHER", "po_id": "PO-X", "supplier_id": "SUP-X"},
+        ]),
+        "supplemental_tables": {
+            "purchase_orders": pd.DataFrame([
+                {"po_id": "PO-1", "po_date": "2026-01-01"},
+                {"po_id": "PO-2", "po_date": "2026-01-02"},
+                {"po_id": "PO-X", "po_date": "2026-01-03"},
+            ]),
+            "invoices": pd.DataFrame([
+                {"invoice_id": "INV-1", "po_id": "PO-1", "invoice_date": "2026-01-04"},
+                {"invoice_id": "INV-X", "po_id": "PO-X", "invoice_date": "2026-01-05"},
+            ]),
+            "receipts": pd.DataFrame([
+                {"receipt_id": "GRN-1", "po_id": "PO-1", "received_date": "2026-01-06"},
+            ]),
+            "contracts": pd.DataFrame([
+                {"contract_id": "CTR-1", "supplier_id": "SUP-1", "contract_start_date": "2025-12-01"},
+                {"contract_id": "CTR-X", "supplier_id": "SUP-X", "contract_start_date": "2025-12-02"},
+            ]),
+        },
+    }
+
+
+def test_investigation_joins_only_exact_finding_and_transaction_keys():
+    result = investigate_finding(_workspace(), "F-1")
+    assert result["status"] == "success"
+    assert result["coverage"]["finding_evidence_rows"] == 2
+    assert result["coverage"]["purchase_orders"] == 2
+    assert result["coverage"]["linked_purchase_order_rows"] == 2
+    assert result["coverage"]["linked_invoice_rows"] == 1
+    assert result["coverage"]["linked_receipt_rows"] == 1
+    assert result["coverage"]["linked_contract_rows"] == 2
+    assert "INV-X" not in " ".join(result["references"]["invoices"])
+    assert "PO-X" not in " ".join(result["references"]["purchase_orders"])
+    assert "CTR-X" not in " ".join(result["references"]["contracts"])
+
+
+def test_contracts_are_not_joined_by_supplier_name_when_supplier_id_missing():
+    workspace = _workspace()
+    workspace["evidence"] = pd.DataFrame([
+        {"finding_id": "F-1", "po_id": "PO-1", "supplier": "Same Supplier"},
+    ])
+    workspace["supplemental_tables"]["contracts"] = pd.DataFrame([
+        {"contract_id": "CTR-1", "supplier": "Same Supplier"},
+    ])
+    result = investigate_finding(workspace, "F-1")
+    assert result["coverage"]["linked_contract_rows"] == 0
+    assert any("shared supplier_id" in item for item in result["missing_evidence"])
+
+
+def test_missing_source_tables_are_reported_not_treated_as_clean():
+    workspace = _workspace()
+    workspace["supplemental_tables"] = {}
+    result = investigate_finding(workspace, "F-1")
+    assert result["coverage"]["linked_invoice_rows"] == 0
+    assert any("No invoice records table" in item for item in result["missing_evidence"])
+    assert any("No goods-receipt records table" in item for item in result["missing_evidence"])
+
+
+def test_unknown_or_duplicate_finding_id_does_not_choose_a_record():
+    workspace = _workspace()
+    assert investigate_finding(workspace, "F-404")["status"] == "insufficient_evidence"
+    workspace["findings"] = pd.concat([workspace["findings"], workspace["findings"]], ignore_index=True)
+    assert investigate_finding(workspace, "F-1")["status"] == "insufficient_evidence"
+
+
+def test_chronology_uses_recorded_dates_and_formatter_states_limits():
+    result = investigate_finding(_workspace(), "F-1")
+    assert result["chronology"][0]["date"] == "2025-12-01"
+    rendered = format_investigation(result)
+    assert "Investigation limits" in rendered
+    assert "not a confirmed loss" in rendered
