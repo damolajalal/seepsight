@@ -138,6 +138,22 @@ class ExecutiveDashboardMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["issue_rate"], 25)
 
 
+    def test_non_finite_financial_values_are_excluded_and_alias_fallback_is_safe(self):
+        findings = pd.DataFrame([
+            {"finding_type": "Invoice variance", "identified_exposure": float("inf"), "leakage": 125},
+            {"finding_type": "Price variance", "identified_exposure": float("-inf"), "leakage": 80},
+            {"finding_type": "Recorded zero", "identified_exposure": 0, "leakage": 999},
+        ])
+        metrics = compute_executive_metrics(
+            pd.DataFrame([{"orders": 3, "spend": float("inf")}, {"orders": 1, "spend": 100}]),
+            findings,
+            pd.DataFrame([{"po_id": "PO-1"}]),
+        )
+        self.assertEqual(metrics["potential_exposure"], 205)
+        self.assertEqual(metrics["spend_reviewed"], 100)
+        self.assertEqual(metrics["exposure_summary"]["groups_with_positive_exposure"], 2)
+        self.assertEqual(metrics["exposure_summary"]["groups_without_positive_exposure"], 1)
+
     def test_large_evidence_volume_counts_unique_orders_without_materialising_groups(self):
         # Scale regression: 100k unique POs plus 50k repeated evidence rows.
         # This deliberately asserts bounded, vectorised aggregation semantics

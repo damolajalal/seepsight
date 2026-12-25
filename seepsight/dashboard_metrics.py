@@ -6,7 +6,7 @@ import pandas as pd
 def _numeric_total(frame, column):
     if not isinstance(frame, pd.DataFrame) or column not in frame.columns:
         return None
-    values = pd.to_numeric(frame[column], errors="coerce").dropna()
+    values = pd.to_numeric(frame[column], errors="coerce").replace([float("inf"), float("-inf")], float("nan")).dropna()
     if values.empty:
         return 0.0
     return float(values.sum())
@@ -19,10 +19,10 @@ def _exposure_values(findings):
     values = pd.Series(float("nan"), index=findings.index, dtype="float64")
     field_used = None
     if "identified_exposure" in findings.columns:
-        values = pd.to_numeric(findings["identified_exposure"], errors="coerce")
+        values = pd.to_numeric(findings["identified_exposure"], errors="coerce").replace([float("inf"), float("-inf")], float("nan"))
         field_used = "identified_exposure"
     if "leakage" in findings.columns:
-        leakage = pd.to_numeric(findings["leakage"], errors="coerce")
+        leakage = pd.to_numeric(findings["leakage"], errors="coerce").replace([float("inf"), float("-inf")], float("nan"))
         if field_used is None:
             values = leakage
             field_used = "leakage"
