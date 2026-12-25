@@ -398,8 +398,8 @@ def evidence_status_message(status, subject="Evidence"):
 
     label = str(subject or "Evidence").strip().rstrip(".")
     messages = {
-        "unavailable": f"{label} is unavailable in this workspace.",
-        "not_recorded": f"{label} was not recorded in the supplied source data.",
+        "unavailable": f"This workspace has no available {label}.",
+        "not_recorded": f"The supplied source data does not record {label}.",
         "insufficient_evidence": (
             f"The available records do not provide sufficient evidence to assess {label.casefold()}."
         ),
