@@ -377,7 +377,7 @@ def _supplier_price_dispersion_context(workspace, question):
 def _supplier_quote_comparison_context(workspace, question):
     """Compare company quotations only when all critical join fields are present."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(supplier quote comparison|compare supplier quotes|compare quotations|quotation comparison|bid comparison|compare bids)\\b", text):
+    if not re.search(r"\b(supplier quote comparison|compare supplier quotes|compare quotations|quotation comparison|bid comparison|compare bids)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Supplier quote comparison requires company quotation records; the shared demo is not used for this assessment."

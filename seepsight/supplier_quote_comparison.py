@@ -69,7 +69,7 @@ def compare_supplier_quotes(quotes, as_of_date=None, minimum_suppliers=2):
         currency = _valid_currency(row.get("currency"))
         price = _money(row.get("quote_unit_price"))
         quote_date = pd.to_datetime(row.get("quote_date"), errors="coerce")
-        specification = _text(row.get("specification") or row.get("quality_grade"))
+        specification = _text(row.get("specification")) or _text(row.get("quality_grade"))
         if not all((quote_id, requisition, product_id, supplier_id, unit, currency, supplier)):
             excluded += 1
             continue
