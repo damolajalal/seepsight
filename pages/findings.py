@@ -59,6 +59,7 @@ if w.get("demo_mode"):
 # ---------------------------------------------------------
 findings_chart = add_finding_signal_class(f)
 currency = cur or "NGN"
+demo_workspace = bool(w.get("demo_mode"))
 
 st.markdown("### Findings at a glance")
 st.caption(
@@ -163,7 +164,7 @@ else:
         if exposure_by_type.sum() > 0:
             st.markdown("**Potential exposure by issue type**")
             st.bar_chart(exposure_by_type.sort_values(ascending=False), height=260)
-            st.caption(f"Amounts shown in {currency}; verify supporting transactions before treating them as losses.")
+            st.caption("Illustrative demo amounts; verify supporting transactions before treating them as losses." if demo_workspace else f"Amounts shown in {currency}; verify supporting transactions before treating them as losses.")
         else:
             st.caption(
                 "No positive, evidence-supported potential exposure amounts were recorded. "
@@ -178,7 +179,7 @@ else:
                 use_container_width=True,
                 column_config={
                     "potential_exposure": st.column_config.NumberColumn(
-                        f"Potential exposure ({currency})", format="localized"
+                        "Potential exposure (demo units)" if demo_workspace else f"Potential exposure ({currency})", format="localized"
                     )
                 },
             )
