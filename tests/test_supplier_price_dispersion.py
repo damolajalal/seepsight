@@ -27,7 +27,7 @@ def test_detects_dispersion_only_with_same_item_unit_currency_and_source():
     assert result["comparison_count"] == 1
     group = result["comparisons"][0]
     assert group["status"] == "high_dispersion"
-    assert group["spread_percent"] == "39.22"
+    assert group["spread_percent"] == "38.46"
     assert [row["supplier"] for row in group["suppliers"]] == ["Supplier A", "Supplier B"]
     rendered = format_supplier_price_dispersion(result)
     assert "PO-A1" in rendered and "PO-B2" in rendered

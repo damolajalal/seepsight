@@ -340,7 +340,7 @@ def _action_recommendation_context(workspace, question):
 def _supplier_price_dispersion_context(workspace, question):
     """Compare historical supplier prices only for an authenticated company."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(supplier price dispersion|price differences between suppliers|compare supplier prices|supplier price comparison)\\b", text):
+    if not re.search(r"\b(supplier price dispersion|price differences between suppliers|compare supplier prices|supplier price comparison)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Supplier price dispersion is unavailable in the shared demo workspace; it uses company-scoped historical price records."
