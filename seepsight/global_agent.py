@@ -250,6 +250,9 @@ def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
+    finding_explanation = _finding_explanation_context(workspace, question)
+    if finding_explanation:
+        verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
     reference_note = _evidence_reference_note(workspace, page_title)
     verified_answer = (verified_answer + "\n\n" + reference_note).strip() if reference_note else verified_answer
     account = st.session_state.get("seepsight_auth")
