@@ -30,7 +30,7 @@ if isinstance(ex, pd.DataFrame) and not ex.empty:
         )
         st.caption(f"Amounts are in {cur}. They are amounts to review, not confirmed losses.")
     else:
-        st.info("Supplier exposure records exist, but the expected supplier and amount fields are unavailable.")
+        st.info(ui.evidence_status_message("insufficient_evidence", "Supplier-linked exposure"))
 else:
     st.info(
         "Supplier-level potential exposure is not available for this workspace. "
