@@ -97,6 +97,7 @@ def detect_duplicate_suppliers(suppliers):
                 strong_index[(field, value)].append(row)
     seen = set()
     for (field, value), matches in strong_index.items():
+        label = dict(IDENTIFIER_FIELDS)[field]
         distinct = {row["supplier_id"].casefold(): row for row in matches}
         if len(distinct) < 2:
             continue

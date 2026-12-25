@@ -127,7 +127,11 @@ def format_supplier_risk_profile(result):
             parts = []
             for column in profiles.columns:
                 if column.startswith("Latest ") and pd.notna(row.get(column)):
-                    parts.append(f"{column.removeprefix('Latest ')}: {float(row[column]):.1%}")
+                    try:
+                        numeric_rate = float(row[column])
+                    except (TypeError, ValueError):
+                        continue
+                    parts.append(f"{column.removeprefix('Latest ')}: {numeric_rate:.1%}")
             months = row.get("Observed months")
             if pd.notna(months):
                 parts.append(f"{int(months)} observed months")
