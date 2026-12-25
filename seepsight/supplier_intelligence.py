@@ -144,3 +144,36 @@ def source_order_ids(
     selected = frame if mask is None else frame.loc[mask.reindex(frame.index, fill_value=False)]
     values = selected[id_column].dropna().astype(str).str.strip()
     return sorted({value for value in values if value and value.casefold() not in {"nan", "none", "null"}})
+
+def delivery_coverage_labels(orders, observed_orders, late_orders) -> dict[str, str]:
+    """Describe delivery evidence coverage separately from observed performance."""
+    def number(value):
+        try:
+            result = float(value)
+            return result if pd.notna(result) else None
+        except (TypeError, ValueError):
+            return None
+
+    total = number(orders)
+    observed = number(observed_orders)
+    late = number(late_orders)
+    if total is None or total < 0:
+        coverage = "Order denominator unavailable"
+    elif observed is None or observed < 0:
+        coverage = "Delivery evidence unavailable"
+    elif observed == 0:
+        coverage = "Not assessable — no delivery-date evidence"
+    elif observed > total:
+        coverage = "Coverage exceeds order count — review source mapping"
+    elif observed < total:
+        coverage = f"Partial evidence ({observed:g} of {total:g} orders)"
+    else:
+        coverage = "Evidence recorded for all represented orders"
+
+    if observed is None or observed <= 0 or late is None or late < 0:
+        assessment = "Not assessable from available delivery evidence"
+    elif late > 0:
+        assessment = f"{late:g} late delivery/deliveries recorded"
+    else:
+        assessment = "No late deliveries observed in recorded evidence"
+    return {"coverage": coverage, "assessment": assessment}
