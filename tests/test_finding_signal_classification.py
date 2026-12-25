@@ -1,0 +1,44 @@
+"""Tests for conservative finding signal classification."""
+
+import pandas as pd
+
+from seepsight.finding_signals import (
+    DATA_QUALITY_EXCEPTION,
+    DETECTED_DISCREPANCY,
+    SUSPECTED_RISK_PATTERN,
+    UNCLASSIFIED_SIGNAL,
+    add_finding_signal_class,
+    classify_finding_signal,
+)
+
+
+def test_recorded_price_and_quantity_comparisons_are_detected_discrepancies():
+    assert classify_finding_signal("Invoice price above PO price") == DETECTED_DISCREPANCY
+    assert classify_finding_signal("Short delivery") == DETECTED_DISCREPANCY
+    assert classify_finding_signal("Defective goods") == DETECTED_DISCREPANCY
+
+
+def test_statistical_and_duplicate_candidates_are_suspected_patterns():
+    assert classify_finding_signal("Statistical unit-price outlier") == SUSPECTED_RISK_PATTERN
+    assert classify_finding_signal("Supplier performance decline") == SUSPECTED_RISK_PATTERN
+    assert classify_finding_signal("Duplicate invoice") == SUSPECTED_RISK_PATTERN
+
+
+def test_missing_or_conflicting_source_records_are_data_quality_exceptions():
+    assert classify_finding_signal("Missing defect information") == DATA_QUALITY_EXCEPTION
+    assert classify_finding_signal("Delivery status inconsistency") == DATA_QUALITY_EXCEPTION
+    assert classify_finding_signal("Invalid delivery date sequence") == DATA_QUALITY_EXCEPTION
+
+
+def test_unknown_finding_type_is_not_guessed_into_a_risk_class():
+    assert classify_finding_signal("New detector family") == UNCLASSIFIED_SIGNAL
+
+
+def test_dataframe_classification_preserves_original_records():
+    source = pd.DataFrame({"finding_type": ["Defective goods", "Duplicate invoice"]})
+    result = add_finding_signal_class(source)
+    assert "signal_class" not in source.columns
+    assert result["signal_class"].tolist() == [
+        DETECTED_DISCREPANCY,
+        SUSPECTED_RISK_PATTERN,
+    ]
