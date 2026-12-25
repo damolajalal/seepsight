@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from seepsight import chart_engine, temporal_analytics, ui, workspace
+from seepsight.dashboard_metrics import compute_executive_metrics
 
 
 w = workspace.current(allow_empty=True)
@@ -80,13 +81,14 @@ tabs = st.tabs([
 ])
 
 with tabs[0]:
-    spend = pd.to_numeric(monthly.get("spend", pd.Series(dtype=float)), errors="coerce").sum()
-    orders = pd.to_numeric(monthly.get("orders", pd.Series(dtype=float)), errors="coerce").sum()
-    exposure_total = pd.to_numeric(supplier_exposure.get("total", pd.Series(dtype=float)), errors="coerce").sum()
+    executive_metrics = compute_executive_metrics(monthly, findings, evidence)
+    spend = executive_metrics["spend_reviewed"]
+    orders = executive_metrics["transactions_reviewed"]
+    exposure_total = executive_metrics["potential_exposure"]
     a, b, c = st.columns(3)
-    a.metric("Purchasing value reviewed", f"{spend:,.2f}" if demo_workspace and len(monthly) else f"{currency} {spend:,.2f}" if len(monthly) else "Not available")
-    b.metric("Purchase orders represented", f"{int(orders):,}" if len(monthly) else "Not available")
-    c.metric("Potential exposure", f"{exposure_total:,.2f}" if demo_workspace and len(supplier_exposure) else f"{currency} {exposure_total:,.2f}" if len(supplier_exposure) else "Not available")
+    a.metric("Purchasing value reviewed", f"{spend:,.2f}" if demo_workspace and spend is not None else f"{currency} {spend:,.2f}" if spend is not None else "Not available")
+    b.metric("Purchase orders represented", f"{int(orders):,}" if orders is not None else "Not available")
+    c.metric("Potential exposure", f"{exposure_total:,.2f}" if demo_workspace and len(findings) else f"{currency} {exposure_total:,.2f}" if len(findings) else "Not available")
     left, right = st.columns(2)
     with left:
         st.markdown("**Purchasing activity**")
