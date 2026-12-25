@@ -54,13 +54,24 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
         sup = st.selectbox("Choose a supplier", suppliers)
         monthly = sm[sm["supplier"].astype(str) == sup].sort_values("po_month").copy()
         display_columns = [
-            column for column in ["po_month", "avg_days_late", "fill_rate"]
+            column for column in [
+                "po_month", "orders", "delivery_observed_orders", "late_orders",
+                "late_rate", "avg_days_late", "fill_rate", "source_po_ids",
+                "delivery_evidence_po_ids", "receipt_evidence_po_ids",
+            ]
             if column in monthly.columns
         ]
         labels = {
             "po_month": "Month",
-            "avg_days_late": "Average days late",
+            "orders": "Purchase orders",
+            "delivery_observed_orders": "Orders with delivery-date evidence",
+            "late_orders": "Recorded late orders",
+            "late_rate": "Late rate (observed orders)",
+            "avg_days_late": "Average days late (observed orders)",
             "fill_rate": "Share of ordered goods received",
+            "source_po_ids": "Source PO IDs",
+            "delivery_evidence_po_ids": "PO IDs supporting delivery metrics",
+            "receipt_evidence_po_ids": "PO IDs with receipt records",
         }
         st.dataframe(
             monthly[display_columns].rename(columns=labels),
@@ -69,7 +80,8 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
         )
         st.caption(
             "These are recorded monthly supplier metrics, not a complete delivery history. "
-            "Missing months or fields are not interpreted as zero performance."
+            "Delivery-date metrics are supported by the listed PO IDs with both promised and received dates; "
+            "receipt IDs indicate recorded receipt fields. Missing months or fields are not interpreted as zero performance."
         )
     else:
         st.info("No supplier names are available in the monthly delivery records.")
