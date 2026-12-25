@@ -392,7 +392,9 @@ def _supplier_quote_comparison_context(workspace, question):
     ) if isinstance(frame, pd.DataFrame)), None)
     if not isinstance(quotes, pd.DataFrame) or quotes.empty:
         return "Supplier quote comparison is inconclusive: no company quotation register is available."
-    result = supplier_quote_comparison.compare_supplier_quotes(quotes)
+    result = supplier_quote_comparison.compare_supplier_quotes(
+        quotes, as_of_date=pd.Timestamp.now(tz="Africa/Lagos").date()
+    )
     return supplier_quote_comparison.format_supplier_quote_comparison(result)
 
 def _supplier_risk_profile_context(workspace, question):
