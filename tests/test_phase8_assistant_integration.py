@@ -93,6 +93,18 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
         self.assertIn("Seepsight's verified result", source)
         self.assertIn("External AI processing was blocked.", source)
 
+    def test_global_agent_loads_company_memory_only_after_authorization(self):
+        source = (ROOT / "seepsight/global_agent.py").read_text(encoding="utf-8")
+        self.assertIn("procurement_memory.get_company_memory(", source)
+        self.assertIn("procurement_memory.format_memory_context(", source)
+        auth_gate = source.index("if (")
+        memory_read = source.index("procurement_memory.get_company_memory(")
+        self.assertLess(auth_gate, memory_read)
+        self.assertIn("dataset_group_id=dataset_group_id", source)
+        self.assertIn("except Exception:", source[memory_read:memory_read + 800])
+        self.assertIn("if memory_context:", source)
+        self.assertIn("context = context +", source)
+
     def test_ask_session_state_is_scoped_to_active_dataset(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
         self.assertIn("w.get('dataset_group_id') or w.get('analysis_id')", source)

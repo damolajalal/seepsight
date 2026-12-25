@@ -7,6 +7,7 @@ import streamlit as st
 from seepsight import (
     ask_engine,
     hybrid_retrieval,
+    procurement_memory,
     nvidia_authorization,
     nvidia_nim,
     workspace as workspace_module,
@@ -230,6 +231,22 @@ def _investigate(workspace, question, page_title):
             company_id=company_id,
         )
         context = str(context or "").strip()
+        # Memory is supplemental context only. It is loaded after the verified
+        # company-owner authorisation gate and remains scoped to this dataset.
+        try:
+            dataset_group_id = str(
+                workspace.get("dataset_group_id") or workspace.get("analysis_id") or ""
+            ).strip() or None
+            memories = procurement_memory.get_company_memory(
+                company_id, dataset_group_id=dataset_group_id, limit=40
+            )
+            memory_context = procurement_memory.format_memory_context(
+                memories, max_items=20, max_chars=6000
+            )
+        except Exception:
+            memory_context = ""
+        if memory_context:
+            context = context + "\\n\\n" + memory_context
         if not context:
             return {**verified, "answer": verified_answer}
         page_context = _page_evidence_context(workspace, page_title)
