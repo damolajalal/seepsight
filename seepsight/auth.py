@@ -847,6 +847,8 @@ def logout():
         "connect_dataset_group_signature", "connect_dataset_group_id",
         "_connect_derived_cache", "_connect_saved_group_cache",
         "_seepsight_session_workspace_initialized",
+        "_workspace_restore_cache", "_show_saved_analysis_picker",
+        "seepsight_force_demo_workspace",
         "seepsight_pending_verification_token",
     ):
         st.session_state.pop(key, None)

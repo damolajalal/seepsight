@@ -35,6 +35,31 @@ class VerifiedSessionTests(unittest.TestCase):
         self.token_patch.start()
         self.addCleanup(self.token_patch.stop)
 
+
+    def test_logout_clears_company_workspace_and_restore_state(self):
+        session = {
+            "seepsight_auth": {"company_id": "company-a"},
+            "mine": {"company_id": "company-a"},
+            "_workspace_restore_cache": {
+                ("company-a", "__latest__"): {"pack": {"company_id": "company-a"}}
+            },
+            "_show_saved_analysis_picker": True,
+            "seepsight_force_demo_workspace": "company-a",
+            "unrelated_ui_preference": "keep",
+        }
+        with patch.object(auth.st, "session_state", session), patch.object(
+            auth.st, "rerun"
+        ) as rerun:
+            auth.logout()
+
+        self.assertNotIn("seepsight_auth", session)
+        self.assertNotIn("mine", session)
+        self.assertNotIn("_workspace_restore_cache", session)
+        self.assertNotIn("_show_saved_analysis_picker", session)
+        self.assertNotIn("seepsight_force_demo_workspace", session)
+        self.assertEqual(session["unrelated_ui_preference"], "keep")
+        rerun.assert_called_once()
+
     def test_verified_session_uses_authoritative_company_membership(self):
         company = {
             "uid": "user-a",
