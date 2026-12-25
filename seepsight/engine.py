@@ -43,7 +43,7 @@ CONTRACT = {
                   names=["po", "poid", "pono", "ponumber", "poref", "orderno", "ordernumber", "orderid", "orderref",
                          "purchaseorder", "purchaseorderno", "purchaseorderid", "purchaseordernumber", "purchaseorderreference", "reference", "ref", "order", "docno", "documentno"]),
     "supplier": dict(kind="text", required=True, desc="Supplier / vendor display name",
-                     names=["supplier", "suppliername", "supplierlegalname", "supplierdisplayname",
+                     names=["supplier", "suppliername", "supplierdisplayname",
                             "vendor", "vendorname", "vendorlegalname", "vendorbusinessname",
                             "seller", "payee", "creditor", "contractor"]),
     "po_date": dict(kind="date", required=True, desc="Date the order was placed",

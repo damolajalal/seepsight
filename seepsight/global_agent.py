@@ -385,7 +385,7 @@ def _supplier_price_dispersion_context(workspace, question):
 def _supplier_duplicate_detection_context(workspace, question):
     """Screen the company supplier register for duplicate-master review candidates."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(duplicate suppliers?|supplier duplicates?|duplicate vendor|vendor duplicates?|supplier master duplicates?|same supplier|duplicate supplier records?)\\b", text):
+    if not re.search(r"\b(duplicate suppliers?|supplier duplicates?|duplicate vendor|vendor duplicates?|supplier master duplicates?|same supplier|duplicate supplier records?)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Duplicate supplier screening requires a company supplier register; the shared demo is not used for this assessment."

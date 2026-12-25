@@ -32,7 +32,10 @@ def _normal(value, field):
         return re.sub(r"\s+", "", value)
     if field in {"supplier_phone", "supplier_bank_account", "supplier_registration_id", "supplier_tax_id"}:
         return re.sub(r"[^a-z0-9]", "", value)
-    return " ".join(re.findall(r"[a-z0-9]+", value))
+    tokens = re.findall(r"[a-z0-9]+", value)
+    while tokens and tokens[-1] in {"limited", "ltd", "llc", "inc", "incorporated", "plc", "corp", "corporation"}:
+        tokens.pop()
+    return " ".join(tokens)
 
 
 def _pair(left, right, evidence, confidence, explanation):
