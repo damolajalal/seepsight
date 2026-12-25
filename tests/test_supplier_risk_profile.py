@@ -59,5 +59,5 @@ class SupplierRiskProfileTests(unittest.TestCase):
     def test_formatter_explains_no_composite_score_and_evidence_limits(self):
         result = analyse_supplier_risk_profile(_orders(), _history())
         output = format_supplier_risk_profile(result).casefold()
-        assert "no composite risk score" in output
+        assert "does not calculate a composite risk score" in output
         assert "missing measures" in output

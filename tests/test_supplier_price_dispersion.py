@@ -75,8 +75,7 @@ class SupplierPriceDispersionTests(unittest.TestCase):
 
 
     def test_rejects_invalid_configuration(self):
-        import pytest
-        with pytest.raises(ValueError):
+        with self.assertRaises(ValueError):
             analyse_supplier_price_dispersion(records(), threshold=1)
-        with pytest.raises(ValueError):
+        with self.assertRaises(ValueError):
             analyse_supplier_price_dispersion(records(), minimum_observations=1)

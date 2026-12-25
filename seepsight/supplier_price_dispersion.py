@@ -200,7 +200,7 @@ def format_supplier_price_dispersion(result):
                 if row["source_reference"] or row["price_record_id"]
             ]
             if refs:
-                lines.append("    Evidence: " + ", ".join(dict.fromkeys(refs)[:12]))
+                lines.append("    Evidence: " + ", ".join(list(dict.fromkeys(refs))[:12]))
         lines.append("  " + group["interpretation"])
         lines.append("  Review equivalent specification, quality, delivery and timing before taking action.")
     lines.append(

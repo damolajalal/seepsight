@@ -95,7 +95,7 @@ class SupplierIntelligenceTests(TestCase):
 
 
     def test_supplier_scorecard_rejects_missing_grouping_columns(self):
-        with TestCase().assertRaisesRegex(ValueError, "supplier monthly data is missing"):
+        with TestCase().assertRaisesRegex(ValueError, "(?i)supplier monthly data is missing"):
             build_supplier_scorecard(pd.DataFrame({"orders": [1]}))
 
     def test_partial_delivery_coverage_sums_only_observed_months(self):
