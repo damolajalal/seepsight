@@ -11,6 +11,7 @@ from seepsight import (
     opportunity_finder,
     supplier_price_dispersion,
     maverick_spend,
+    purchase_splitting,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -364,6 +365,23 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+def _purchase_splitting_context(workspace, question):
+    """Review clustered sub-threshold orders against explicit approval limits."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(purchase splitting|split purchases|split purchase orders|order splitting|threshold avoidance)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Purchase-splitting review requires company purchase-order and approval-policy records; the shared demo is not used for this assessment."
+    supplemental=workspace.get("supplemental_tables")
+    supplemental=supplemental if isinstance(supplemental,dict) else {}
+    frames=[workspace.get(k) for k in ("purchase_orders","orders","evidence")]
+    frames += [supplemental.get(k) for k in ("purchase_orders","orders","evidence")]
+    orders=next((f for f in frames if isinstance(f,pd.DataFrame) and {"po_id","po_date","supplier_id","currency"}.issubset(f.columns)),None)
+    if not isinstance(orders,pd.DataFrame):
+        return "Purchase-splitting review is inconclusive: exact PO, date, supplier and currency fields are unavailable."
+    return purchase_splitting.format_purchase_splitting(purchase_splitting.detect_purchase_splitting(orders))
+
+
 def _maverick_spend_context(workspace, question):
     """Review potential policy bypass using explicit company source evidence."""
     text = str(question or "").casefold()
@@ -421,6 +439,9 @@ def _investigate(workspace, question, page_title):
     maverick = _maverick_spend_context(workspace, question)
     if maverick:
         verified_answer = (verified_answer + "\\n\\n" + maverick).strip()
+    splitting = _purchase_splitting_context(workspace, question)
+    if splitting:
+        verified_answer = (verified_answer + "\\n\\n" + splitting).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
