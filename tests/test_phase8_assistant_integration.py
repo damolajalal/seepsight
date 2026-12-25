@@ -41,6 +41,20 @@ class Phase8AssistantIntegrationTests(unittest.TestCase):
         self.assertIn("getattr(page, \"title\"", source[agent_index:agent_index + 300])
 
 
+    def test_navigation_groups_keep_every_workspace_page_once(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "authenticated_pages")
+        returned = next(node.value for node in function.body if isinstance(node, ast.Return))
+        self.assertIsInstance(returned, ast.Dict)
+        groups = {key.value: value for key, value in zip(returned.keys, returned.values) if isinstance(key, ast.Constant) and isinstance(key.value, str)}
+        self.assertEqual(set(groups), {"Procurement", "Suppliers & market", "Findings & performance", "Data & intelligence", "Account"})
+        paths = [call.args[0].value for call in ast.walk(returned) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == "Page" and call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)]
+        self.assertEqual(len(paths), 18)
+        self.assertEqual(len(paths), len(set(paths)))
+        self.assertIn("pages/overview.py", paths)
+        self.assertIn("pages/ask.py", paths)
+        self.assertIn("pages/connect.py", paths)
     def test_nvidia_retrieval_is_scoped_to_active_company(self):
         source = (ROOT / "pages/ask.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
