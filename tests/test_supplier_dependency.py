@@ -38,6 +38,7 @@ class SupplierDependencyTests(unittest.TestCase):
 
     def test_invalid_amounts_are_not_treated_as_zero_spend(self):
         orders=self.orders.copy()
+        orders["po_total_amount"]=orders["po_total_amount"].astype(object)
         orders.loc[0,"po_total_amount"]="unknown"
         orders.loc[1,"po_total_amount"]=-5
         result=analyse_supplier_dependency(orders)
