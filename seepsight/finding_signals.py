@@ -69,3 +69,46 @@ def add_finding_signal_class(findings):
     else:
         result["signal_class"] = UNCLASSIFIED_SIGNAL
     return result
+
+
+
+def prioritise_findings(findings):
+    """Sort findings by severity first, then supported financial/operational impact."""
+    if not isinstance(findings, pd.DataFrame):
+        return pd.DataFrame()
+    result = findings.copy()
+    if result.empty or "severity" not in result.columns:
+        return result
+
+    severity_rank = {"high": 0, "medium": 1, "low": 2}
+    result["_priority_rank"] = (
+        result["severity"].astype("string").str.strip().str.casefold()
+        .map(severity_rank).fillna(3)
+    )
+
+    exposure = pd.Series(0.0, index=result.index)
+    if "identified_exposure" in result.columns:
+        exposure = pd.to_numeric(result["identified_exposure"], errors="coerce")
+    if "leakage" in result.columns:
+        legacy = pd.to_numeric(result["leakage"], errors="coerce")
+        exposure = exposure.combine_first(legacy)
+    result["_priority_exposure"] = exposure.fillna(0).clip(lower=0)
+
+    for column, helper in (
+        ("orders_held", "_priority_orders_held"),
+        ("affected_orders", "_priority_affected_orders"),
+    ):
+        if column in result.columns:
+            result[helper] = pd.to_numeric(result[column], errors="coerce").fillna(0).clip(lower=0)
+        else:
+            result[helper] = 0
+
+    result = result.sort_values(
+        ["_priority_rank", "_priority_exposure", "_priority_orders_held", "_priority_affected_orders"],
+        ascending=[True, False, False, False],
+        kind="mergesort",
+    )
+    return result.drop(columns=[
+        "_priority_rank", "_priority_exposure",
+        "_priority_orders_held", "_priority_affected_orders",
+    ])
