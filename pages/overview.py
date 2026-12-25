@@ -204,7 +204,7 @@ st.markdown('<div class="sp-section-kicker">Executive summary</div>', unsafe_all
 st.markdown("### Procurement health at a glance")
 
 if total_transactions is None:
-    st.warning("Transaction volume is unavailable in this analysis. Re-run the review to calculate a reliable transaction count.")
+    st.warning("{ui.evidence_status_message('unavailable', 'Transaction volume')} Re-run the review to calculate a reliable transaction count.")
 elif affected_transactions is None:
     st.warning(
         f"{total_transactions:,} transactions were reviewed and {issue_count:,} issue groups were identified, "
@@ -682,7 +682,7 @@ if f.empty:
         )
     else:
         st.warning(
-            "No findings are available and detector coverage was not recorded. "
+            "No findings are available. Detector coverage was not recorded. "
             "Reconnect or reanalyse the data before treating this as a clear result."
         )
 else:
