@@ -262,7 +262,7 @@ def _agent_text(value):
 def _investigation_assistant_context(workspace, question):
     """Build a transaction investigation only for one safely selected finding."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(investigat|trace|reconcil|timeline|chronology|transaction trail|audit trail)\\b", text):
+    if not re.search(r"\b(investigat|trace|reconcil|timeline|chronology|transaction trail|audit trail)\b", text):
         return ""
     findings = workspace.get("findings")
     if not isinstance(findings, pd.DataFrame) or findings.empty:
@@ -308,10 +308,10 @@ def _investigate(workspace, question, page_title):
     verified_answer = str(verified.get("answer") or "")
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
-        verified_answer = (verified_answer + "\\n\\n" + finding_explanation).strip()
+        verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
     investigation_context = _investigation_assistant_context(workspace, question)
     if investigation_context:
-        verified_answer = (verified_answer + "\\n\\n" + investigation_context).strip()
+        verified_answer = (verified_answer + "\n\n" + investigation_context).strip()
     reference_note = _evidence_reference_note(workspace, page_title)
     verified_answer = (verified_answer + "\n\n" + reference_note).strip() if reference_note else verified_answer
     account = st.session_state.get("seepsight_auth")

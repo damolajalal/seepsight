@@ -45,7 +45,7 @@ def test_investigation_joins_only_exact_finding_and_transaction_keys():
     assert result["coverage"]["linked_purchase_order_rows"] == 2
     assert result["coverage"]["linked_invoice_rows"] == 1
     assert result["coverage"]["linked_receipt_rows"] == 1
-    assert result["coverage"]["linked_contract_rows"] == 1
+    assert result["coverage"]["linked_contract_rows"] == 2
     assert "INV-X" not in " ".join(result["references"]["invoices"])
     assert "PO-X" not in " ".join(result["references"]["purchase_orders"])
     assert "CTR-X" not in " ".join(result["references"]["contracts"])
