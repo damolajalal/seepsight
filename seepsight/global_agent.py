@@ -12,6 +12,7 @@ from seepsight import (
     supplier_price_dispersion,
     maverick_spend,
     purchase_splitting,
+    demand_aggregation,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -365,6 +366,22 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+def _demand_aggregation_context(workspace, question):
+    """Aggregate recorded company requisition lines when explicitly requested."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(demand aggregation|aggregate demand|consolidate demand|combine requisitions|combine demand|group requisitions)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Demand aggregation requires company requisition-line records; the shared demo is not used for this assessment."
+    supplemental=workspace.get("supplemental_tables")
+    supplemental=supplemental if isinstance(supplemental,dict) else {}
+    requisitions=next((f for f in (supplemental.get("requisition_lines"),supplemental.get("requisitions"),workspace.get("requisition_lines"),workspace.get("requisitions")) if isinstance(f,pd.DataFrame)),None)
+    if not isinstance(requisitions,pd.DataFrame):
+        return "Demand aggregation is inconclusive: no company requisition-line table is available."
+    period="Weekly" if re.search(r"\b(week|weekly)\b",text) else "Monthly"
+    return demand_aggregation.format_requisition_demand(demand_aggregation.aggregate_requisition_demand(requisitions,period=period))
+
+
 def _purchase_splitting_context(workspace, question):
     """Review clustered sub-threshold orders against explicit approval limits."""
     text = str(question or "").casefold()
@@ -442,6 +459,9 @@ def _investigate(workspace, question, page_title):
     splitting = _purchase_splitting_context(workspace, question)
     if splitting:
         verified_answer = (verified_answer + "\\n\\n" + splitting).strip()
+    demand = _demand_aggregation_context(workspace, question)
+    if demand:
+        verified_answer = (verified_answer + "\\n\\n" + demand).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
