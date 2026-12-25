@@ -66,6 +66,17 @@ if w is None:
 # =========================================================
 
 cur = w.get("cur", "NGN")
+demo_workspace = bool(w.get("demo_mode"))
+
+
+def display_amount(value):
+    """Keep demo-video KPI values currency-neutral without changing stored values."""
+    if demo_workspace:
+        try:
+            return f"{float(value):,.0f}"
+        except (TypeError, ValueError):
+            return "0"
+    return ui.money(cur, value)
 f = w.get("findings")
 mo = w.get("monthly")
 evidence = w.get("evidence")
@@ -234,12 +245,12 @@ kpi_row_one[2].metric(
 )
 kpi_row_two[0].metric(
     "Potential financial exposure",
-    ui.money(cur, exposure),
+    display_amount(exposure),
     help="Identified discrepancy exposure for investigation, not a confirmed loss.",
 )
 kpi_row_two[1].metric(
     "Purchasing value reviewed",
-    ui.money(cur, spend),
+    display_amount(spend),
     help="Total purchase-order value represented in the connected records.",
 )
 kpi_row_two[2].metric(
@@ -249,7 +260,7 @@ kpi_row_two[2].metric(
 )
 
 st.caption(
-    f"Orders awaiting attention: {ui.money(cur, held_value)}. "
+    f"Orders awaiting attention: {display_amount(held_value)}. "
     "Financial exposure and held order value are separate measures and should not be added together."
 )
 
@@ -276,7 +287,7 @@ with st.expander("Understand potential financial exposure", expanded=bool(exposu
     if metrics.get("value_for_review") is not None and metrics["value_for_review"] > 0:
         st.metric(
             "Recorded purchase value of defective goods for review",
-            ui.money(cur, metrics["value_for_review"]),
+            display_amount(metrics["value_for_review"]),
             help=(
                 "Recorded PO unit price multiplied by valid defective units. "
                 "This is a review value, not confirmed loss, because rejection, "
