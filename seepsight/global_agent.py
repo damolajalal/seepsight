@@ -338,7 +338,7 @@ def _action_recommendation_context(workspace, question):
 def _management_report_context(workspace, question):
     """Generate a deterministic report only when management-report intent is explicit."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(management report|executive report|procurement report|generate.*report|prepare.*report|board report)\\b", text):
+    if not re.search(r"\b(management report|executive report|procurement report|generate.*report|prepare.*report|board report)\b", text):
         return ""
     report = management_reports.generate_management_report(workspace)
     return management_reports.format_management_report(report)
