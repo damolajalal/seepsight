@@ -253,7 +253,9 @@ def investigate_finding(workspace, finding_id, max_rows=30):
             contract_frame["supplier_id"].map(_value).isin(contract_ids)
         ].copy()
 
-    invoice_reconciliation = _invoice_reconciliation(linked["invoices"], linked["purchase_orders"])\n\n    coverage = {
+    invoice_reconciliation = _invoice_reconciliation(linked["invoices"], linked["purchase_orders"])
+
+    coverage = {
         "finding_evidence_rows": len(evidence),
         "purchase_orders": len(po_ids),
         "linked_purchase_order_rows": len(linked["purchase_orders"]),
