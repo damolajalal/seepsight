@@ -381,7 +381,7 @@ def _supplier_price_dispersion_context(workspace, question):
 def _supplier_alternative_coverage_context(workspace, question):
     """Surface historically observed alternative suppliers without claiming qualification."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(supplier alternative coverage|alternative suppliers|alternative supplier|backup suppliers|backup supplier|supplier alternatives|second source|dual sourcing|multi sourcing|single source coverage)\\b", text):
+    if not re.search(r"\b(supplier alternative coverage|alternative suppliers|alternative supplier|backup suppliers|backup supplier|supplier alternatives|second source|dual sourcing|multi sourcing|single source coverage)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Supplier alternative coverage requires company purchase-order and quotation evidence; the shared demo is not used for this assessment."
