@@ -90,3 +90,28 @@ def test_chronology_uses_recorded_dates_and_formatter_states_limits():
     rendered = format_investigation(result)
     assert "Investigation limits" in rendered
     assert "not a confirmed loss" in rendered
+
+
+def test_supplier_history_joins_only_on_exact_supplier_id():
+    workspace = _workspace()
+    workspace["supplemental_tables"]["supplier_history"] = pd.DataFrame([
+        {"supplier_id": "SUP-1", "month": "2026-01", "delivery_score": 92},
+        {"supplier_id": "SUP-2", "month": "2026-02", "delivery_score": 88},
+        {"supplier_id": "SUP-X", "month": "2026-03", "delivery_score": 10},
+    ])
+    result = investigate_finding(workspace, "F-1")
+    assert result["coverage"]["supplier_history_rows"] == 2
+    refs = " ".join(result["references"]["supplier_history"])
+    assert "SUP-1" in refs
+    assert "SUP-2" in refs
+    assert "SUP-X" not in refs
+
+
+def test_supplier_history_without_supplier_id_is_reported_unlinked():
+    workspace = _workspace()
+    workspace["supplemental_tables"]["supplier_history"] = pd.DataFrame([
+        {"supplier": "Supplier One", "month": "2026-01", "delivery_score": 92},
+    ])
+    result = investigate_finding(workspace, "F-1")
+    assert result["coverage"]["supplier_history_rows"] == 0
+    assert any("supplier history rows" in item for item in result["missing_evidence"])
