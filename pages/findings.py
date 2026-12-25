@@ -179,7 +179,7 @@ else:
                 use_container_width=True,
                 column_config={
                     "potential_exposure": st.column_config.NumberColumn(
-                        "Potential exposure (demo units)" if demo_workspace else f"Potential exposure ({currency})", format="localized"
+                        "Potential exposure" if demo_workspace else f"Potential exposure ({currency})", format="localized"
                     )
                 },
             )
