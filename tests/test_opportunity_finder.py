@@ -19,7 +19,7 @@ def test_finder_identifies_unique_review_opportunities_and_exact_evidence():
     }
     result = find_procurement_opportunities(workspace)
     assert result["metrics"]["candidate_count"] == 2
-    assert result["metrics"]["recorded_potential_exposure"] == 500
+    assert result["metrics"]["recorded_potential_exposure"] is None  # one candidate has no quantified value
     assert result["metrics"]["estimated_savings"] is None
     first = next(item for item in result["opportunities"] if item["finding_id"] == "F-1")
     assert first["evidence_references"] == ["PO-1", "INV-1"]
@@ -54,10 +54,42 @@ def test_non_finite_and_non_positive_exposure_is_excluded():
             {"finding_id": "F-3", "finding_type": "Contract price violation", "identified_exposure": 250},
         ])
     })
-    assert result["metrics"]["recorded_potential_exposure"] == 250
+    item = next(item for item in result["opportunities"] if item["finding_id"] == "F-3")
+    assert item["recorded_potential_exposure"] == 250
+    assert result["metrics"]["recorded_potential_exposure"] is None
 
 
 def test_limit_is_validated():
     import pytest
     with pytest.raises(ValueError):
         find_procurement_opportunities({}, limit=0)
+
+
+
+def test_shared_transaction_evidence_prevents_exposure_double_counting():
+    result = find_procurement_opportunities({
+        "findings": pd.DataFrame([
+            {"finding_id": "F-1", "finding_type": "Price variance", "identified_exposure": 100},
+            {"finding_id": "F-2", "finding_type": "Short delivery", "identified_exposure": 200},
+        ]),
+        "evidence": pd.DataFrame([
+            {"finding_id": "F-1", "po_id": "PO-SHARED"},
+            {"finding_id": "F-2", "po_id": "PO-SHARED"},
+        ]),
+    })
+    assert result["metrics"]["recorded_potential_exposure"] is None
+    assert result["metrics"]["estimated_savings"] is None
+
+
+def test_disjoint_fully_evidenced_candidates_can_show_recorded_exposure_total():
+    result = find_procurement_opportunities({
+        "findings": pd.DataFrame([
+            {"finding_id": "F-1", "finding_type": "Price variance", "identified_exposure": 100},
+            {"finding_id": "F-2", "finding_type": "Short delivery", "identified_exposure": 200},
+        ]),
+        "evidence": pd.DataFrame([
+            {"finding_id": "F-1", "po_id": "PO-1"},
+            {"finding_id": "F-2", "po_id": "PO-2"},
+        ]),
+    })
+    assert result["metrics"]["recorded_potential_exposure"] == 300
