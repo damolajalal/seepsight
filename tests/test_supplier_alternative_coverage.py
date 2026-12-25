@@ -43,8 +43,10 @@ def test_supplier_status_is_not_assumed_when_missing():
         {"po_id": "PO1", "supplier_id": "S1", "product_id": "P1"},
         {"po_id": "PO2", "supplier_id": "S2", "product_id": "P1"},
     ])
-    result = analyse_supplier_alternative_coverage(orders)
+    products = pd.DataFrame([{"product_id": "P1", "preferred_supplier_id": "S1"}])
+    result = analyse_supplier_alternative_coverage(orders, products=products)
     alt = result["products"][0]["alternatives"][0]
+    assert alt["supplier_id"] == "S2"
     assert alt["recorded_supplier_status"] is None
 
 
