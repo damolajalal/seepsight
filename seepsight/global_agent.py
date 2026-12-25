@@ -580,40 +580,40 @@ def _investigate(workspace, question, page_title):
         verified_answer = management_report
     opportunities = _opportunity_finder_context(workspace, question)
     if opportunities:
-        verified_answer = (verified_answer + "\\n\\n" + opportunities).strip()
+        verified_answer = (verified_answer + "\n\n" + opportunities).strip()
     dispersion = _supplier_price_dispersion_context(workspace, question)
     if dispersion:
-        verified_answer = (verified_answer + "\\n\\n" + dispersion).strip()
+        verified_answer = (verified_answer + "\n\n" + dispersion).strip()
     maverick = _maverick_spend_context(workspace, question)
     if maverick:
-        verified_answer = (verified_answer + "\\n\\n" + maverick).strip()
+        verified_answer = (verified_answer + "\n\n" + maverick).strip()
     splitting = _purchase_splitting_context(workspace, question)
     if splitting:
-        verified_answer = (verified_answer + "\\n\\n" + splitting).strip()
+        verified_answer = (verified_answer + "\n\n" + splitting).strip()
     demand = _demand_aggregation_context(workspace, question)
     if demand:
-        verified_answer = (verified_answer + "\\n\\n" + demand).strip()
+        verified_answer = (verified_answer + "\n\n" + demand).strip()
     categorisation = _spend_categorisation_context(workspace, question)
     if categorisation:
-        verified_answer = (verified_answer + "\\n\\n" + categorisation).strip()
+        verified_answer = (verified_answer + "\n\n" + categorisation).strip()
     budget_result = _budget_guard_context(workspace, question)
     if budget_result:
-        verified_answer = (verified_answer + "\\n\\n" + budget_result).strip()
+        verified_answer = (verified_answer + "\n\n" + budget_result).strip()
     cashflow_result = _supplier_cashflow_context(workspace, question)
     if cashflow_result:
-        verified_answer = (verified_answer + "\\n\\n" + cashflow_result).strip()
+        verified_answer = (verified_answer + "\n\n" + cashflow_result).strip()
     dependency_result = _supplier_dependency_context(workspace, question)
     if dependency_result:
-        verified_answer = (verified_answer + "\\n\\n" + dependency_result).strip()
+        verified_answer = (verified_answer + "\n\n" + dependency_result).strip()
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
-        verified_answer = (verified_answer + "\\n\\n" + alternative_coverage_result).strip()
+        verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
     quote_comparison_result = _supplier_quote_comparison_context(workspace, question)
     if quote_comparison_result:
-        verified_answer = (verified_answer + "\\n\\n" + quote_comparison_result).strip()
+        verified_answer = (verified_answer + "\n\n" + quote_comparison_result).strip()
     risk_profile_result = _supplier_risk_profile_context(workspace, question)
     if risk_profile_result:
-        verified_answer = (verified_answer + "\\n\\n" + risk_profile_result).strip()
+        verified_answer = (verified_answer + "\n\n" + risk_profile_result).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
