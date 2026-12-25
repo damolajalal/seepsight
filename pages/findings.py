@@ -5,6 +5,8 @@ import pandas as pd
 import streamlit as st
 
 from seepsight import hybrid_ai, plain, ui, workspace
+from seepsight.dashboard_metrics import build_exposure_breakdown
+from seepsight.finding_signals import add_finding_signal_class
 
 w = workspace.current()
 cur = w.get("cur", "NGN")
@@ -52,14 +54,22 @@ if w.get("demo_mode"):
 # ---------------------------------------------------------
 # Findings analytics: visual summaries live on this page.
 # ---------------------------------------------------------
-findings_chart = f.copy() if isinstance(f, pd.DataFrame) else pd.DataFrame()
+findings_chart = add_finding_signal_class(f)
 currency = cur or "NGN"
 
 st.markdown("### Findings at a glance")
 st.caption(
     "Each issue groups the same procurement problem across the company; it can include many purchase orders and suppliers. "
-    "Potential exposure is an amount to investigate, not a confirmed loss."
+    "A detected discrepancy is a recorded mismatch; a suspected risk pattern is a signal that needs investigation. "
+    "Neither label proves intent or wrongdoing. Potential exposure is an amount to investigate, not a confirmed loss."
 )
+if not findings_chart.empty and "signal_class" in findings_chart.columns:
+    signal_counts = (
+        findings_chart["signal_class"].value_counts(dropna=False)
+        .rename_axis("Signal classification").reset_index(name="Issue groups")
+    )
+    st.markdown("**What kind of signal was detected?**")
+    st.dataframe(signal_counts, hide_index=True, use_container_width=True)
 if findings_chart.empty:
     st.info("There are no saved findings to visualise. Review detector coverage below before treating this as a clear result.")
 else:
@@ -152,7 +162,30 @@ else:
             st.bar_chart(exposure_by_type.sort_values(ascending=False), height=260)
             st.caption(f"Amounts shown in {currency}; verify supporting transactions before treating them as losses.")
         else:
-            st.caption("No positive recorded potential exposure values are available for charting.")
+            st.caption(
+                "No positive, evidence-supported potential exposure amounts were recorded. "
+                "This does not mean the findings are harmless or that no financial impact exists."
+            )
+        exposure_breakdown, exposure_summary = build_exposure_breakdown(findings_chart)
+        if not exposure_breakdown.empty:
+            st.markdown("**Why some findings show no potential exposure**")
+            st.dataframe(
+                exposure_breakdown,
+                hide_index=True,
+                use_container_width=True,
+                column_config={
+                    "potential_exposure": st.column_config.NumberColumn(
+                        f"Potential exposure ({currency})", format="localized"
+                    )
+                },
+            )
+            st.caption(
+                f"{exposure_summary['groups_without_positive_exposure']:,} issue group(s) "
+                "have no positive recorded exposure amount. Some are control or data-quality "
+                "signals; others may need additional price, quantity, currency or receipt evidence "
+                "before a defensible amount can be calculated. Values for review are not added "
+                "to potential exposure."
+            )
     else:
         st.caption("Potential exposure by issue type is unavailable because no supported exposure field was recorded.")
 
