@@ -343,9 +343,9 @@ with left:
                 )
                 st.caption(f"Total reviewed across available periods: {ui.money(cur, spend)}")
             else:
-                st.caption("Spend values are not available for charting.")
+                st.caption(ui.evidence_status_message("not_recorded", "Spend values"))
         else:
-            st.caption("Trend spend information is not available in the connected records.")
+            st.caption(ui.evidence_status_message("unavailable", "Spend trend records"))
 
 with right:
     with st.container(border=True):
@@ -362,9 +362,9 @@ with right:
                 )
                 st.caption(f"{int(orders_chart['orders'].sum()):,} orders represented in the {trend_granularity.casefold()} trend.")
             else:
-                st.caption("Order counts are not available for charting.")
+                st.caption(ui.evidence_status_message("not_recorded", "Purchase-order counts"))
         else:
-            st.caption("Trend order information is not available in the connected records.")
+            st.caption(ui.evidence_status_message("unavailable", "Purchase-order trend records"))
 
 
 # =========================================================
@@ -458,7 +458,7 @@ if not commodity.empty and {"product", "po_month", "avg_po_unit_price", "unit_of
         else:
             st.info("No comparable price observations are available for this selection.")
     else:
-        st.info("Commodity records are present, but no valid unit-price observations are available.")
+        st.info(ui.evidence_status_message("not_recorded", "Valid unit-price observations"))
 else:
     st.info(
         "Commodity price trends are not available in this analysis. "
@@ -573,9 +573,9 @@ with delivery_col:
                 )
                 st.caption("Average days late by purchase-order month.")
             else:
-                st.caption("Delivery delay values are not available for charting.")
+                st.caption(ui.evidence_status_message("not_recorded", "Delivery-delay values"))
         else:
-            st.caption("Delivery trend information is not available in the connected records.")
+            st.caption(ui.evidence_status_message("unavailable", "Delivery trend records"))
 
 with approval_col:
     with st.container(border=True):
@@ -592,9 +592,9 @@ with approval_col:
                 )
                 st.caption("Average elapsed approval days by purchase-order month.")
             else:
-                st.caption("Approval turnaround values are not available for charting.")
+                st.caption(ui.evidence_status_message("not_recorded", "Approval-turnaround values"))
         else:
-            st.caption("Approval trend information is not available in the connected records.")
+            st.caption(ui.evidence_status_message("unavailable", "Approval trend records"))
 
 
 # =========================================================
