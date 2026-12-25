@@ -9,6 +9,7 @@ from seepsight.finding_signals import (
     UNCLASSIFIED_SIGNAL,
     add_finding_signal_class,
     classify_finding_signal,
+    prioritise_findings,
 )
 
 
@@ -46,3 +47,24 @@ def test_dataframe_classification_preserves_original_records():
         DETECTED_DISCREPANCY,
         SUSPECTED_RISK_PATTERN,
     ]
+
+
+
+def test_prioritisation_places_high_severity_before_larger_low_severity_amounts():
+    findings = pd.DataFrame([
+        {"finding_id": "F1", "severity": "Low", "leakage": 900000},
+        {"finding_id": "F2", "severity": "High", "leakage": 0},
+        {"finding_id": "F3", "severity": "Medium", "leakage": 1000},
+        {"finding_id": "F4", "severity": "High", "leakage": 200},
+    ])
+    ordered = prioritise_findings(findings)
+    assert ordered["finding_id"].tolist() == ["F4", "F2", "F3", "F1"]
+
+
+def test_prioritisation_does_not_double_count_exposure_aliases():
+    findings = pd.DataFrame([
+        {"finding_id": "F1", "severity": "High", "identified_exposure": 100, "leakage": 100},
+        {"finding_id": "F2", "severity": "High", "identified_exposure": None, "leakage": 150},
+    ])
+    ordered = prioritise_findings(findings)
+    assert ordered["finding_id"].tolist() == ["F2", "F1"]
