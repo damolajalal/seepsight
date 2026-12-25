@@ -6,7 +6,7 @@ import streamlit as st
 
 from seepsight import hybrid_ai, plain, ui, workspace
 from seepsight.dashboard_metrics import build_exposure_breakdown
-from seepsight.finding_signals import add_finding_signal_class
+from seepsight.finding_signals import add_finding_signal_class, classify_finding_signal
 
 w = workspace.current()
 cur = w.get("cur", "NGN")
@@ -301,6 +301,14 @@ st.markdown(
     f"{ui.chip(case_status, case_kind)}",
     unsafe_allow_html=True,
 )
+signal_class = classify_finding_signal(r.get("finding_type"))
+signal_explanations = {
+    "Detected discrepancy": "Recorded values conflict with a transaction, receipt, contract or control rule; verify the source documents before acting.",
+    "Suspected risk pattern": "A statistical, duplicate or supplier-trend signal that needs investigation; it is not confirmation of misconduct.",
+    "Data-quality exception": "Source records are missing or inconsistent, limiting confidence in the procurement record.",
+    "Unclassified signal": "This finding type has not yet been assigned a signal class; do not infer its meaning from the label alone.",
+}
+st.caption(f"Signal classification: {signal_class}. {signal_explanations[signal_class]}")
 
 st.markdown("#### What we found")
 st.write(plain.what_we_found(r, ev, cur))
