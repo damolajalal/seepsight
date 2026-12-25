@@ -14,6 +14,7 @@ from seepsight import (
     purchase_splitting,
     demand_aggregation,
     spend_categorisation,
+    budget_guard,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -367,6 +368,21 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+def _budget_guard_context(workspace, question):
+    text = str(question or "").casefold()
+    if not re.search(r"\b(budget guard|budget overrun|budget utilisation|budget utilization|over budget|budget commitment|monitor budget|budget status)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Budget Guard requires company purchase commitments and budget records; the shared demo is not used for this assessment."
+    supplemental=workspace.get("supplemental_tables")
+    supplemental=supplemental if isinstance(supplemental,dict) else {}
+    orders=next((f for f in (workspace.get("orders"),workspace.get("purchase_orders"),supplemental.get("orders"),supplemental.get("purchase_orders")) if isinstance(f,pd.DataFrame)),None)
+    budgets=next((f for f in (workspace.get("budgets"),supplemental.get("budgets")) if isinstance(f,pd.DataFrame)),None)
+    if not isinstance(orders,pd.DataFrame) or not isinstance(budgets,pd.DataFrame):
+        return "Budget Guard is inconclusive: both company purchase-order commitments and budget records are required."
+    return budget_guard.format_budget_guard(budget_guard.assess_budget_guard(orders,budgets))
+
+
 def _spend_categorisation_context(workspace, question):
     """Classify company PO spend using explicit categories and cautious suggestions."""
     text = str(question or "").casefold()
@@ -481,6 +497,9 @@ def _investigate(workspace, question, page_title):
     categorisation = _spend_categorisation_context(workspace, question)
     if categorisation:
         verified_answer = (verified_answer + "\\n\\n" + categorisation).strip()
+    budget_result = _budget_guard_context(workspace, question)
+    if budget_result:
+        verified_answer = (verified_answer + "\\n\\n" + budget_result).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
