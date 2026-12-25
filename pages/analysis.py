@@ -36,7 +36,8 @@ _chart_instance = 0
 def show_chart(data, question, empty_message):
     global _chart_instance
     if data.empty:
-        st.info(empty_message)
+        st.info(ui.evidence_status_message("unavailable", "Chart source data"))
+        st.caption(empty_message)
         return
     choices = chart_engine.available_chart_types(data, question)
     selected_view = "Recommended"
