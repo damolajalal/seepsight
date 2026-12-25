@@ -99,6 +99,24 @@ def test_malformed_saved_workspace_is_ignored_without_dataframe_crash():
     assert session["_workspace_restore_cache"] == {}
 
 
+def test_latest_restore_skips_malformed_analysis_list_entries():
+    session = {"_workspace_restore_cache": {}}
+    valid = _saved("Company A", "analysis-good")
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace.firestore_db,
+        "get_latest_analysis_workspace",
+        side_effect=[None, valid],
+    ), patch.object(
+        workspace.firestore_db,
+        "get_company_analysis_workspaces",
+        return_value=[None, "bad-entry", {}, {"analysis_id": "analysis-good"}],
+    ):
+        restored = workspace.restore_latest("company-a")
+
+    assert restored["analysis_id"] == "analysis-good"
+    assert restored["company_id"] == "company-a"
+
+
 def test_company_switch_discards_previous_company_pack_before_restore():
     session = {
         "seepsight_auth": {"company_id": "company-b", "company_name": "Company B"},

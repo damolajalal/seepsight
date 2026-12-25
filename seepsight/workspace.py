@@ -304,9 +304,12 @@ def restore_latest(company_id, analysis_id=None):
             saved = None
     if analysis_id is None and not saved:
         saved = None
-        for candidate in firestore_db.get_company_analysis_workspaces(company_id):
+        candidates = firestore_db.get_company_analysis_workspaces(company_id)
+        for candidate in candidates if isinstance(candidates, list) else []:
+            if not isinstance(candidate, dict):
+                continue
             candidate_id = candidate.get("analysis_id")
-            if not candidate_id:
+            if not isinstance(candidate_id, str) or not candidate_id.strip():
                 continue
             candidate_saved = firestore_db.get_latest_analysis_workspace(
                 company_id, analysis_id=candidate_id

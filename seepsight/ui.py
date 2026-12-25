@@ -321,6 +321,23 @@ label, [data-testid="stWidgetLabel"] p {
     -webkit-overflow-scrolling: touch;
 }
 @media (max-width: 768px) {
+    /* Let Streamlit column layouts wrap instead of forcing page-wide scrolling. */
+    [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+        gap: .75rem;
+    }
+    [data-testid="column"] {
+        min-width: min(100%, 280px) !important;
+        flex: 1 1 280px !important;
+    }
+    [data-testid="stPlotlyChart"],
+    [data-testid="stVegaLiteChart"],
+    [data-testid="stArrowVegaLiteChart"],
+    [data-testid="stDeckGlJsonChart"] {
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
     [data-testid="stDataFrame"] {
         width: 100%;
         max-width: calc(100vw - 2rem);
