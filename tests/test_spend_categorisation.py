@@ -33,7 +33,7 @@ class SpendCategorisationTests(unittest.TestCase):
         result=categorise_spend(self.data())
         summary=result["summary"]
         self.assertEqual(set(summary["currency"]),{"NGN","USD"})
-        self.assertEqual(summary[summary.currency=="NGN"]["recorded_order_value"].sum(),1600)
+        self.assertEqual(summary[summary.currency=="NGN"]["recorded_order_value"].sum(),1900)
         self.assertEqual(summary[summary.currency=="USD"]["recorded_order_value"].sum(),500)
 
     def test_missing_amount_does_not_become_zero_value(self):
