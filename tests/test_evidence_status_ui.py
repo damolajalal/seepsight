@@ -9,13 +9,13 @@ class EvidenceStatusUITests(unittest.TestCase):
     def test_unavailable_is_distinct_from_missing_source_data(self):
         self.assertEqual(
             ui.evidence_status_message("unavailable", "Delivery records"),
-            "Delivery records is unavailable in this workspace.",
+            "This workspace has no available Delivery records.",
         )
 
     def test_not_recorded_explains_source_data_gap(self):
         self.assertEqual(
             ui.evidence_status_message("not_recorded", "Receipt date"),
-            "Receipt date was not recorded in the supplied source data.",
+            "The supplied source data does not record Receipt date.",
         )
 
     def test_insufficient_evidence_does_not_imply_no_risk(self):
