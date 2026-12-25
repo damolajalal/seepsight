@@ -9,6 +9,7 @@ from seepsight import (
     action_recommendations,
     management_reports,
     opportunity_finder,
+    supplier_price_dispersion,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -336,6 +337,32 @@ def _action_recommendation_context(workspace, question):
     return action_recommendations.format_recommendations(result)
 
 
+def _supplier_price_dispersion_context(workspace, question):
+    """Compare historical supplier prices only for an authenticated company."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(supplier price dispersion|price differences between suppliers|compare supplier prices|supplier price comparison)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Supplier price dispersion is unavailable in the shared demo workspace; it uses company-scoped historical price records."
+    company_id = str(workspace.get("company_id") or "").strip()
+    if not company_id:
+        return "Supplier price dispersion is unavailable because an authenticated company workspace could not be confirmed."
+    try:
+        from seepsight import firestore_db
+        history_result = firestore_db.get_company_price_history(
+            company_id, limit=2000, include_metadata=True
+        )
+        result = supplier_price_dispersion.analyse_supplier_price_dispersion(
+            history_result.get("records", [])
+        )
+        rendered = supplier_price_dispersion.format_supplier_price_dispersion(result)
+        if history_result.get("truncated"):
+            rendered += "\\n\\nOnly the latest 2,000 company price records were available; older records may change the comparison."
+        return rendered
+    except Exception:
+        return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
+
+
 def _opportunity_finder_context(workspace, question):
     """Find evidence-backed improvement candidates on explicit opportunity intent."""
     text = str(question or "").casefold()
@@ -364,6 +391,9 @@ def _investigate(workspace, question, page_title):
     opportunities = _opportunity_finder_context(workspace, question)
     if opportunities:
         verified_answer = (verified_answer + "\\n\\n" + opportunities).strip()
+    dispersion = _supplier_price_dispersion_context(workspace, question)
+    if dispersion:
+        verified_answer = (verified_answer + "\\n\\n" + dispersion).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
