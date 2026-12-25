@@ -19,6 +19,7 @@ from seepsight import (
     supplier_dependency,
     supplier_risk_profile,
     supplier_quote_comparison,
+    supplier_alternative_coverage,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -375,6 +376,31 @@ def _supplier_price_dispersion_context(workspace, question):
 
 
 
+
+
+def _supplier_alternative_coverage_context(workspace, question):
+    """Surface historically observed alternative suppliers without claiming qualification."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(supplier alternative coverage|alternative suppliers|alternative supplier|backup suppliers|backup supplier|supplier alternatives|second source|dual sourcing|multi sourcing|single source coverage)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Supplier alternative coverage requires company purchase-order and quotation evidence; the shared demo is not used for this assessment."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Supplier alternative coverage is unavailable because an authenticated company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    def table(*names):
+        return next((frame for name in names for frame in (workspace.get(name), supplemental.get(name))
+                     if isinstance(frame, pd.DataFrame)), None)
+    orders = table("purchase_orders", "orders")
+    quotations = table("quotations", "quotes")
+    products = table("products")
+    suppliers = table("suppliers")
+    result = supplier_alternative_coverage.analyse_supplier_alternative_coverage(
+        orders, quotations, products, suppliers
+    )
+    return supplier_alternative_coverage.format_supplier_alternative_coverage(result)
+
 def _supplier_quote_comparison_context(workspace, question):
     """Compare company quotations only when all critical join fields are present."""
     text = str(question or "").casefold()
@@ -579,6 +605,9 @@ def _investigate(workspace, question, page_title):
     dependency_result = _supplier_dependency_context(workspace, question)
     if dependency_result:
         verified_answer = (verified_answer + "\\n\\n" + dependency_result).strip()
+    alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
+    if alternative_coverage_result:
+        verified_answer = (verified_answer + "\\n\\n" + alternative_coverage_result).strip()
     quote_comparison_result = _supplier_quote_comparison_context(workspace, question)
     if quote_comparison_result:
         verified_answer = (verified_answer + "\\n\\n" + quote_comparison_result).strip()
