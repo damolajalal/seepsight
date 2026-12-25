@@ -52,3 +52,19 @@ def test_cancelled_order_without_receipt_evidence_is_not_flagged():
         "received_qty": 0, "received_date": None, "po_status": "Cancelled",
     }])
     assert "Delivery status inconsistency" not in _types(findings)
+
+
+def test_overdue_order_without_receipt_is_not_misreported_as_late_delivery():
+    findings = _detect([{
+        "po_id": "PO-6", "supplier": "A",
+        "promised_date": "2026-01-10",
+        "received_date": None,
+    }])
+
+    types = _types(findings)
+    assert "Overdue order awaiting receipt confirmation" in types
+    assert "Late delivery" not in types
+    evidence = findings.loc[
+        findings["finding_type"] == "Overdue order awaiting receipt confirmation", "evidence"
+    ].iloc[0]
+    assert "lateness is unconfirmed" in evidence
