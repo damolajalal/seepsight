@@ -33,6 +33,10 @@ def _workspace():
                 {"contract_id": "CTR-1", "supplier_id": "SUP-1", "contract_start_date": "2025-12-01"},
                 {"contract_id": "CTR-X", "supplier_id": "SUP-X", "contract_start_date": "2025-12-02"},
             ]),
+            "suppliers": pd.DataFrame([
+                {"supplier_id": "SUP-1", "supplier_name": "Supplier One"},
+                {"supplier_id": "SUP-X", "supplier_name": "Unrelated Supplier"},
+            ]),
         },
     }
 

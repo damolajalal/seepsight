@@ -4,6 +4,8 @@ This module builds a bounded, deterministic investigation pack from a selected
 finding. It only joins records on exact shared transaction keys and reports
 missing coverage rather than inferring relationships.
 """
+import math
+
 import pandas as pd
 
 
@@ -12,16 +14,20 @@ _TABLE_ALIASES = {
     "invoices": ("invoices", "invoice"),
     "receipts": ("receipts", "goods_receipts", "grns", "goods_received"),
     "contracts": ("contracts", "contract"),
+    "suppliers": ("suppliers", "supplier_master"),
+    "supplier_history": ("supplier_month", "supplier_history"),
 }
 _DATE_FIELDS = (
     "po_date", "order_date", "invoice_date", "received_date",
-    "receipt_date", "contract_start_date", "contract_end_date",
+    "receipt_date", "contract_start_date", "contract_end_date", "month", "period",
 )
 _ID_FIELDS = {
     "purchase_orders": ("po_id", "order_id"),
     "invoices": ("invoice_id", "invoice_number"),
     "receipts": ("receipt_id", "grn_id"),
     "contracts": ("contract_id",),
+    "suppliers": ("supplier_id",),
+    "supplier_history": ("supplier_id", "month", "period"),
 }
 
 
@@ -100,6 +106,17 @@ def _chronology(source_name, frame):
     return events
 
 
+def _positive_exposure(finding):
+    for field in ("identified_exposure", "leakage"):
+        try:
+            amount = float(pd.to_numeric(finding.get(field), errors="coerce"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(amount) and amount > 0:
+            return amount
+    return None
+
+
 def investigate_finding(workspace, finding_id, max_rows=30):
     """Assemble linked records for one exact finding ID.
 
@@ -131,15 +148,31 @@ def investigate_finding(workspace, finding_id, max_rows=30):
     tables = tables if isinstance(tables, dict) else {}
 
     linked = {"purchase_orders": pd.DataFrame(), "invoices": pd.DataFrame(),
-              "receipts": pd.DataFrame(), "contracts": pd.DataFrame()}
+              "receipts": pd.DataFrame(), "contracts": pd.DataFrame(),
+              "suppliers": pd.DataFrame(), "supplier_history": pd.DataFrame()}
     for canonical in ("purchase_orders", "invoices", "receipts"):
         frame = _table(tables, canonical)
         key = next((column for column in ("po_id", "order_id") if column in frame.columns), None)
         if key and po_ids:
             linked[canonical] = frame[frame[key].map(_value).isin(po_ids)].copy()
 
+    supplier_ids = _exact_values(evidence, "supplier_id")
+    supplier_frame = _table(tables, "suppliers")
+    if "supplier_id" in supplier_frame.columns and supplier_ids:
+        linked["suppliers"] = supplier_frame[
+            supplier_frame["supplier_id"].map(_value).isin(supplier_ids)
+        ].copy()
+
+    supplier_history = _table(tables, "supplier_history")
+    if supplier_history.empty:
+        supplier_history = _frame(workspace.get("supplier_month"))
+    if "supplier_id" in supplier_history.columns and supplier_ids:
+        linked["supplier_history"] = supplier_history[
+            supplier_history["supplier_id"].map(_value).isin(supplier_ids)
+        ].copy()
+
     contract_frame = _table(tables, "contracts")
-    contract_ids = _exact_values(evidence, "supplier_id")
+    contract_ids = supplier_ids
     if "supplier_id" in contract_frame.columns and contract_ids:
         linked["contracts"] = contract_frame[
             contract_frame["supplier_id"].map(_value).isin(contract_ids)
@@ -152,6 +185,8 @@ def investigate_finding(workspace, finding_id, max_rows=30):
         "linked_invoice_rows": len(linked["invoices"]),
         "linked_receipt_rows": len(linked["receipts"]),
         "linked_contract_rows": len(linked["contracts"]),
+        "linked_supplier_rows": len(linked["suppliers"]),
+        "supplier_history_rows": len(linked["supplier_history"]),
     }
     missing = []
     if evidence.empty:
@@ -177,6 +212,11 @@ def investigate_finding(workspace, finding_id, max_rows=30):
         else:
             missing.append("No contract matched the exact supplier_id values in the finding evidence.")
 
+    if linked["suppliers"].empty:
+        missing.append("No supplier master record matched the exact supplier_id values in finding evidence.")
+    if linked["supplier_history"].empty:
+        missing.append("No supplier history rows matched the exact supplier_id values in finding evidence.")
+
     events = []
     for name, frame in (
         ("Finding evidence", evidence),
@@ -184,6 +224,7 @@ def investigate_finding(workspace, finding_id, max_rows=30):
         ("Invoice", linked["invoices"]),
         ("Goods receipt", linked["receipts"]),
         ("Contract", linked["contracts"]),
+        ("Supplier history", linked["supplier_history"]),
     ):
         events.extend(_chronology(name, frame))
     events.sort(key=lambda item: item["timestamp"])
@@ -215,7 +256,7 @@ def investigate_finding(workspace, finding_id, max_rows=30):
             for canonical, frame in linked.items()
         },
         "evidence_references": _identifier_rows(evidence, "purchase_orders"),
-        "potential_exposure": _value(finding.get("identified_exposure")),
+        "potential_exposure": _positive_exposure(finding),
         "currency": _value(workspace.get("cur")),
         "limitations": [
             "Only exact finding_id, PO/order keys and shared supplier_id values were used.",
@@ -237,6 +278,17 @@ def format_investigation(result):
         "**Evidence coverage:** "
         + "; ".join(f"{name.replace('_', ' ')}: {count}" for name, count in coverage.items())
     )
+    exposure = result.get("potential_exposure")
+    if exposure is not None:
+        lines.append(
+            f"**Recorded potential exposure:** {result.get('currency') or ''} {exposure:,.2f}; "
+            "this is an amount for investigation, not a confirmed loss."
+        )
+    else:
+        lines.append(
+            "**Recorded potential exposure:** Not quantified in the selected finding; "
+            "this does not establish zero financial impact."
+        )
     if result.get("facts"):
         lines.append("**Verified facts:** " + " ".join(result["facts"]))
     chronology = result.get("chronology") or []
