@@ -70,7 +70,8 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
                 "delivery_evidence_coverage", "delivery_evidence_assessment",
                 "late_orders", "late_rate", "avg_days_late", "fill_rate",
                 "receipt_observed_orders", "source_po_ids",
-                "delivery_evidence_po_ids", "receipt_evidence_po_ids",
+                "delivery_evidence_po_ids", "fill_rate_evidence_po_ids",
+                "receipt_evidence_po_ids",
             ]
             if column in monthly.columns
         ]
@@ -85,9 +86,10 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
             "avg_days_late": "Average days late (observed orders)",
             "fill_rate": "Share of ordered goods received",
             "source_po_ids": "Source PO IDs",
-            "delivery_evidence_po_ids": "PO IDs supporting delivery metrics",
+            "delivery_evidence_po_ids": "PO IDs supporting delivery-date metrics",
+            "fill_rate_evidence_po_ids": "PO IDs supporting received-quantity fill rate",
             "receipt_observed_orders": "Orders with receipt records",
-            "receipt_evidence_po_ids": "PO IDs with receipt records",
+            "receipt_evidence_po_ids": "PO IDs with recorded receipt date or quantity",
         }
         st.dataframe(
             monthly[display_columns].rename(columns=labels),
