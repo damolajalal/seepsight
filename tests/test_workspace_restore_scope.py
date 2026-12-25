@@ -1,0 +1,97 @@
+"""Company-scoped restoration and cache isolation tests."""
+
+from unittest.mock import patch
+
+import pandas as pd
+
+from seepsight import workspace
+
+
+def _saved(company_name, analysis_id):
+    return {
+        "analysis_id": analysis_id,
+        "summary": {
+            "company_name": company_name,
+            "kind": "company",
+            "currency": "NGN",
+            "dataset_group_id": f"group-{analysis_id}",
+            "run_log": {},
+        },
+        "tables": {
+            "findings": [{"finding_id": f"{analysis_id}-finding"}],
+            "evidence": [{"po_id": f"{analysis_id}-po"}],
+            "monthly": [],
+        },
+    }
+
+
+def test_restore_cache_is_scoped_to_company_and_analysis():
+    session = {"_workspace_restore_cache": {}}
+    saved = {
+        ("company-a", None): _saved("Company A", "analysis-a"),
+        ("company-b", None): _saved("Company B", "analysis-b"),
+    }
+
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace.firestore_db,
+        "get_latest_analysis_workspace",
+        side_effect=lambda company_id, analysis_id=None: saved[(company_id, analysis_id)],
+    ):
+        company_a = workspace.restore_latest("company-a")
+        company_b = workspace.restore_latest("company-b")
+        company_a_again = workspace.restore_latest("company-a")
+
+    assert company_a["company_id"] == "company-a"
+    assert company_b["company_id"] == "company-b"
+    assert company_a["findings"].iloc[0]["finding_id"] == "analysis-a-finding"
+    assert company_b["findings"].iloc[0]["finding_id"] == "analysis-b-finding"
+    assert company_a_again is company_a
+    assert set(session["_workspace_restore_cache"]) == {
+        ("company-a", "__latest__"),
+        ("company-b", "__latest__"),
+    }
+
+
+def test_restore_rejects_unlinked_legacy_workspace_without_caching():
+    session = {"_workspace_restore_cache": {}}
+    legacy = {
+        "analysis_id": "legacy",
+        "summary": {
+            "company_name": "Company A",
+            "kind": "company",
+            "currency": "NGN",
+            "dataset_group_id": "",
+            "run_log": {},
+        },
+        "tables": {"findings": [{"finding_id": "legacy-finding"}]},
+    }
+
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace.firestore_db,
+        "get_latest_analysis_workspace",
+        return_value=legacy,
+    ):
+        restored = workspace.restore_latest("company-a")
+
+    assert restored is None
+    assert session["_workspace_restore_cache"] == {}
+
+
+def test_restored_company_pack_reconstructs_primary_and_supplemental_tables():
+    session = {"_workspace_restore_cache": {}}
+    saved = _saved("Company A", "analysis-a")
+    saved["tables"]["supplemental__budgets"] = [
+        {"budget_id": "B-1", "budget_amount": 1000}
+    ]
+
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace.firestore_db,
+        "get_latest_analysis_workspace",
+        return_value=saved,
+    ):
+        restored = workspace.restore_latest("company-a")
+
+    assert isinstance(restored["findings"], pd.DataFrame)
+    assert restored["findings"].iloc[0]["finding_id"] == "analysis-a-finding"
+    assert restored["supplemental_tables"]["budgets"].iloc[0]["budget_id"] == "B-1"
+    assert restored["analysis_id"] == "analysis-a"
