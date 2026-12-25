@@ -10,6 +10,7 @@ from seepsight import (
     management_reports,
     opportunity_finder,
     supplier_price_dispersion,
+    maverick_spend,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -363,6 +364,29 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+def _maverick_spend_context(workspace, question):
+    """Review potential policy bypass using explicit company source evidence."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(maverick spend|maverick spending|off.?contract spend|off.?contract purchases|unapproved supplier purchases)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Maverick-spend review requires company procurement and policy records; the shared demo is not used for this assessment."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    order_frames = [workspace.get(k) for k in ("purchase_orders","orders","evidence")]
+    order_frames += [supplemental.get(k) for k in ("purchase_orders","orders","evidence")]
+    orders = next((f for f in order_frames if isinstance(f,pd.DataFrame) and {"po_id","supplier_id"}.issubset(f.columns)),None)
+    suppliers = next((f for f in (supplemental.get("suppliers"),supplemental.get("supplier_master"),workspace.get("suppliers")) if isinstance(f,pd.DataFrame)),None)
+    contracts = next((f for f in (supplemental.get("contracts"),supplemental.get("contract_register"),workspace.get("contracts")) if isinstance(f,pd.DataFrame)),None)
+    if not isinstance(orders,pd.DataFrame):
+        return "Maverick-spend review is inconclusive: no purchase-order table with exact PO and supplier IDs is available."
+    result = maverick_spend.analyse_maverick_spend(
+        orders,suppliers,contracts,
+        contract_register_complete=workspace.get("contract_register_complete") is True,
+    )
+    return maverick_spend.format_maverick_spend(result)
+
+
 def _opportunity_finder_context(workspace, question):
     """Find evidence-backed improvement candidates on explicit opportunity intent."""
     text = str(question or "").casefold()
@@ -394,6 +418,9 @@ def _investigate(workspace, question, page_title):
     dispersion = _supplier_price_dispersion_context(workspace, question)
     if dispersion:
         verified_answer = (verified_answer + "\\n\\n" + dispersion).strip()
+    maverick = _maverick_spend_context(workspace, question)
+    if maverick:
+        verified_answer = (verified_answer + "\\n\\n" + maverick).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
