@@ -24,7 +24,7 @@ ui.page_header("Findings", "Grouped procurement issues, with affected orders and
 if w.get("demo_mode"):
     with st.expander("Additional demo control checks", expanded=False):
         control_results = w.get("demo_control_results") or {}
-            st.caption(
+        st.caption(
             "These 14 supplemental checks run against the bundled synthetic procurement tables. "
             "They demonstrate additional review workflows; they are not presented as proof of loss "
             "or as enabled detectors for every customer upload."
