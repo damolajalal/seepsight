@@ -246,7 +246,7 @@ def _investigate(workspace, question, page_title):
         except Exception:
             memory_context = ""
         if memory_context:
-            context = context + "\\n\\n" + memory_context
+            context = context + "\n\n" + memory_context
         if not context:
             return {**verified, "answer": verified_answer}
         page_context = _page_evidence_context(workspace, page_title)
