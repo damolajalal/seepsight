@@ -84,7 +84,7 @@ else:
             issue_counts = findings_chart["finding_type"].fillna("Unclassified").value_counts()
             st.bar_chart(issue_counts, height=260, horizontal=True)
         else:
-            st.caption("{ui.evidence_status_message('unavailable', 'Issue-type information')}")
+            st.caption(f"{ui.evidence_status_message('unavailable', 'Issue-type information')}")
 
     with chart_right:
         st.markdown("**Findings by priority**")
@@ -114,7 +114,7 @@ else:
             st.altair_chart(severity_chart, use_container_width=True)
             st.caption("Red = high risk · Amber = medium · Green = low. Severity is a review priority, not proof of wrongdoing.")
         else:
-            st.caption("{ui.evidence_status_message('unavailable', 'Priority information')}")
+            st.caption(f"{ui.evidence_status_message('unavailable', 'Priority information')}")
 
     # Trend chart: count unique affected purchase orders by their actual PO month.
     # A PO linked to several issue groups is counted once within its month.
@@ -224,13 +224,13 @@ else:
                 if trend["avg_days_late"].notna().any():
                     st.line_chart(trend[["avg_days_late"]], height=220)
                 else:
-                    st.caption("{ui.evidence_status_message('unavailable', 'Average delivery delay')}")
+                    st.caption(f"{ui.evidence_status_message('unavailable', 'Average delivery delay')}")
             with trend_right:
                 st.markdown("Share of ordered goods received")
                 if trend["fill_rate"].notna().any():
                     st.line_chart(trend[["fill_rate"]], height=220)
                 else:
-                    st.caption("{ui.evidence_status_message('unavailable', 'Delivery fill-rate data')}")
+                    st.caption(f"{ui.evidence_status_message('unavailable', 'Delivery fill-rate data')}")
 
 st.divider()
 # Always show coverage, including when some controls found issues. A positive
