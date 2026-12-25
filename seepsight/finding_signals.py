@@ -86,7 +86,7 @@ def prioritise_findings(findings):
         .map(severity_rank).fillna(3)
     )
 
-    exposure = pd.Series(0.0, index=result.index)
+    exposure = pd.Series(float("nan"), index=result.index, dtype="float64")
     if "identified_exposure" in result.columns:
         exposure = pd.to_numeric(result["identified_exposure"], errors="coerce")
     if "leakage" in result.columns:
