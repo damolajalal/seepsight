@@ -34,6 +34,7 @@ _RISK_PATTERN_TYPES = {
     "duplicate payment reference",
     "repeated supplier returns or disputes",
     "supplier quotation comparison",
+    "inventory at or below reorder level",
 }
 _DATA_QUALITY_TYPES = {
     "missing delivery date",
@@ -46,7 +47,9 @@ _DATA_QUALITY_TYPES = {
 
 def classify_finding_signal(finding_type):
     """Classify known finding types without upgrading a review signal to proof."""
-    key = str(finding_type or "").strip().casefold()
+    if finding_type is None or pd.isna(finding_type):
+        return UNCLASSIFIED_SIGNAL
+    key = str(finding_type).strip().casefold()
     if key in _DISCREPANCY_TYPES:
         return DETECTED_DISCREPANCY
     if key in _RISK_PATTERN_TYPES:
