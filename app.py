@@ -30,7 +30,7 @@ def authenticated_pages():
     """Define navigation available to authenticated company users."""
 
     return {
-        "": [
+        "Procurement": [
             st.Page(
                 "pages/overview.py",
                 title="Overview",
@@ -43,25 +43,17 @@ def authenticated_pages():
                 icon=":material/monitoring:",
             ),
             st.Page(
-                "pages/price_check.py",
-                title="Best Price Check",
-                icon=":material/price_check:",
+                "pages/check_before_pay.py",
+                title="Check Before You Pay",
+                icon=":material/receipt_long:",
             ),
             st.Page(
-                "pages/price_trends.py",
-                title="Price Trends",
-                icon=":material/show_chart:",
+                "pages/reorder_planner.py",
+                title="Reorder Planner",
+                icon=":material/inventory_2:",
             ),
-            st.Page(
-                "pages/connect.py",
-                title="Connect your data",
-                icon=":material/database:",
-            ),
-            st.Page(
-                "pages/findings.py",
-                title="Findings",
-                icon=":material/troubleshoot:",
-            ),
+        ],
+        "Suppliers & market": [
             st.Page(
                 "pages/suppliers.py",
                 title="Suppliers",
@@ -73,14 +65,26 @@ def authenticated_pages():
                 icon=":material/assessment:",
             ),
             st.Page(
-                "pages/check_before_pay.py",
-                title="Check Before You Pay",
-                icon=":material/receipt_long:",
+                "pages/price_check.py",
+                title="Best Price Check",
+                icon=":material/price_check:",
             ),
             st.Page(
-                "pages/reorder_planner.py",
-                title="Reorder Planner",
-                icon=":material/inventory_2:",
+                "pages/price_trends.py",
+                title="Price Trends",
+                icon=":material/show_chart:",
+            ),
+        ],
+        "Findings & performance": [
+            st.Page(
+                "pages/findings.py",
+                title="Findings",
+                icon=":material/troubleshoot:",
+            ),
+            st.Page(
+                "pages/cases.py",
+                title="Cases and actions",
+                icon=":material/task_alt:",
             ),
             st.Page(
                 "pages/goals.py",
@@ -88,9 +92,16 @@ def authenticated_pages():
                 icon=":material/flag:",
             ),
             st.Page(
-                "pages/cases.py",
-                title="Cases and actions",
-                icon=":material/task_alt:",
+                "pages/reports.py",
+                title="Reports",
+                icon=":material/analytics:",
+            ),
+        ],
+        "Data & intelligence": [
+            st.Page(
+                "pages/connect.py",
+                title="Connect your data",
+                icon=":material/database:",
             ),
             st.Page(
                 "pages/ask.py",
@@ -101,11 +112,6 @@ def authenticated_pages():
                 "pages/ask_hybrid.py",
                 title="Ask Gemini Hybrid AI",
                 icon=":material/auto_awesome:",
-            ),
-            st.Page(
-                "pages/reports.py",
-                title="Reports",
-                icon=":material/analytics:",
             ),
             st.Page(
                 "pages/integrations.py",
