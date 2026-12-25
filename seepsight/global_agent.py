@@ -339,7 +339,7 @@ def _action_recommendation_context(workspace, question):
 def _opportunity_finder_context(workspace, question):
     """Find evidence-backed improvement candidates on explicit opportunity intent."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(opportunit|savings opportunity|where can we save|cost reduction|improvement areas)\\b", text):
+    if not re.search(r"\b(opportunit|savings opportunity|where can we save|cost reduction|improvement areas)\b", text):
         return ""
     result = opportunity_finder.find_procurement_opportunities(workspace)
     return opportunity_finder.format_opportunities(result)

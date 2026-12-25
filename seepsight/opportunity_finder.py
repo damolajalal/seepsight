@@ -80,6 +80,7 @@ def find_procurement_opportunities(workspace, limit=50):
     rows = rows[rows["_finding_key"].ne("")].drop_duplicates(subset=["_finding_key"], keep="first")
     opportunities = []
     exposure_values = []
+    evidence_sets = []
     for _, row in rows.iterrows():
         finding_id = _text(row.get("finding_id"))
         description = " ".join(_text(row.get(field)) for field in ("finding_type", "category", "title")).casefold()
@@ -93,6 +94,7 @@ def find_procurement_opportunities(workspace, limit=50):
             for column in ("po_id", "order_id", "invoice_id", "invoice_number", "receipt_id", "grn_id", "supplier_id"):
                 if column in linked.columns:
                     linked_refs.extend(_text(value) for value in linked[column].tolist() if _text(value))
+        evidence_sets.append(set(linked_refs))
         severity = _text(row.get("severity")).casefold()
         priority = "high" if severity in {"critical", "high"} else "normal"
         opportunities.append({
@@ -116,7 +118,18 @@ def find_procurement_opportunities(workspace, limit=50):
         })
     opportunities.sort(key=lambda item: (item["priority"] != "high", item["recorded_potential_exposure"] is None,
                                          -(item["recorded_potential_exposure"] or 0), item["finding_id"]))
-    positive_exposure = sum(exposure_values) if exposure_values else None
+    # Do not add candidate amounts where the same source transactions may
+    # support multiple findings. Aggregate only when every candidate has
+    # transaction references and those reference sets are pairwise disjoint.
+    aggregate_is_safe = bool(evidence_sets) and all(evidence_sets)
+    seen_refs = set()
+    if aggregate_is_safe:
+        for reference_set in evidence_sets:
+            if seen_refs.intersection(reference_set):
+                aggregate_is_safe = False
+                break
+            seen_refs.update(reference_set)
+    positive_exposure = sum(exposure_values) if exposure_values and aggregate_is_safe and len(exposure_values) == len(opportunities) else None
     return {
         "status": "success" if opportunities else "insufficient_evidence",
         "reason": (
