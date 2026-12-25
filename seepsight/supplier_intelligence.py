@@ -128,3 +128,19 @@ def build_supplier_scorecard(supplier_month: pd.DataFrame) -> list[dict]:
 
         results.append(summary)
     return results
+
+def source_order_ids(
+    frame: pd.DataFrame,
+    mask: pd.Series | None = None,
+    id_column: str = "po_id",
+) -> list[str]:
+    """Return stable, nonblank source identifiers for metric traceability.
+
+    Missing identifiers remain unavailable; dataframe row positions are never
+    substituted for business identifiers.
+    """
+    if not isinstance(frame, pd.DataFrame) or id_column not in frame.columns:
+        return []
+    selected = frame if mask is None else frame.loc[mask.reindex(frame.index, fill_value=False)]
+    values = selected[id_column].dropna().astype(str).str.strip()
+    return sorted({value for value in values if value and value.casefold() not in {"nan", "none", "null"}})
