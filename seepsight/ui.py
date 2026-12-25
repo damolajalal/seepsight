@@ -313,10 +313,24 @@ label, [data-testid="stWidgetLabel"] p {
 [data-testid="stTable"] {
     border: 1px solid var(--sp-border);
     border-radius: 12px;
-    overflow: hidden;
+    max-width: 100%;
 }
 [data-testid="stDataFrame"] {
     background: #FFFFFF;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 768px) {
+    [data-testid="stDataFrame"] {
+        width: 100%;
+        max-width: calc(100vw - 2rem);
+    }
+    [data-testid="stTable"] {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
 }
 
 /* Feedback, expanders and dividers */
@@ -376,6 +390,24 @@ def inject_css():
         f"<style>{CSS}</style>",
         unsafe_allow_html=True,
     )
+
+
+
+def evidence_status_message(status, subject="Evidence"):
+    """Return consistent wording without treating missing evidence as a clean result."""
+
+    label = str(subject or "Evidence").strip().rstrip(".")
+    messages = {
+        "unavailable": f"{label} is unavailable in this workspace.",
+        "not_recorded": f"{label} was not recorded in the supplied source data.",
+        "insufficient_evidence": (
+            f"The available records do not provide sufficient evidence to assess {label.casefold()}."
+        ),
+    }
+    key = str(status or "").strip().casefold()
+    if key not in messages:
+        raise ValueError(f"Unsupported evidence status: {status}")
+    return messages[key]
 
 
 # =========================================================
