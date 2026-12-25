@@ -350,6 +350,16 @@ def has_company_data():
     if isinstance(mine, dict) and mine.get("demo_mode") and mine.get("company_id") == company_id:
         return True
 
+    # A Streamlit session can outlive a sign-out/sign-in transition.
+    # Never leave the previous company's pack active after the identity changes.
+    if (
+        isinstance(mine, dict)
+        and not mine.get("demo_mode")
+        and mine.get("company_id") != company_id
+    ):
+        mine = None
+        st.session_state.pop("mine", None)
+
     # Discard only untrusted legacy session-only workspaces.
     if isinstance(mine, dict) and (
         mine.get("session_only")

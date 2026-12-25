@@ -54,6 +54,31 @@ def test_restore_cache_is_scoped_to_company_and_analysis():
     }
 
 
+def test_company_switch_discards_previous_company_pack_before_restore():
+    session = {
+        "seepsight_auth": {"company_id": "company-b", "company_name": "Company B"},
+        "mine": {
+            "company_id": "company-a",
+            "kind": "company",
+            "findings": pd.DataFrame([{"finding_id": "company-a-secret"}]),
+        },
+    }
+    restored = {
+        "company_id": "company-b",
+        "kind": "company",
+        "findings": pd.DataFrame([{"finding_id": "company-b-finding"}]),
+    }
+
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace, "restore_latest", return_value=restored
+    ) as restore:
+        assert workspace.has_company_data() is True
+
+    restore.assert_called_once_with("company-b")
+    assert session["mine"]["company_id"] == "company-b"
+    assert session["mine"]["findings"].iloc[0]["finding_id"] == "company-b-finding"
+
+
 def test_restore_rejects_unlinked_legacy_workspace_without_caching():
     session = {"_workspace_restore_cache": {}}
     legacy = {
