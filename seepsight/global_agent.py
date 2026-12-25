@@ -15,6 +15,7 @@ from seepsight import (
     demand_aggregation,
     spend_categorisation,
     budget_guard,
+    supplier_cashflow,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -368,6 +369,21 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+def _supplier_cashflow_context(workspace, question):
+    text=str(question or "").casefold()
+    if not re.search(r"\b(supplier cashflow|supplier cash flow|payment schedule|outstanding invoices|overdue invoices|invoice ageing|invoice aging|payables ageing|payables aging|upcoming payments)\b",text):
+        return ""
+    if not isinstance(workspace,dict) or workspace.get("demo_mode") or str(workspace.get("kind","")).casefold()=="demo":
+        return "Supplier cashflow analysis requires company invoice and payment records; the shared demo is not used for this assessment."
+    supplemental=workspace.get("supplemental_tables")
+    supplemental=supplemental if isinstance(supplemental,dict) else {}
+    invoices=next((f for f in (workspace.get("invoices"),supplemental.get("invoices")) if isinstance(f,pd.DataFrame)),None)
+    payments=next((f for f in (workspace.get("payments"),supplemental.get("payments")) if isinstance(f,pd.DataFrame)),None)
+    if not isinstance(invoices,pd.DataFrame):
+        return "Supplier cashflow analysis is inconclusive: no company invoice register is available."
+    return supplier_cashflow.format_supplier_cashflow(supplier_cashflow.analyse_supplier_cashflow(invoices,payments))
+
+
 def _budget_guard_context(workspace, question):
     text = str(question or "").casefold()
     if not re.search(r"\b(budget guard|budget overrun|budget utilisation|budget utilization|over budget|budget commitment|monitor budget|budget status)\b", text):
@@ -500,6 +516,9 @@ def _investigate(workspace, question, page_title):
     budget_result = _budget_guard_context(workspace, question)
     if budget_result:
         verified_answer = (verified_answer + "\\n\\n" + budget_result).strip()
+    cashflow_result = _supplier_cashflow_context(workspace, question)
+    if cashflow_result:
+        verified_answer = (verified_answer + "\\n\\n" + cashflow_result).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
