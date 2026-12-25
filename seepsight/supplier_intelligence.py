@@ -131,7 +131,7 @@ def build_supplier_scorecard(supplier_month: pd.DataFrame) -> list[dict]:
 
 def source_order_ids(
     frame: pd.DataFrame,
-    mask: pd.Series | None = None,
+    mask=None,
     id_column: str = "po_id",
 ) -> list[str]:
     """Return stable, nonblank source identifiers for metric traceability.
