@@ -114,6 +114,18 @@ CONTRACT = {
                              names=["supplierstatus", "vendorstatus", "status", "approvalstatus", "supplierstate"]),
     "supplier_country": dict(kind="text", required=False, desc="Supplier country",
                               names=["country", "suppliercountry", "vendorcountry", "countryofregistration"]),
+    "supplier_registration_id": dict(kind="text", required=False, desc="Supplier company registration identifier",
+                                     names=["supplierregistrationid", "registrationnumber", "companyregistrationnumber", "cacnumber", "businessregistrationnumber"]),
+    "supplier_tax_id": dict(kind="text", required=False, desc="Supplier tax identifier",
+                            names=["suppliertaxid", "taxid", "tin", "taxidentificationnumber", "vatnumber"]),
+    "supplier_email": dict(kind="text", required=False, desc="Supplier business email",
+                           names=["supplieremail", "vendoremail", "businessemail", "emailaddress"]),
+    "supplier_phone": dict(kind="text", required=False, desc="Supplier business phone",
+                           names=["supplierphone", "vendorphone", "businessphone", "phonenumber", "telephone"]),
+    "supplier_bank_account": dict(kind="text", required=False, desc="Supplier bank account identifier",
+                                  names=["supplierbankaccount", "bankaccountnumber", "accountnumber", "beneficiaryaccount"]),
+    "supplier_legal_name": dict(kind="text", required=False, desc="Supplier registered legal name",
+                                names=["supplierlegalname", "registeredname", "companylegalname", "legalbusinessname"]),
     "payment_terms": dict(kind="text", required=False, desc="Agreed supplier payment terms",
                           names=["paymentterms", "termsofpayment", "creditterms", "paymentterm"]),
     "product_id": dict(kind="text", required=False, desc="Stable product/item identifier",
@@ -2082,7 +2094,9 @@ def _extract_inline_procurement_tables(order_frame):
 
     specs = {
         "suppliers": (
-            ["supplier_id", "supplier", "supplier_status", "supplier_country", "payment_terms"],
+            ["supplier_id", "supplier", "supplier_legal_name", "supplier_status", "supplier_country",
+             "supplier_registration_id", "supplier_tax_id", "supplier_email", "supplier_phone",
+             "supplier_bank_account", "payment_terms"],
             ["supplier_id", "supplier", "supplier_status", "supplier_country", "payment_terms"],
         ),
         "receipts": (

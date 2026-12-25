@@ -20,6 +20,7 @@ from seepsight import (
     supplier_risk_profile,
     supplier_quote_comparison,
     supplier_alternative_coverage,
+    supplier_duplicate_detection,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -378,6 +379,28 @@ def _supplier_price_dispersion_context(workspace, question):
 
 
 
+
+
+
+def _supplier_duplicate_detection_context(workspace, question):
+    """Screen the company supplier register for duplicate-master review candidates."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(duplicate suppliers?|supplier duplicates?|duplicate vendor|vendor duplicates?|supplier master duplicates?|same supplier|duplicate supplier records?)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Duplicate supplier screening requires a company supplier register; the shared demo is not used for this assessment."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Duplicate supplier screening is unavailable because an authenticated company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    suppliers = workspace.get("suppliers")
+    if not isinstance(suppliers, pd.DataFrame):
+        suppliers = supplemental.get("suppliers")
+    if not isinstance(suppliers, pd.DataFrame) or suppliers.empty:
+        return "Duplicate supplier screening is inconclusive: no company supplier master register is available."
+    result = supplier_duplicate_detection.detect_duplicate_suppliers(suppliers)
+    return supplier_duplicate_detection.format_duplicate_supplier_report(result)
+
 def _supplier_alternative_coverage_context(workspace, question):
     """Surface historically observed alternative suppliers without claiming qualification."""
     text = str(question or "").casefold()
@@ -605,6 +628,9 @@ def _investigate(workspace, question, page_title):
     dependency_result = _supplier_dependency_context(workspace, question)
     if dependency_result:
         verified_answer = (verified_answer + "\n\n" + dependency_result).strip()
+    duplicate_supplier_result = _supplier_duplicate_detection_context(workspace, question)
+    if duplicate_supplier_result:
+        verified_answer = (verified_answer + "\\n\\n" + duplicate_supplier_result).strip()
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
