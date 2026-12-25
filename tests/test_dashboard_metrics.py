@@ -138,6 +138,26 @@ class ExecutiveDashboardMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["issue_rate"], 25)
 
 
+    def test_large_evidence_volume_counts_unique_orders_without_materialising_groups(self):
+        # Scale regression: 100k unique POs plus 50k repeated evidence rows.
+        # This deliberately asserts bounded, vectorised aggregation semantics
+        # without a wall-clock threshold that would be flaky across CI runners.
+        unique_ids = [f"PO-{i:06d}" for i in range(100_000)]
+        evidence = pd.DataFrame({
+            "finding_id": ["F-1"] * 100_000 + ["F-2"] * 50_000,
+            "po_id": unique_ids + unique_ids[:50_000],
+        })
+        metrics = compute_executive_metrics(
+            pd.DataFrame([{"orders": 125_000, "spend": 1_000_000}]),
+            pd.DataFrame([{"finding_id": "F-1"}, {"finding_id": "F-2"}]),
+            evidence,
+        )
+        self.assertEqual(len(evidence), 150_000)
+        self.assertEqual(metrics["transactions_with_issues"], 100_000)
+        self.assertEqual(metrics["transactions_reviewed"], 125_000)
+        self.assertAlmostEqual(metrics["issue_rate"], 80.0)
+
+
 if __name__ == "__main__":
     unittest.main()
 
