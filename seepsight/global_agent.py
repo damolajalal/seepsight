@@ -6,6 +6,7 @@ import streamlit as st
 
 from seepsight import (
     ask_engine,
+    action_recommendations,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -302,6 +303,37 @@ def _investigation_assistant_context(workspace, question):
     return investigation_assistant.format_investigation(result)
 
 
+
+def _action_recommendation_context(workspace, question):
+    """Recommend evidence-linked next steps without executing side effects."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(recommend|what should i do|next action|how should i address|how do i resolve)\b", text):
+        return ""
+    findings = workspace.get("findings")
+    if not isinstance(findings, pd.DataFrame) or findings.empty:
+        return ""
+    matches = []
+    for _, row in findings.iterrows():
+        fid = _agent_text(row.get("finding_id"))
+        kind = _agent_text(row.get("finding_type"))
+        entity = _agent_text(row.get("entity")) or _agent_text(row.get("supplier"))
+        if fid and fid.casefold() in text:
+            matches.append(row)
+        elif kind and kind.casefold() in text:
+            matches.append(row)
+        elif entity and entity.casefold() in text:
+            matches.append(row)
+    if not matches and len(findings) == 1:
+        matches = [findings.iloc[0]]
+    unique = {_agent_text(row.get("finding_id")): row for row in matches if _agent_text(row.get("finding_id"))}
+    if len(unique) != 1:
+        if len(unique) > 1:
+            return "Several findings match. Specify one finding ID before I recommend a targeted action: " + ", ".join(list(unique)[:8]) + "."
+        return "Specify a finding ID so the recommendation is grounded in one finding rather than unrelated records."
+    result = action_recommendations.recommend_actions(workspace, next(iter(unique)))
+    return action_recommendations.format_recommendations(result)
+
+
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
@@ -310,6 +342,9 @@ def _investigate(workspace, question, page_title):
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
     investigation_context = _investigation_assistant_context(workspace, question)
+    recommendation_context = _action_recommendation_context(workspace, question)
+    if recommendation_context:
+        verified_answer = (verified_answer + "\n\n" + recommendation_context).strip()
     if investigation_context:
         verified_answer = (verified_answer + "\n\n" + investigation_context).strip()
     reference_note = _evidence_reference_note(workspace, page_title)
