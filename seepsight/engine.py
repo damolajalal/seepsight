@@ -2727,14 +2727,18 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
             potential_exposure=float(potential_exposure.sum()),
         ))
     trend_metrics = [
-        "orders", "spend", "source_po_ids", "delivery_evidence_po_ids",
-        "fill_rate_evidence_po_ids", "receipt_evidence_po_ids",
-        "receipt_observed_orders", "avg_days_late",
-        "late_rate", "late_orders",
+        "orders", "spend", "avg_days_late", "late_rate", "late_orders",
         "delivery_observed_orders", "fill_rate", "avg_approval_days", "short_units",
         "orders_with_shortage", "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure",
         "price_variance_orders", "price_variance_exposure", "slow_approval_orders",
         "approval_delay_rate", "potential_exposure",
+    ]
+    # Source IDs are retained on supplier-month records only; putting every PO
+    # identifier into company-wide monthly trends would needlessly inflate files.
+    supplier_trend_metrics = [
+        *trend_metrics, "source_po_ids", "delivery_evidence_po_ids",
+        "fill_rate_evidence_po_ids", "receipt_evidence_po_ids",
+        "receipt_observed_orders",
     ]
     monthly_rows = [
         dict(po_month=k, **agg(g).to_dict())
@@ -2751,7 +2755,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
         monthly_rows, columns=["po_month", *trend_metrics]
     ).to_csv(os.path.join(out_dir, "monthly_trend.csv"), index=False)
     pd.DataFrame(
-        supplier_month_rows, columns=["supplier", "po_month", *trend_metrics]
+        supplier_month_rows, columns=["supplier", "po_month", *supplier_trend_metrics]
     ).to_csv(os.path.join(out_dir, "supplier_month.csv"), index=False)
 
     # 4b. commodity/product trends. These are calculated from the full validated
