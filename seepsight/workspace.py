@@ -7,6 +7,7 @@ read-only synthetic demo pack without persisting it as customer data.
 """
 
 import json
+import math
 import os
 import tempfile
 import time
@@ -242,6 +243,36 @@ def _invalidate_workspace_restore_cache(company_id=None):
             cache.pop(key, None)
 
 
+def _workspace_cache_is_fresh(entry, now, ttl_seconds):
+    """Reject malformed cache timestamps rather than breaking workspace loading."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("pack"), dict):
+        return False
+    try:
+        fetched_at = float(entry.get("fetched_at"))
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return math.isfinite(fetched_at) and 0 <= now - fetched_at < ttl_seconds
+
+
+def _valid_saved_workspace(saved):
+    """Validate the Firestore workspace envelope before building DataFrames."""
+    if not isinstance(saved, dict):
+        return False
+    summary = saved.get("summary")
+    tables = saved.get("tables")
+    analysis_key = saved.get("analysis_id")
+    if not isinstance(summary, dict) or not isinstance(tables, dict):
+        return False
+    if not isinstance(analysis_key, str) or not analysis_key.strip():
+        return False
+    if not isinstance(summary.get("run_log", {}), dict):
+        return False
+    return all(
+        isinstance(rows, list) and all(isinstance(row, dict) for row in rows)
+        for rows in tables.values()
+    )
+
+
 def restore_latest(company_id, analysis_id=None):
     """Restore a company workspace only when persistent mode is active."""
     company_id = str(company_id or "").strip()
@@ -249,19 +280,21 @@ def restore_latest(company_id, analysis_id=None):
         raise ValueError("An authenticated company ID is required.")
 
     cache = st.session_state.setdefault("_workspace_restore_cache", {})
+    if not isinstance(cache, dict):
+        cache = {}
+        st.session_state["_workspace_restore_cache"] = cache
     cache_key = (company_id, str(analysis_id or "__latest__"))
     now = time.monotonic()
     entry = cache.get(cache_key)
-    if (
-        isinstance(entry, dict)
-        and isinstance(entry.get("pack"), dict)
-        and now - float(entry.get("fetched_at", 0)) < _WORKSPACE_RESTORE_CACHE_TTL_SECONDS
-    ):
+    if _workspace_cache_is_fresh(entry, now, _WORKSPACE_RESTORE_CACHE_TTL_SECONDS):
         return entry["pack"]
+    cache.pop(cache_key, None)
 
     saved = firestore_db.get_latest_analysis_workspace(
         company_id, analysis_id=analysis_id
     )
+    if saved and not _valid_saved_workspace(saved):
+        saved = None
     # Older deployments could leave a demo or an unlinked legacy analysis as
     # the company's latest pointer. Only restore analyses linked to a saved
     # company dataset group; keep unverified legacy records in Firestore.
@@ -279,7 +312,7 @@ def restore_latest(company_id, analysis_id=None):
                 company_id, analysis_id=candidate_id
             )
             if (
-                candidate_saved
+                _valid_saved_workspace(candidate_saved)
                 and not _is_legacy_or_demo_summary(candidate_saved.get("summary") or {})
             ):
                 saved = candidate_saved
@@ -287,6 +320,10 @@ def restore_latest(company_id, analysis_id=None):
     if not saved:
         # Do not cache missing results; a newly saved workspace should appear
         # immediately on the next attempt.
+        cache.pop(cache_key, None)
+        return None
+
+    if not _valid_saved_workspace(saved):
         cache.pop(cache_key, None)
         return None
 

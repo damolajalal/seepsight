@@ -54,6 +54,51 @@ def test_restore_cache_is_scoped_to_company_and_analysis():
     }
 
 
+def test_malformed_restore_cache_timestamp_is_discarded_and_refetched():
+    session = {
+        "_workspace_restore_cache": {
+            ("company-a", "__latest__"): {
+                "fetched_at": "not-a-timestamp",
+                "pack": {"company_id": "company-a", "findings": pd.DataFrame()},
+            }
+        }
+    }
+    saved = _saved("Company A", "analysis-a")
+
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace.firestore_db,
+        "get_latest_analysis_workspace",
+        return_value=saved,
+    ) as fetch:
+        restored = workspace.restore_latest("company-a")
+
+    fetch.assert_called_once_with("company-a", analysis_id=None)
+    assert restored["analysis_id"] == "analysis-a"
+
+
+def test_malformed_saved_workspace_is_ignored_without_dataframe_crash():
+    session = {"_workspace_restore_cache": {}}
+    malformed = {
+        "analysis_id": "analysis-a",
+        "summary": {"company_name": "Company A", "dataset_group_id": "group-a"},
+        "tables": {"findings": "not-a-row-list"},
+    }
+
+    with patch.object(workspace.st, "session_state", session), patch.object(
+        workspace.firestore_db,
+        "get_latest_analysis_workspace",
+        return_value=malformed,
+    ), patch.object(
+        workspace.firestore_db,
+        "get_company_analysis_workspaces",
+        return_value=[],
+    ):
+        restored = workspace.restore_latest("company-a")
+
+    assert restored is None
+    assert session["_workspace_restore_cache"] == {}
+
+
 def test_company_switch_discards_previous_company_pack_before_restore():
     session = {
         "seepsight_auth": {"company_id": "company-b", "company_name": "Company B"},
