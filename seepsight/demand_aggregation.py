@@ -56,9 +56,14 @@ def aggregate_requisition_demand(requisitions, period="Monthly"):
     rows=[]
     for key,group in work.groupby(keys,dropna=False,sort=True):
         item=group.iloc[0]
+        item_label=item.get("item")
+        if item_label is None or pd.isna(item_label) or not str(item_label).strip():
+            item_label=item.get("product")
+        if item_label is None or pd.isna(item_label) or not str(item_label).strip():
+            item_label=key[0]
         ids=sorted(set(group["_requisition_key"].astype(str)))
         rows.append({
-            "item_id":str(key[0]),"item":str(item.get("item") or item.get("product") or key[0]),
+            "item_id":str(key[0]),"item":str(item_label),
             "unit_of_measure":str(item["unit_of_measure"]).strip(),
             "location":str(key[2]) or "Not recorded","period":str(key[3]),
             "requisition_count":len(ids),"line_count":len(group),
