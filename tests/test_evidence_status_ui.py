@@ -1,5 +1,6 @@
 """Regression tests for consistent evidence-status wording and mobile tables."""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -37,10 +38,13 @@ class EvidenceStatusUITests(unittest.TestCase):
     def test_page_evidence_status_helpers_are_evaluated_not_rendered_as_literals(self):
         for page in ("overview.py", "findings.py", "suppliers.py"):
             source = (Path(__file__).resolve().parents[1] / "pages" / page).read_text(encoding="utf-8")
-            self.assertNotIn('" {ui.evidence_status_message', source)
-            self.assertNotIn('("{ui.evidence_status_message', source)
-            self.assertNotIn('caption("{ui.evidence_status_message', source)
-            self.assertNotIn('info("{ui.evidence_status_message', source)
+            helper_lines = [
+                line for line in source.splitlines()
+                if "ui.evidence_status_message(" in line
+            ]
+            self.assertTrue(helper_lines, page)
+            for line in helper_lines:
+                self.assertRegex(line, r'\\bst\\.(?:caption|info|warning)\\(f["\\\']', line)
 
     def test_findings_page_has_clear_section_hierarchy(self):
         source = (Path(__file__).resolve().parents[1] / "pages" / "findings.py").read_text(encoding="utf-8")
