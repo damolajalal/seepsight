@@ -21,7 +21,7 @@ def _orders():
 
 
 class SupplierRiskProfileTests(unittest.TestCase):
-    def test_profile_keeps_performance_and_concentration_indicators_separate():
+    def test_profile_keeps_performance_and_concentration_indicators_separate(self):
         result = analyse_supplier_risk_profile(_orders(), _history())
         assert result["status"] == "success"
         alpha = result["profiles"].set_index("Supplier").loc["Alpha"]
@@ -32,7 +32,7 @@ class SupplierRiskProfileTests(unittest.TestCase):
         assert "Risk score" not in result["profiles"].columns
 
 
-    def test_missing_history_is_not_reported_as_zero_or_safe():
+    def test_missing_history_is_not_reported_as_zero_or_safe(self):
         result = analyse_supplier_risk_profile(_orders(), pd.DataFrame())
         assert result["status"] == "success"
         alpha = result["profiles"].set_index("Supplier").loc["Alpha"]
@@ -41,7 +41,7 @@ class SupplierRiskProfileTests(unittest.TestCase):
         assert "Missing measures" in " ".join(result["limitations"])
 
 
-    def test_invalid_rates_are_excluded_not_clipped():
+    def test_invalid_rates_are_excluded_not_clipped(self):
         history = _history()
         history.loc[5, "late_rate"] = 1.5
         result = analyse_supplier_risk_profile(None, history)
@@ -50,13 +50,13 @@ class SupplierRiskProfileTests(unittest.TestCase):
         assert alpha["late-delivery rate evidence month"] == "2026-05"
 
 
-    def test_insufficient_inputs_return_inconclusive_result():
+    def test_insufficient_inputs_return_inconclusive_result(self):
         result = analyse_supplier_risk_profile(None, None)
         assert result["status"] == "insufficient_data"
         assert result["profiles"].empty
 
 
-    def test_formatter_explains_no_composite_score_and_evidence_limits():
+    def test_formatter_explains_no_composite_score_and_evidence_limits(self):
         result = analyse_supplier_risk_profile(_orders(), _history())
         output = format_supplier_risk_profile(result).casefold()
         assert "no composite risk score" in output

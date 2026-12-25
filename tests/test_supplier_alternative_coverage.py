@@ -8,7 +8,7 @@ from seepsight.supplier_alternative_coverage import (
 
 
 class SupplierAlternativeCoverageTests(unittest.TestCase):
-    def test_exact_product_id_alternatives_combine_po_and_quote_evidence():
+    def test_exact_product_id_alternatives_combine_po_and_quote_evidence(self):
         orders = pd.DataFrame([
             {"po_id": "PO1", "supplier_id": "S1", "supplier": "Primary", "product_id": "P1", "po_date": "2026-01-02"},
             {"po_id": "PO2", "supplier_id": "S2", "supplier": "Alt PO", "product_id": "P1", "po_date": "2026-02-02"},
@@ -30,7 +30,7 @@ class SupplierAlternativeCoverageTests(unittest.TestCase):
         assert "not confirmed qualified" in format_supplier_alternative_coverage(result)
 
 
-    def test_never_matches_different_product_ids_or_similar_descriptions():
+    def test_never_matches_different_product_ids_or_similar_descriptions(self):
         orders = pd.DataFrame([
             {"po_id": "PO1", "supplier_id": "S1", "product_id": "P1", "product": "Steel rod"},
             {"po_id": "PO2", "supplier_id": "S2", "product_id": "P2", "product": "Steel rods"},
@@ -40,7 +40,7 @@ class SupplierAlternativeCoverageTests(unittest.TestCase):
         assert result["products"][0]["alternative_count"] == 0
 
 
-    def test_supplier_status_is_not_assumed_when_missing():
+    def test_supplier_status_is_not_assumed_when_missing(self):
         orders = pd.DataFrame([
             {"po_id": "PO1", "supplier_id": "S1", "product_id": "P1"},
             {"po_id": "PO2", "supplier_id": "S2", "product_id": "P1"},
@@ -52,7 +52,7 @@ class SupplierAlternativeCoverageTests(unittest.TestCase):
         assert alt["recorded_supplier_status"] is None
 
 
-    def test_duplicate_and_withdrawn_quote_rows_are_excluded():
+    def test_duplicate_and_withdrawn_quote_rows_are_excluded(self):
         quotes = pd.DataFrame([
             {"quote_id": "Q1", "supplier_id": "S1", "product_id": "P1", "quote_status": "withdrawn"},
             {"quote_id": "Q2", "supplier_id": "S2", "product_id": "P1"},
@@ -67,12 +67,12 @@ class SupplierAlternativeCoverageTests(unittest.TestCase):
         assert product["alternatives"] == []
 
 
-    def test_no_alternatives_is_not_presented_as_no_risk():
+    def test_no_alternatives_is_not_presented_as_no_risk(self):
         products = pd.DataFrame([{"product_id": "P1", "preferred_supplier_id": "S1"}])
         result = analyse_supplier_alternative_coverage(products=products)
         assert result["products"][0]["coverage_status"] == "No alternative supplier evidence found"
 
-    def test_without_preferred_supplier_does_not_label_observed_sources_as_alternatives():
+    def test_without_preferred_supplier_does_not_label_observed_sources_as_alternatives(self):
         orders = pd.DataFrame([
             {"po_id": "PO1", "supplier_id": "S1", "product_id": "P1"},
             {"po_id": "PO2", "supplier_id": "S2", "product_id": "P1"},

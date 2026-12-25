@@ -20,7 +20,7 @@ def quote(quote_id, supplier_id, price, **extra):
 
 
 class SupplierQuoteComparisonTests(unittest.TestCase):
-    def test_compares_only_exact_requisition_product_unit_currency_and_specification():
+    def test_compares_only_exact_requisition_product_unit_currency_and_specification(self):
         rows = [
             quote("Q1", "S1", 100, specification="Grade A"),
             quote("Q2", "S2", 125, specification="Grade A"),
@@ -41,7 +41,7 @@ class SupplierQuoteComparisonTests(unittest.TestCase):
         assert "not automatically the best-value" in rendered
 
 
-    def test_requires_supplier_identity_and_complete_comparison_fields():
+    def test_requires_supplier_identity_and_complete_comparison_fields(self):
         rows = [
             quote("Q1", "S1", 100),
             quote("Q2", "", 110),
@@ -51,14 +51,14 @@ class SupplierQuoteComparisonTests(unittest.TestCase):
         assert result["excluded_rows"] == 1
 
 
-    def test_duplicate_supplier_quotes_make_group_ambiguous():
+    def test_duplicate_supplier_quotes_make_group_ambiguous(self):
         rows = [quote("Q1", "S1", 100), quote("Q2", "S1", 105), quote("Q3", "S2", 110)]
         result = compare_supplier_quotes(pd.DataFrame(rows))
         assert result["status"] == "insufficient_data"
         assert "ambiguous" in result["insufficient_groups"][0]["reason"]
 
 
-    def test_expired_quotes_are_excluded_when_as_of_date_is_supplied():
+    def test_expired_quotes_are_excluded_when_as_of_date_is_supplied(self):
         rows = [
             quote("Q1", "S1", 100, quote_valid_until="2026-09-30"),
             quote("Q2", "S2", 110, quote_valid_until="2026-12-31"),
@@ -68,7 +68,7 @@ class SupplierQuoteComparisonTests(unittest.TestCase):
         assert result["excluded_rows"] == 1
 
 
-    def test_missing_schema_is_explicitly_inconclusive():
+    def test_missing_schema_is_explicitly_inconclusive(self):
         result = compare_supplier_quotes(pd.DataFrame([{"quote_id": "Q1"}]))
         assert result["status"] == "insufficient_data"
         assert "requisition_id" in result["reason"]
