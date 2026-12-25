@@ -117,6 +117,81 @@ def _positive_exposure(finding):
     return None
 
 
+
+def _number(value):
+    try:
+        number = float(pd.to_numeric(value, errors="coerce"))
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _invoice_reconciliation(invoices, purchase_orders):
+    """Conservative exact-PO invoice checks; duplicate documents are never summed."""
+    if invoices.empty:
+        return {"status": "unavailable", "checks": [], "duplicate_documents": []}
+    invoice_key = next((key for key in ("invoice_number", "invoice_id") if key in invoices.columns), None)
+    duplicates = []
+    if invoice_key:
+        values = invoices[invoice_key].map(_value)
+        nonblank = values[values.ne("")]
+        for identifier, indexes in nonblank.groupby(nonblank).groups.items():
+            group = invoices.loc[indexes]
+            if len(group) > 1:
+                duplicates.append({"identifier": identifier, "row_count": len(group),
+                                    "records": _identifier_rows(group, "invoices")})
+
+    po_key = next((key for key in ("po_id", "order_id") if key in purchase_orders.columns), None)
+    inv_po_key = next((key for key in ("po_id", "order_id") if key in invoices.columns), None)
+    po_lookup = {}
+    if po_key:
+        for _, po in purchase_orders.iterrows():
+            identifier = _value(po.get(po_key))
+            if identifier and identifier not in po_lookup:
+                po_lookup[identifier] = po
+
+    checks = []
+    for _, invoice in invoices.iterrows():
+        ref = _value(invoice.get("invoice_number")) or _value(invoice.get("invoice_id")) or "Invoice without ID"
+        po_id = _value(invoice.get(inv_po_key)) if inv_po_key else ""
+        po = po_lookup.get(po_id)
+        issues = []
+        if po is None:
+            issues.append("No exact-key purchase-order record is available.")
+        else:
+            inv_supplier, po_supplier = _value(invoice.get("supplier_id")), _value(po.get("supplier_id"))
+            if not inv_supplier or not po_supplier:
+                issues.append("Supplier identity comparison unavailable: supplier_id missing.")
+            elif inv_supplier != po_supplier:
+                issues.append("Supplier ID differs between invoice and purchase order.")
+
+            inv_cur = _value(invoice.get("currency")).upper()
+            po_cur = _value(po.get("currency")).upper()
+            if not inv_cur or not po_cur:
+                issues.append("Currency comparison unavailable; monetary reconciliation withheld.")
+            elif inv_cur != po_cur:
+                issues.append("Currency mismatch; monetary comparison withheld.")
+            else:
+                qty = _number(invoice.get("invoice_qty"))
+                price = _number(invoice.get("invoice_unit_price"))
+                total = _number(invoice.get("invoice_total"))
+                if total is None:
+                    total = _number(invoice.get("invoice_amount"))
+                if qty is None or price is None or total is None:
+                    issues.append("Invoice arithmetic check unavailable: quantity, unit price or total is missing.")
+                elif not math.isclose(qty * price, total, rel_tol=1e-9, abs_tol=0.01):
+                    issues.append("Invoice total does not equal billed quantity multiplied by billed unit price.")
+                ordered = _number(po.get("ordered_qty"))
+                po_price = _number(po.get("po_unit_price"))
+                if qty is not None and ordered is not None and not math.isclose(qty, ordered, rel_tol=1e-9, abs_tol=0.000001):
+                    issues.append("Billed quantity differs from ordered quantity.")
+                if price is not None and po_price is not None and not math.isclose(price, po_price, rel_tol=1e-9, abs_tol=0.01):
+                    issues.append("Billed unit price differs from PO unit price.")
+        checks.append({"invoice": ref, "po_id": po_id, "status": "review" if issues else "matched", "issues": issues})
+    status = "review" if duplicates or any(item["status"] != "matched" for item in checks) else "matched"
+    return {"status": status, "checks": checks, "duplicate_documents": duplicates}
+
+
 def investigate_finding(workspace, finding_id, max_rows=30):
     """Assemble linked records for one exact finding ID.
 
@@ -178,7 +253,7 @@ def investigate_finding(workspace, finding_id, max_rows=30):
             contract_frame["supplier_id"].map(_value).isin(contract_ids)
         ].copy()
 
-    coverage = {
+    invoice_reconciliation = _invoice_reconciliation(linked["invoices"], linked["purchase_orders"])\n\n    coverage = {
         "finding_evidence_rows": len(evidence),
         "purchase_orders": len(po_ids),
         "linked_purchase_order_rows": len(linked["purchase_orders"]),
@@ -247,7 +322,7 @@ def investigate_finding(workspace, finding_id, max_rows=30):
         "status": "success" if not evidence.empty else "insufficient_evidence",
         "finding": finding,
         "finding_id": finding_id,
-        "coverage": coverage,
+        "coverage": coverage,\n        "invoice_reconciliation": invoice_reconciliation,
         "facts": facts,
         "missing_evidence": missing,
         "chronology": chronology,

@@ -115,3 +115,44 @@ def test_supplier_history_without_supplier_id_is_reported_unlinked():
     result = investigate_finding(workspace, "F-1")
     assert result["coverage"]["supplier_history_rows"] == 0
     assert any("supplier history rows" in item for item in result["missing_evidence"])
+
+
+def test_invoice_reconciliation_flags_duplicate_invoice_and_po_price_difference():
+    workspace = _workspace()
+    workspace["supplemental_tables"]["purchase_orders"] = pd.DataFrame([
+        {"po_id": "PO-1", "supplier_id": "SUP-1", "currency": "NGN", "ordered_qty": 10, "po_unit_price": 100},
+    ])
+    workspace["supplemental_tables"]["invoices"] = pd.DataFrame([
+        {"invoice_id": "I-1", "invoice_number": "DUP-1", "po_id": "PO-1", "supplier_id": "SUP-1", "currency": "NGN", "invoice_qty": 10, "invoice_unit_price": 110, "invoice_total": 1100},
+        {"invoice_id": "I-2", "invoice_number": "DUP-1", "po_id": "PO-1", "supplier_id": "SUP-1", "currency": "NGN", "invoice_qty": 10, "invoice_unit_price": 110, "invoice_total": 1100},
+    ])
+    result = investigate_finding(workspace, "F-1")["invoice_reconciliation"]
+    assert result["status"] == "review"
+    assert result["duplicate_documents"][0]["identifier"] == "DUP-1"
+    assert all(any("unit price differs" in issue for issue in row["issues"]) for row in result["checks"])
+
+
+def test_invoice_currency_mismatch_withholds_price_comparison():
+    workspace = _workspace()
+    workspace["supplemental_tables"]["purchase_orders"] = pd.DataFrame([
+        {"po_id": "PO-1", "supplier_id": "SUP-1", "currency": "NGN", "ordered_qty": 10, "po_unit_price": 100},
+    ])
+    workspace["supplemental_tables"]["invoices"] = pd.DataFrame([
+        {"invoice_id": "I-1", "po_id": "PO-1", "supplier_id": "SUP-1", "currency": "USD", "invoice_qty": 10, "invoice_unit_price": 110, "invoice_total": 1100},
+    ])
+    result = investigate_finding(workspace, "F-1")["invoice_reconciliation"]
+    issues = result["checks"][0]["issues"]
+    assert any("Currency mismatch" in issue for issue in issues)
+    assert not any("unit price differs" in issue for issue in issues)
+
+
+def test_invoice_missing_currency_is_reported_as_unavailable():
+    workspace = _workspace()
+    workspace["supplemental_tables"]["purchase_orders"] = pd.DataFrame([
+        {"po_id": "PO-1", "supplier_id": "SUP-1", "ordered_qty": 10, "po_unit_price": 100},
+    ])
+    workspace["supplemental_tables"]["invoices"] = pd.DataFrame([
+        {"invoice_id": "I-1", "po_id": "PO-1", "supplier_id": "SUP-1", "invoice_qty": 10, "invoice_unit_price": 100, "invoice_total": 1000},
+    ])
+    issues = investigate_finding(workspace, "F-1")["invoice_reconciliation"]["checks"][0]["issues"]
+    assert any("Currency comparison unavailable" in issue for issue in issues)
