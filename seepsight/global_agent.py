@@ -194,7 +194,7 @@ def _compose_agent_context(retrieval_context, page_context, verified_answer, max
 def _finding_explanation_context(workspace, question):
     """Explain only an explicitly identified finding or an unambiguous singleton."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(explain|why|evidence|impact|investigat|what happened|next step)\\b", text):
+    if not re.search(r"\b(explain|why|evidence|impact|investigat|what happened|next step)\b", text):
         return ""
     findings = workspace.get("findings")
     if not isinstance(findings, pd.DataFrame) or findings.empty:
