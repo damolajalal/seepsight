@@ -44,7 +44,7 @@ class EvidenceStatusUITests(unittest.TestCase):
             ]
             self.assertTrue(helper_lines, page)
             for line in helper_lines:
-                self.assertRegex(line, r'\bst\.(?:caption|info|warning)\(f["\']', line)
+                self.assertRegex(line, r'\bst\.(?:caption|info|warning)\((?:f["\']|ui\.evidence_status_message\()', line)
 
     def test_findings_page_has_clear_section_hierarchy(self):
         source = (Path(__file__).resolve().parents[1] / "pages" / "findings.py").read_text(encoding="utf-8")
