@@ -60,6 +60,8 @@ class EmptyWorkspaceTrendTests(unittest.TestCase):
             list(supplier_month.columns),
             [
                 "supplier", "po_month", "orders", "spend",
+                "source_po_ids", "delivery_evidence_po_ids", "fill_rate_evidence_po_ids",
+                "receipt_evidence_po_ids", "receipt_observed_orders",
                 "avg_days_late", "late_rate", "late_orders", "delivery_observed_orders",
                 "fill_rate", "avg_approval_days", "short_units", "orders_with_shortage",
                 "eligible_receipt_orders", "shortfall_rate", "short_delivery_exposure", "price_variance_orders", "price_variance_exposure",
