@@ -346,9 +346,45 @@ if not cols and not ev.empty:
             column for column in ev.columns
             if column not in {"finding_id", "analysis_id", "company_id"}
         ]
-view = ev.sort_values("exposure", ascending=False) if "exposure" in ev.columns else ev
-st.dataframe(view[cols].head(25).rename(columns=plain.EVIDENCE_LABELS), hide_index=True, width="stretch")
-st.caption(f"This grouped issue contains {len(ev):,} supporting purchase-order record(s). Showing up to 25 records.")
+if ev.empty:
+    st.warning(
+        "No transaction-level evidence rows are linked to this finding in the current analysis. "
+        "The issue summary alone is not enough to verify affected purchase orders."
+    )
+else:
+    reference_column = next(
+        (column for column in ("po_id", "order_id", "purchase_order_id") if column in ev.columns),
+        None,
+    )
+    if reference_column:
+        reference_values = ev[reference_column].astype("string").str.strip()
+        valid_references = reference_values.notna() & reference_values.ne("")
+        unique_references = reference_values[valid_references].nunique()
+        missing_references = int((~valid_references).sum())
+        st.caption(
+            f"{unique_references:,} unique purchase-order reference(s) linked; "
+            f"{missing_references:,} evidence row(s) have no usable order reference."
+        )
+        if missing_references:
+            st.warning(
+                "Some evidence rows cannot be opened or independently traced to a purchase order "
+                "because the source reference is missing. No reference has been invented."
+            )
+    else:
+        st.warning(
+            "The linked evidence has no recognised purchase-order reference column. "
+            "Review the source identifiers below before treating it as transaction-level traceability."
+        )
+    view = ev.sort_values("exposure", ascending=False) if "exposure" in ev.columns else ev
+    st.dataframe(
+        view[cols].head(25).rename(columns=plain.EVIDENCE_LABELS),
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        f"This grouped issue contains {len(ev):,} supporting evidence row(s). "
+        "Showing up to 25 records; the count is not necessarily the number of unique orders."
+    )
 
 with st.expander("Explain this finding with Hybrid AI", expanded=False):
     st.caption(
