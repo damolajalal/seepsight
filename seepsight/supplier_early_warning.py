@@ -100,7 +100,7 @@ def analyse_supplier_early_warnings(supplier_month, min_months=6, material_chang
     signals = pd.DataFrame(rows)
     if signals.empty:
         message = (
-            f"Supplier early-warning analysis needs at least {min_months} distinct valid monthly observations "
+            f"Supplier early-warning analysis needs at least six dated monthly observations (minimum {min_months} distinct valid monthly observations) "
             "for each measure and supplier. Duplicate months are combined only when order weights are usable; "
             "missing or out-of-range rates are excluded, not treated as zero."
         )
