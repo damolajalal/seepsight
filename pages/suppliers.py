@@ -2,6 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from seepsight import plain, ui, workspace
+from seepsight.supplier_intelligence import delivery_coverage_labels
 
 w = workspace.current()
 cur = w.get("cur", "NGN")
@@ -53,10 +54,22 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
     if suppliers:
         sup = st.selectbox("Choose a supplier", suppliers)
         monthly = sm[sm["supplier"].astype(str) == sup].sort_values("po_month").copy()
+        coverage = monthly.apply(
+            lambda row: delivery_coverage_labels(
+                row.get("orders"),
+                row.get("delivery_observed_orders"),
+                row.get("late_orders"),
+            ),
+            axis=1,
+        )
+        monthly["delivery_evidence_coverage"] = coverage.map(lambda item: item["coverage"])
+        monthly["delivery_evidence_assessment"] = coverage.map(lambda item: item["assessment"])
         display_columns = [
             column for column in [
-                "po_month", "orders", "delivery_observed_orders", "late_orders",
-                "late_rate", "avg_days_late", "fill_rate", "source_po_ids",
+                "po_month", "orders", "delivery_observed_orders",
+                "delivery_evidence_coverage", "delivery_evidence_assessment",
+                "late_orders", "late_rate", "avg_days_late", "fill_rate",
+                "receipt_observed_orders", "source_po_ids",
                 "delivery_evidence_po_ids", "receipt_evidence_po_ids",
             ]
             if column in monthly.columns
@@ -65,12 +78,15 @@ if isinstance(sm, pd.DataFrame) and not sm.empty and required_columns.issubset(s
             "po_month": "Month",
             "orders": "Purchase orders",
             "delivery_observed_orders": "Orders with delivery-date evidence",
+            "delivery_evidence_coverage": "Delivery evidence coverage",
+            "delivery_evidence_assessment": "Delivery assessment",
             "late_orders": "Recorded late orders",
             "late_rate": "Late rate (observed orders)",
             "avg_days_late": "Average days late (observed orders)",
             "fill_rate": "Share of ordered goods received",
             "source_po_ids": "Source PO IDs",
             "delivery_evidence_po_ids": "PO IDs supporting delivery metrics",
+            "receipt_observed_orders": "Orders with receipt records",
             "receipt_evidence_po_ids": "PO IDs with receipt records",
         }
         st.dataframe(
