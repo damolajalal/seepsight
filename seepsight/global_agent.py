@@ -7,6 +7,7 @@ import streamlit as st
 from seepsight import (
     ask_engine,
     action_recommendations,
+    management_reports,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -334,10 +335,22 @@ def _action_recommendation_context(workspace, question):
     return action_recommendations.format_recommendations(result)
 
 
+def _management_report_context(workspace, question):
+    """Generate a deterministic report only when management-report intent is explicit."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(management report|executive report|procurement report|generate.*report|prepare.*report|board report)\\b", text):
+        return ""
+    report = management_reports.generate_management_report(workspace)
+    return management_reports.format_management_report(report)
+
+
 def _investigate(workspace, question, page_title):
     """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
+    management_report = _management_report_context(workspace, question)
+    if management_report:
+        verified_answer = management_report
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
