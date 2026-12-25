@@ -366,6 +366,14 @@ def format_investigation(result):
             "**Recorded potential exposure:** Not quantified in the selected finding; "
             "this does not establish zero financial impact."
         )
+    reconciliation = result.get("invoice_reconciliation") or {}
+    if reconciliation.get("status") != "unavailable":
+        lines.append("**Invoice/PO reconciliation:** " + str(reconciliation.get("status", "unavailable")) + ".")
+        for duplicate in reconciliation.get("duplicate_documents", []):
+            lines.append("- Possible duplicate invoice document ID " + str(duplicate["identifier"]) + " appears in " + str(duplicate["row_count"]) + " records; verify before counting.")
+        for check in reconciliation.get("checks", []):
+            for issue in check.get("issues", []):
+                lines.append("- " + str(check.get("invoice")) + ": " + str(issue))
     if result.get("facts"):
         lines.append("**Verified facts:** " + " ".join(result["facts"]))
     chronology = result.get("chronology") or []
