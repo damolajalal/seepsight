@@ -17,6 +17,7 @@ from seepsight import (
     budget_guard,
     supplier_cashflow,
     supplier_dependency,
+    supplier_risk_profile,
     finding_explanations,
     investigation_assistant,
     hybrid_retrieval,
@@ -370,6 +371,23 @@ def _supplier_price_dispersion_context(workspace, question):
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
 
 
+
+def _supplier_risk_profile_context(workspace, question):
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(supplier risk profile|supplier risk assessment|supplier scorecard|supplier health profile|supplier risk overview)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Supplier risk profiles require company supplier-performance and purchase-order records; the shared demo is not used for this assessment."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    orders = next((f for f in (workspace.get("purchase_orders"), workspace.get("orders"), supplemental.get("purchase_orders"), supplemental.get("orders")) if isinstance(f, pd.DataFrame)), None)
+    history = next((f for f in (workspace.get("supplier_month"), workspace.get("monthly_supplier"), supplemental.get("supplier_month"), supplemental.get("monthly_supplier")) if isinstance(f, pd.DataFrame)), None)
+    if not isinstance(orders, pd.DataFrame) and not isinstance(history, pd.DataFrame):
+        return "Supplier risk profile is inconclusive: company purchase-order or supplier-month evidence is unavailable."
+    result = supplier_risk_profile.analyse_supplier_risk_profile(orders, history)
+    return supplier_risk_profile.format_supplier_risk_profile(result)
+
+
 def _supplier_dependency_context(workspace, question):
     text=str(question or "").casefold()
     if not re.search(r"\b(supplier dependency|supplier concentration|spend concentration|supplier reliance|single supplier reliance|supplier dependence)\b",text):
@@ -536,6 +554,9 @@ def _investigate(workspace, question, page_title):
     dependency_result = _supplier_dependency_context(workspace, question)
     if dependency_result:
         verified_answer = (verified_answer + "\\n\\n" + dependency_result).strip()
+    risk_profile_result = _supplier_risk_profile_context(workspace, question)
+    if risk_profile_result:
+        verified_answer = (verified_answer + "\\n\\n" + risk_profile_result).strip()
     finding_explanation = _finding_explanation_context(workspace, question)
     if finding_explanation:
         verified_answer = (verified_answer + "\n\n" + finding_explanation).strip()
