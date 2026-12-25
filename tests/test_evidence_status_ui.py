@@ -1,6 +1,7 @@
 """Regression tests for consistent evidence-status wording and mobile tables."""
 
 import unittest
+from pathlib import Path
 
 from seepsight import ui
 
@@ -31,6 +32,26 @@ class EvidenceStatusUITests(unittest.TestCase):
         self.assertIn("overflow-x: auto", ui.CSS)
         self.assertIn("-webkit-overflow-scrolling: touch", ui.CSS)
         self.assertIn("@media (max-width: 768px)", ui.CSS)
+
+
+    def test_page_evidence_status_helpers_are_evaluated_not_rendered_as_literals(self):
+        for page in ("overview.py", "findings.py", "suppliers.py"):
+            source = (Path(__file__).resolve().parents[1] / "pages" / page).read_text(encoding="utf-8")
+            self.assertNotIn('" {ui.evidence_status_message', source)
+            self.assertNotIn('("{ui.evidence_status_message', source)
+            self.assertNotIn('caption("{ui.evidence_status_message', source)
+            self.assertNotIn('info("{ui.evidence_status_message', source)
+
+    def test_findings_page_has_clear_section_hierarchy(self):
+        source = (Path(__file__).resolve().parents[1] / "pages" / "findings.py").read_text(encoding="utf-8")
+        labels = (
+            "Signal overview",
+            "Financial context",
+            "Supplier performance",
+            "Detector coverage and next actions",
+        )
+        positions = [source.index(label) for label in labels]
+        self.assertEqual(positions, sorted(positions))
 
 
 if __name__ == "__main__":
