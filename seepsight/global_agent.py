@@ -382,6 +382,8 @@ def _supplier_quote_comparison_context(workspace, question):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Supplier quote comparison requires company quotation records; the shared demo is not used for this assessment."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Supplier quote comparison is unavailable because an authenticated company workspace could not be confirmed."
     supplemental = workspace.get("supplemental_tables")
     supplemental = supplemental if isinstance(supplemental, dict) else {}
     quotes = next((frame for frame in (

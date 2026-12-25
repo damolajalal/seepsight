@@ -70,6 +70,10 @@ def compare_supplier_quotes(quotes, as_of_date=None, minimum_suppliers=2):
         price = _money(row.get("quote_unit_price"))
         quote_date = pd.to_datetime(row.get("quote_date"), errors="coerce")
         specification = _text(row.get("specification")) or _text(row.get("quality_grade"))
+        quote_status = _text(row.get("quote_status")).casefold()
+        if quote_status in {"withdrawn", "cancelled", "canceled", "declined", "rejected", "void", "expired"}:
+            excluded += 1
+            continue
         if not all((quote_id, requisition, product_id, supplier_id, unit, currency, supplier)):
             excluded += 1
             continue
