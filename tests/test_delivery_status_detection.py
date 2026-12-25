@@ -68,3 +68,16 @@ def test_overdue_order_without_receipt_is_not_misreported_as_late_delivery():
         findings["finding_type"] == "Overdue order awaiting receipt confirmation", "evidence"
     ].iloc[0]
     assert "lateness is unconfirmed" in evidence
+
+
+def test_late_delivery_requires_and_uses_recorded_receipt_date():
+    findings = _detect([{
+        "po_id": "PO-7", "supplier": "A",
+        "promised_date": "2026-01-10",
+        "received_date": "2026-01-15",
+        "days_late": 5,
+    }])
+
+    late = findings[findings["finding_type"] == "Late delivery"]
+    assert len(late) == 1
+    assert "5 day(s)" in late.iloc[0]["evidence"]
