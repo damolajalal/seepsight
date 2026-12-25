@@ -23,6 +23,10 @@ class UniversalFlatExportTests(unittest.TestCase):
             "Payment Reference": "PAY-44",
             "Amount Paid": "NGN 12,000",
         }])
+        # Reproduce a wide single-table export: auxiliary fields must not
+        # prevent semantic mapping of the procurement columns.
+        for index in range(50):
+            frame[f"Unmapped auxiliary field {index:02d}"] = f"extra-{index}"
 
         mapping, _, _ = engine.suggest_mapping(frame, fields=engine.FLAT_FIELDS)
         self.assertEqual(mapping["supplier"]["column"], "Supplier Name")
