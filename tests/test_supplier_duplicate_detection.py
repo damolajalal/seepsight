@@ -63,3 +63,16 @@ def test_incomplete_schema_is_explicit():
     result = detect_duplicate_suppliers(pd.DataFrame([{"supplier": "Alpha"}]))
     assert result["status"] == "insufficient_data"
     assert "supplier_id" in result["reason"]
+
+
+
+def test_shared_phone_is_review_signal_not_strong_identity_match():
+    suppliers = pd.DataFrame([
+        {"supplier_id": "S1", "supplier": "Alpha Services", "supplier_phone": "+234 800 000 0000"},
+        {"supplier_id": "S2", "supplier": "Beta Services", "supplier_phone": "+2348000000000"},
+    ])
+    result = detect_duplicate_suppliers(suppliers)
+    assert result["candidate_count"] == 1
+    assert result["candidates"][0]["match_confidence"] == "shared_business_detail_review"
+    assert result["strong_identifier_matches"] == 0
+    assert result["shared_detail_reviews"] == 1

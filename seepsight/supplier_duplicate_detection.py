@@ -111,10 +111,16 @@ def detect_duplicate_suppliers(suppliers):
                         existing["match_evidence"].append(label)
                     continue
                 seen.add(pair_key)
-                candidates.append(_pair(
-                    left, right, [label], "strong_identifier_match",
-                    "Different supplier IDs share the same normalized business identifier. Confirm ownership and source accuracy before any master-data action.",
-                ))
+                legal_identifier = field in {"supplier_registration_id", "supplier_tax_id"}
+                confidence = "strong_identifier_match" if legal_identifier else "shared_business_detail_review"
+                explanation = (
+                    "Different supplier IDs share a normalized registration or tax identifier. "
+                    "Confirm ownership and source accuracy before any master-data action."
+                    if legal_identifier else
+                    "Different supplier IDs share a contact or payment detail that may be legitimately shared. "
+                    "Verify the legal entity independently before any master-data action."
+                )
+                candidates.append(_pair(left, right, [label], confidence, explanation))
     # Name similarity is only a low-confidence review lead, never a duplicate verdict.
     for i in range(len(rows)):
         for j in range(i + 1, len(rows)):
@@ -147,6 +153,7 @@ def detect_duplicate_suppliers(suppliers):
         "candidates": candidates,
         "candidate_count": len(candidates),
         "strong_identifier_matches": sum(row["match_confidence"] == "strong_identifier_match" for row in candidates),
+        "shared_detail_reviews": sum(row["match_confidence"] == "shared_business_detail_review" for row in candidates),
         "name_similarity_reviews": sum(row["match_confidence"] == "name_similarity_review" for row in candidates),
         "supplier_count": len(rows),
         "source_rows": len(suppliers),
@@ -169,7 +176,7 @@ def format_duplicate_supplier_report(result):
         "## Duplicate supplier screening",
         f"- Supplier records reviewed: {result['supplier_count']}.",
         f"- Candidate pairs requiring manual review: {result['candidate_count']}.",
-        f"- Shared strong-identifier pairs: {result['strong_identifier_matches']}; name-similarity review pairs: {result['name_similarity_reviews']}.",
+        f"- Shared registration/tax identifier pairs: {result['strong_identifier_matches']}; shared contact/payment detail reviews: {result.get('shared_detail_reviews', 0)}; name-similarity review pairs: {result['name_similarity_reviews']}.",
     ]
     for row in result["candidates"][:50]:
         lines.append(
