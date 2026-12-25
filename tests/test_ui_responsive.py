@@ -24,3 +24,12 @@ def test_mobile_data_tables_remain_horizontally_scrollable():
     assert '[data-testid="stTable"]' in CSS
     assert "overflow-x: auto" in CSS
     assert "-webkit-overflow-scrolling: touch" in CSS
+
+
+
+def test_mobile_controls_and_content_use_compact_spacing_and_touch_targets():
+    assert ".block-container" in CSS
+    assert "padding: 1.15rem .85rem 2.5rem" in CSS
+    assert "min-height: 44px" in CSS
+    assert "font-size: 16px !important" in CSS
+    assert "width: min(88vw, 320px)" in CSS

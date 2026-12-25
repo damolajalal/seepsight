@@ -321,6 +321,39 @@ label, [data-testid="stWidgetLabel"] p {
     -webkit-overflow-scrolling: touch;
 }
 @media (max-width: 768px) {
+    /* Compact page gutters and preserve readable content on narrow screens. */
+    .block-container {
+        padding: 1.15rem .85rem 2.5rem;
+    }
+    .sp-h1 {
+        font-size: clamp(25px, 7vw, 31px);
+        line-height: 1.2;
+    }
+    .sp-sub {
+        font-size: 13px;
+        margin-bottom: 20px;
+    }
+    .sp-card {
+        padding: 17px 16px;
+        border-radius: 12px;
+    }
+    div[data-testid="stMetric"] {
+        min-height: 96px;
+        padding: 14px 13px;
+    }
+    /* Keep common controls comfortably tappable. */
+    .stButton > button,
+    .stDownloadButton > button,
+    [data-testid="stFormSubmitButton"] > button,
+    [data-baseweb="select"] > div {
+        min-height: 44px;
+    }
+    input, textarea, [role="combobox"] {
+        font-size: 16px !important;
+    }
+    [data-testid="stSidebar"] {
+        width: min(88vw, 320px);
+    }
     /* Let Streamlit column layouts wrap instead of forcing page-wide scrolling. */
     [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
