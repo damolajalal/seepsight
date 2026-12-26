@@ -45,6 +45,7 @@ class DemandForecastingTests(unittest.TestCase):
             {"product_id": "P-1", "usage_date": "2026-02-05", "quantity_used": -2},
             {"product_id": "P-1", "usage_date": "2026-03-05", "quantity_used": 90},
             {"product_id": "P-1", "usage_date": "2026-04-05", "quantity_used": 90},
+            {"product_id": "P-1", "usage_date": "2026-05-05", "quantity_used": 90},
         ])
         result = forecast_demand(usage)
         self.assertEqual(result["metrics"]["invalid_usage"], 1)
