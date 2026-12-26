@@ -665,6 +665,25 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
         self.assertEqual(result["table"].iloc[0]["Market source references"], "https://example.org/maize-nov")
         self.assertEqual(result["table"].iloc[0]["Latest market observation"], "2026-11-10")
 
+    def test_market_benchmark_uses_latest_common_month_per_product(self):
+        workspace = self._workspace([
+            {"product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
+             "unit_of_measure": "tonne", "currency": "NGN", "market_region": "Kano",
+             "market_source": "Market bulletin"},
+            {"product": "Rice", "market_price_date": "2026-10-10", "market_price": 80000,
+             "unit_of_measure": "tonne", "currency": "NGN", "market_region": "Kano",
+             "market_source": "Market bulletin"},
+        ])
+        workspace["commodity_month"] = pd.DataFrame([
+            {"product": "Maize", "po_month": "2026-11", "avg_po_unit_price": 120000,
+             "ordered_qty": 10, "unit_of_measure": "tonne", "currency": "NGN", "branch": "Kano"},
+            {"product": "Rice", "po_month": "2026-10", "avg_po_unit_price": 90000,
+             "ordered_qty": 10, "unit_of_measure": "tonne", "currency": "NGN", "branch": "Kano"},
+        ])
+        result = answer_question(workspace, "Compare market price benchmark")
+        months = dict(zip(result["table"]["Product"], result["table"]["Comparison month"]))
+        self.assertEqual(months, {"maize": "2026-11", "rice": "2026-10"})
+
     def test_market_benchmark_refuses_unmatched_currency_or_region(self):
         market_rows = [{
             "product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
