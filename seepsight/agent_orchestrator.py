@@ -67,13 +67,33 @@ def build_investigation_plan(question: str, page_title: str = "",
         if re.search(pattern, lowered)
     ]
     if not capabilities:
-        capabilities = [{
-            "capability": "general_procurement_analysis",
-            "tool_name": tool_for_capability["general_procurement_analysis"],
-            "objective": "Answer from verified company workspace data and linked evidence.",
-            "execution": "deterministic_read_only",
-            "status": "planned",
-        }]
+        page_capability = {
+            "Findings": "findings_investigation",
+            "Suppliers": "supplier_performance",
+            "Supplier Scorecard": "supplier_performance",
+            "Check Before You Pay": "findings_investigation",
+            "Best Price Check": "price_intelligence",
+            "Price Trends": "price_intelligence",
+            "Reorder Planner": "inventory_intelligence",
+            "Goals & Performance": "performance_reporting",
+        }.get(str(page_title or "").strip())
+        page_objectives = {name: objective for name, _, objective in CAPABILITIES}
+        if page_capability:
+            capabilities = [{
+                "capability": page_capability,
+                "tool_name": tool_for_capability[page_capability],
+                "objective": page_objectives[page_capability],
+                "execution": "deterministic_read_only",
+                "status": "planned",
+            }]
+        else:
+            capabilities = [{
+                "capability": "general_procurement_analysis",
+                "tool_name": tool_for_capability["general_procurement_analysis"],
+                "objective": "Answer from verified company workspace data and linked evidence.",
+                "execution": "deterministic_read_only",
+                "status": "planned",
+            }]
     # Keep the plan bounded even for broad questions containing many keywords.
     capabilities = capabilities[:5]
     company_id = str((workspace or {}).get("company_id") or "").strip()
