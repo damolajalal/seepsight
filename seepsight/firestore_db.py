@@ -539,8 +539,15 @@ def get_company_audit_events(company_id, limit=100):
 
 
 
-def create_agent_approval_request(company_id, request):
-    """Create a bounded, company-scoped approval request; never execute its action."""
+def create_agent_approval_request(company_id, request, workspace):
+    """Create a bounded company request from the matching live company workspace."""
+    if (
+        not isinstance(workspace, dict)
+        or workspace.get("demo_mode")
+        or str(workspace.get("kind") or "").casefold() == "demo"
+        or str(workspace.get("company_id") or "").strip() != str(company_id or "").strip()
+    ):
+        raise PermissionError("Approval requests require the matching verified company workspace.")
     if not isinstance(request, dict):
         raise TypeError("request must be a dictionary.")
     from seepsight.agent_tool_registry import get_tool_spec
