@@ -121,6 +121,43 @@ def execute_agent_step(
         _record_execution_audit(context, tool_name, status, approval_granted=approval_granted)
         return {"status": status, "executed": False,
                 "permission": permission, "error": permission.get("reason")}
+    approval_request_id = ""
+    if spec.get("requires_approval"):
+        approval_request_id = str(
+            approval_request_id or context.get("approval_request_id") or ""
+        ).strip()
+        try:
+            from seepsight import firestore_db
+            claim = firestore_db.claim_agent_approval_request(
+                str(context["workspace"]["company_id"]), approval_request_id, tool_name
+            )
+        except Exception:
+            claim = {"status": "not_authorised"}
+        if claim.get("status") != "executing":
+            status = "needs_approval" if claim.get("status") != "not_authorised" else "not_authorised"
+            _record_execution_audit(context, tool_name, status, approval_granted=False)
+            return {"status": status, "executed": False, "permission": permission,
+                    "error": "The approved request could not be claimed for this execution."}
+        # Recheck company/user/tool permissions after atomically consuming approval.
+        permission = check_tool_permission(
+            tool_name, context.get("workspace"),
+            authenticated_company_id=authenticated_company_id,
+            authenticated_user_id=authenticated_user_id,
+            approval_granted=True,
+            authority_verified=authority_verified,
+        )
+        if permission.get("status") != "success" or not permission.get("execution_permitted"):
+            try:
+                firestore_db.finish_agent_approval_request(
+                    str(context["workspace"]["company_id"]), approval_request_id, "failed"
+                )
+            except Exception:
+                pass
+            status = permission.get("status") or "not_authorised"
+            _record_execution_audit(context, tool_name, status, approval_granted=True)
+            return {"status": status, "executed": False, "permission": permission,
+                    "error": permission.get("reason")}
+
     started = transition_agent_step(
         step, "running", permission_status="success",
         approval_granted=approval_granted,
@@ -138,6 +175,14 @@ def execute_agent_step(
             started["step"], "failed", error_message=type(exc).__name__,
             occurred_at=occurred_at,
         )
+        if spec.get("requires_approval"):
+            try:
+                from seepsight import firestore_db
+                firestore_db.finish_agent_approval_request(
+                    str(context["workspace"]["company_id"]), approval_request_id, "failed"
+                )
+            except Exception:
+                pass
         _record_execution_audit(context, tool_name, "failed", approval_granted=approval_granted)
         return {"status": "failed", "executed": True,
                 "permission": permission, "transition": failed,
@@ -153,6 +198,15 @@ def execute_agent_step(
             error_message=str(result.get("error") or "Handler reported failure"),
             occurred_at=occurred_at,
         )
+        if spec.get("requires_approval"):
+            try:
+                from seepsight import firestore_db
+                firestore_db.finish_agent_approval_request(
+                    str(context["workspace"]["company_id"]), approval_request_id, "failed",
+                    external_reference=result.get("external_reference") or "",
+                )
+            except Exception:
+                pass
         _record_execution_audit(context, tool_name, requested_status,
                                 evidence_refs=result.get("evidence_refs") or [],
                                 external_reference=result.get("external_reference") or "",
@@ -176,6 +230,15 @@ def execute_agent_step(
         )
     if not transition.get("ok") or transition.get("status") != "success":
         outcome = transition.get("status") or "insufficient_evidence"
+        if spec.get("requires_approval"):
+            try:
+                from seepsight import firestore_db
+                firestore_db.finish_agent_approval_request(
+                    str(context["workspace"]["company_id"]), approval_request_id, "failed",
+                    external_reference=result.get("external_reference") or "",
+                )
+            except Exception:
+                pass
         _record_execution_audit(
             context, tool_name, outcome,
             evidence_refs=result.get("evidence_refs") or [],
@@ -185,6 +248,16 @@ def execute_agent_step(
                 "permission": permission, "transition": transition,
                 "error": transition.get("error"),
                 "result": result}
+    if spec.get("requires_approval"):
+        try:
+            from seepsight import firestore_db
+            firestore_db.finish_agent_approval_request(
+                str(context["workspace"]["company_id"]), approval_request_id, "completed",
+                external_reference=result.get("external_reference") or "",
+            )
+        except Exception:
+            # Keep the request in executing state rather than making it replayable.
+            pass
     _record_execution_audit(context, tool_name, "success",
                             evidence_refs=result.get("evidence_refs") or [],
                             external_reference=result.get("external_reference") or "",
