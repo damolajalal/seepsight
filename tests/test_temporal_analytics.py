@@ -675,6 +675,32 @@ class MarketBenchmarkAnalyticsTests(unittest.TestCase):
         self.assertIn("No comparable company and external market observations", result["answer"])
         self.assertIsNone(result["table"])
 
+    def test_market_benchmark_does_not_match_missing_region_as_wildcard(self):
+        market_rows = [{
+            "product": "Maize", "market_price_date": "2026-11-10",
+            "market_price": 100000, "unit_of_measure": "tonne",
+            "currency": "NGN", "market_region": "Kano",
+            "market_source": "Market bulletin",
+        }]
+        workspace = self._workspace(market_rows)
+        workspace["commodity_month"].loc[0, "branch"] = None
+        result = answer_question(workspace, "Compare maize market price benchmark")
+        self.assertIn("No comparable company and external market observations", result["answer"])
+        self.assertIsNone(result["table"])
+
+    def test_market_benchmark_does_not_match_missing_quality_as_wildcard(self):
+        market_rows = [{
+            "product": "Maize", "market_price_date": "2026-11-10",
+            "market_price": 100000, "unit_of_measure": "tonne",
+            "currency": "NGN", "market_region": "Kano",
+            "market_source": "Market bulletin", "quality_grade": "Grade A",
+        }]
+        workspace = self._workspace(market_rows)
+        workspace["commodity_month"]["quality_grade"] = None
+        result = answer_question(workspace, "Compare maize market price benchmark")
+        self.assertIn("No comparable company and external market observations", result["answer"])
+        self.assertIsNone(result["table"])
+
     def test_market_benchmark_requires_quality_match_when_market_has_quality_grades(self):
         market_rows = [{
             "product": "Maize", "market_price_date": "2026-11-10", "market_price": 100000,
