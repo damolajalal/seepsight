@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from seepsight.agent_tool_registry import get_tool_spec
+
 
 CAPABILITIES = (
     ("financial_exposure", r"\b(exposure|potential loss|financial risk|leakage)\b",
@@ -45,8 +47,21 @@ def build_investigation_plan(question: str, page_title: str = "",
     text = str(question or "").strip()
     lowered = text.casefold()
     requested_action = any(re.search(pattern, lowered) for pattern in APPROVAL_PATTERNS)
+    tool_for_capability = {
+        "financial_exposure": "calculate_potential_exposure",
+        "supplier_performance": "analyse_supplier_performance",
+        "price_intelligence": "compare_supplier_quotes",
+        "inventory_intelligence": "recommend_reorder",
+        "demand_intelligence": "forecast_procurement_demand",
+        "policy_and_controls": "scan_procurement_risks",
+        "findings_investigation": "investigate_finding",
+        "performance_reporting": "generate_management_report",
+        "action_monitoring": "monitor_open_actions",
+        "general_procurement_analysis": "scan_procurement_risks",
+    }
     capabilities = [
-        {"capability": name, "objective": objective, "execution": "deterministic_read_only",
+        {"capability": name, "tool_name": tool_for_capability[name],
+         "objective": objective, "execution": "deterministic_read_only",
          "status": "planned"}
         for name, pattern, objective in CAPABILITIES
         if re.search(pattern, lowered)
@@ -76,9 +91,17 @@ def build_investigation_plan(question: str, page_title: str = "",
             "source_scope": "current_workspace_only",
         })
     if requested_action:
+        action_tool = (
+            "create_jira_follow_up" if "jira" in lowered or "ticket" in lowered
+            else "send_supplier_communication" if any(word in lowered for word in ("email", "supplier", "contact", "notify"))
+            else "approve_payment" if "payment" in lowered
+            else "update_purchase_order" if any(word in lowered for word in ("purchase order", " po "))
+            else "create_investigation"
+        )
         steps.append({
             "step": len(steps) + 1,
             "capability": "approval_gated_action",
+            "tool_name": action_tool,
             "objective": "Prepare the requested external or record-changing action for explicit review.",
             "execution": "approval_required",
             "status": "needs_approval",
@@ -104,9 +127,12 @@ def format_plan_for_context(plan: dict) -> str:
         f"- Workspace access classification: {plan.get('workspace_access', 'unverified_workspace')}",
     ]
     for step in steps or []:
+        spec = get_tool_spec(step.get("tool_name"))
+        description = spec.get("description") if spec else "No registered tool description."
         lines.append(
             f"- Step {step.get('step')}: {step.get('objective')} "
-            f"[{step.get('execution')}; {step.get('status')}]"
+            f"[tool={step.get('tool_name')}; {step.get('execution')}; {step.get('status')}] "
+            f"Tool policy: {description}"
         )
     if plan.get("requires_approval"):
         lines.append("- Approval boundary: requested external/record-changing work is not executed; explicit approval is required.")
