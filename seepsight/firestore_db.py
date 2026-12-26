@@ -522,6 +522,22 @@ def write_company_audit_event(company_id, event_type, resource_type,
     )
 
 
+def get_company_audit_events(company_id, limit=100):
+    """Return recent audit events for the currently verified company only."""
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500.")
+    company = _company_ref(company_id)
+    query = company.collection("audit_events").order_by(
+        "created_at", direction="DESCENDING"
+    ).limit(limit)
+    events = []
+    for snapshot in query.stream():
+        event = _denormalise_workspace_value(snapshot.to_dict() or {})
+        event.setdefault("event_id", snapshot.id)
+        events.append(event)
+    return events
+
+
 # ============================================================
 # 4. COMPANY DATASET METADATA
 # ============================================================
