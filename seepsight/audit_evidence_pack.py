@@ -50,11 +50,12 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
         evidence = evidence.copy()
         evidence["finding_id"] = evidence["finding_id"].astype("string").str.strip()
         identifier_fields = [field for field in EVIDENCE_IDENTIFIERS if field in evidence.columns]
-        reference_field = next((field for field in identifier_fields if evidence[field].notna().any()), None)
-        if reference_field:
-            for _, row in evidence[evidence["finding_id"].isin(finding_register["finding_id"])].head(max(1, int(max_evidence_rows))).iterrows():
-                reference = row.get(reference_field)
-                if pd.isna(reference) or not str(reference).strip():
+        matched_evidence = evidence[evidence["finding_id"].isin(finding_register["finding_id"])]
+        matched_count = len(matched_evidence)
+        for _, row in matched_evidence.head(max(1, int(max_evidence_rows))).iterrows():
+                reference = next((row.get(field) for field in identifier_fields
+                                  if pd.notna(row.get(field)) and str(row.get(field)).strip()), None)
+                if reference is None:
                     continue
                 evidence_rows.append({
                     "finding_id": str(row["finding_id"]), "evidence_reference": str(reference).strip(),
@@ -82,7 +83,7 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
             "evidence": evidence_register, "gaps": gap_table,
             "metrics": {"findings": int(len(finding_register)), "linked_evidence_rows": linked_count,
                         "findings_without_evidence": no_evidence,
-                        "evidence_rows_truncated": bool(evidence_valid and len(evidence) > max_evidence_rows)}}
+                        "evidence_rows_truncated": bool(evidence_valid and matched_count > max_evidence_rows)}}
 
 
 def format_audit_evidence_pack(result: dict) -> str:
