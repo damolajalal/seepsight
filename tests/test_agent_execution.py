@@ -69,7 +69,8 @@ def test_read_only_success_without_evidence_is_not_reported_as_success():
     )
     assert result["executed"]
     assert result["status"] == "insufficient_evidence"
-    assert not result["transition"]["ok"]
+    assert result["transition"]["ok"]
+    assert result["transition"]["step"]["status"] == "insufficient_evidence"
 
 
 def test_write_action_requires_approval_before_handler_and_external_reference_after():
