@@ -20,6 +20,7 @@ from seepsight import (
     approval_limit_monitor,
     procurement_cycle_time,
     inventory_ageing,
+    expiry_intelligence,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -619,6 +620,28 @@ def _contract_intelligence_context(workspace, question):
     return contract_intelligence.format_contract_intelligence(result)
 
 
+def _expiry_intelligence_context(workspace, question):
+    """Check lot expiry using recorded expiry dates and company stock quantities."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(expiry|expiration|expiring stock|expired stock|near expiry|near expiration|best before)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Expiry intelligence requires stock-lot records from the active company workspace; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    inventory = next((
+        frame for frame in (
+            supplemental.get("inventory"), supplemental.get("stock_lots"),
+            supplemental.get("inventory_lots"), workspace.get("inventory"),
+            workspace.get("stock_lots"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if inventory is None:
+        return "Expiry intelligence is inconclusive: no company stock-lot table is available."
+    result = expiry_intelligence.analyse_expiry(inventory)
+    return expiry_intelligence.format_expiry_analysis(result)
+
+
 def _inventory_ageing_context(workspace, question):
     """Measure stock age from lot receipt dates, never from PO or snapshot dates."""
     text = str(question or "").casefold()
@@ -802,6 +825,9 @@ def _investigate(workspace, question, page_title):
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
+    expiry_result = _expiry_intelligence_context(workspace, question)
+    if expiry_result:
+        verified_answer = (verified_answer + "\n\n" + expiry_result).strip()
     inventory_age_result = _inventory_ageing_context(workspace, question)
     if inventory_age_result:
         verified_answer = (verified_answer + "\n\n" + inventory_age_result).strip()
