@@ -33,6 +33,7 @@ from seepsight import (
     supplier_dependency,
     supplier_risk_profile,
     supplier_quote_comparison,
+    supplier_switch_simulator,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -460,6 +461,27 @@ def _supplier_quote_comparison_context(workspace, question):
         quotes, as_of_date=pd.Timestamp.now(tz="Africa/Lagos").date()
     )
     return supplier_quote_comparison.format_supplier_quote_comparison(result)
+
+
+def _supplier_switch_simulator_context(workspace, question):
+    """Compare explicit incumbent and alternative supplier records for company data."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(supplier switching|switch supplier|supplier switch simulator|compare switching suppliers|alternative supplier scenario)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Supplier switching simulation requires explicit company supplier options; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Supplier switching simulation is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    options = next((frame for frame in (
+        supplemental.get("supplier_switch_options"), supplemental.get("supplier_options"),
+        workspace.get("supplier_switch_options"), workspace.get("supplier_options"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if options is None:
+        return "Supplier switching is inconclusive: provide explicit incumbent and alternative supplier rows with product ID, supplier ID, current supplier ID, unit price, currency and unit. Quantity and lead time are compared only when recorded."
+    result = supplier_switch_simulator.compare_supplier_switches(options)
+    return supplier_switch_simulator.format_supplier_switches(result)
 
 def _supplier_risk_profile_context(workspace, question):
     text = str(question or "").casefold()
@@ -1024,6 +1046,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    supplier_switch_result = _supplier_switch_simulator_context(workspace, question)
+    if supplier_switch_result:
+        verified_answer = (verified_answer + "\n\n" + supplier_switch_result).strip()
     quote_comparison_result = _supplier_quote_comparison_context(workspace, question)
     if quote_comparison_result:
         verified_answer = (verified_answer + "\n\n" + quote_comparison_result).strip()
