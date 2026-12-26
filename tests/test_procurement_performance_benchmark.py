@@ -52,3 +52,10 @@ def test_no_industry_benchmark_or_better_worse_claim():
     result = benchmark_procurement_performance(sample())
     assert "not industry benchmarks" in result["summary"]
     assert "not labelled better" in result["summary"]
+
+
+def test_invalid_minimum_peer_threshold_is_rejected():
+    for value in (True, 2, 0, "3", 3.5):
+        result = benchmark_procurement_performance(sample(), minimum_peers=value)
+        assert result["table"].empty
+        assert "minimum_peers must be an integer of at least 3" in result["summary"]
