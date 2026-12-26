@@ -1,0 +1,113 @@
+"""Fail-closed dispatcher for explicitly registered Seepsight agent handlers.
+
+Handlers are supplied by trusted application code, never selected from model output.
+This module does not provide network, filesystem, or dynamic-import execution.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from seepsight.agent_execution_state import transition_agent_step
+from seepsight.agent_tool_registry import check_tool_permission, get_tool_spec
+
+
+Handler = Callable[[dict[str, Any]], dict[str, Any]]
+
+
+def execute_agent_step(
+    step: dict[str, Any],
+    context: dict[str, Any],
+    handlers: Mapping[str, Handler],
+    *,
+    authenticated_company_id: str = "",
+    authenticated_user_id: str = "",
+    approval_granted: bool = False,
+    authority_verified: bool = False,
+    occurred_at: str = "",
+) -> dict[str, Any]:
+    """Run one allowlisted handler only after permission and lifecycle checks.
+
+    The caller must supply a trusted, statically constructed handler mapping.
+    A handler must return a dictionary containing evidence_refs for analytical
+    success, or external_reference for an approved external/write action.
+    """
+    if not isinstance(step, dict) or not isinstance(context, dict):
+        return {"status": "failed", "executed": False,
+                "error": "A step and execution context must be dictionaries."}
+    tool_name = str(step.get("tool_name") or "").strip()
+    spec = get_tool_spec(tool_name)
+    if spec is None:
+        return {"status": "failed", "executed": False,
+                "error": "Unknown tool; no handler was invoked."}
+    handler = handlers.get(tool_name) if isinstance(handlers, Mapping) else None
+    if not callable(handler):
+        return {"status": "failed", "executed": False,
+                "error": "No trusted handler is registered for this tool."}
+    permission = check_tool_permission(
+        tool_name, context.get("workspace"),
+        authenticated_company_id=authenticated_company_id,
+        authenticated_user_id=authenticated_user_id,
+        approval_granted=approval_granted,
+        authority_verified=authority_verified,
+    )
+    if permission.get("status") != "success" or not permission.get("execution_permitted"):
+        status = permission.get("status") or "not_authorised"
+        return {"status": status, "executed": False,
+                "permission": permission, "error": permission.get("reason")}
+    started = transition_agent_step(
+        step, "running", permission_status="success",
+        approval_granted=approval_granted,
+    )
+    if not started.get("ok"):
+        return {"status": started.get("status"), "executed": False,
+                "permission": permission, "transition": started,
+                "error": started.get("error")}
+    safe_context = dict(context)
+    safe_context["tool_name"] = tool_name
+    try:
+        result = handler(safe_context)
+    except Exception as exc:
+        failed = transition_agent_step(
+            started["step"], "failed", error_message=type(exc).__name__,
+            occurred_at=occurred_at,
+        )
+        return {"status": "failed", "executed": True,
+                "permission": permission, "transition": failed,
+                "error": "The registered handler failed."}
+    if not isinstance(result, dict):
+        result = {}
+    if result.get("status") not in (None, "success"):
+        requested_status = str(result.get("status"))
+        if requested_status not in {"insufficient_evidence", "not_authorised", "failed"}:
+            requested_status = "failed"
+        transition = transition_agent_step(
+            started["step"], requested_status,
+            error_message=str(result.get("error") or "Handler reported failure"),
+            occurred_at=occurred_at,
+        )
+        return {"status": requested_status, "executed": True,
+                "permission": permission, "transition": transition,
+                "result": result}
+    if spec.get("requires_approval"):
+        transition = transition_agent_step(
+            started["step"], "success", approval_granted=approval_granted,
+            permission_status="success",
+            external_reference=str(result.get("external_reference") or ""),
+            evidence_refs=result.get("evidence_refs") or [],
+            occurred_at=occurred_at,
+        )
+    else:
+        transition = transition_agent_step(
+            started["step"], "success", permission_status="success",
+            evidence_refs=result.get("evidence_refs") or [],
+            occurred_at=occurred_at,
+        )
+    if not transition.get("ok"):
+        return {"status": transition.get("status"), "executed": True,
+                "permission": permission, "transition": transition,
+                "error": transition.get("error"),
+                "result": result}
+    return {"status": "success", "executed": True,
+            "permission": permission, "transition": transition,
+            "result": result}
