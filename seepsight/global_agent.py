@@ -6,6 +6,7 @@ import streamlit as st
 
 from seepsight import (
     agent_orchestrator,
+    agent_tool_registry,
     ask_engine,
     action_recommendations,
     management_reports,
@@ -1350,11 +1351,30 @@ def _investigate(workspace, question, page_title):
             + "The deterministic answer above is retained."
         ).strip()
     if plan.get("requires_approval"):
-        verified_answer = (
-            verified_answer
-            + "\n\n**Approval required before action.** "
-            + "The agent can prepare this request, but it has not created, assigned, sent, approved or modified anything."
-        ).strip()
+        action_step = next(
+            (step for step in plan.get("steps", []) if step.get("execution") == "approval_required"),
+            {},
+        )
+        account = st.session_state.get("seepsight_auth")
+        account = account if isinstance(account, dict) else {}
+        permission = agent_tool_registry.check_tool_permission(
+            action_step.get("tool_name"),
+            workspace,
+            authenticated_company_id=str(account.get("company_id") or ""),
+            authenticated_user_id=str(account.get("uid") or ""),
+            approval_granted=False,
+        )
+        if permission.get("status") == "not_authorised":
+            boundary = (
+                "**Action blocked by company access controls.** "
+                + str(permission.get("reason") or "The action is not authorised.")
+            )
+        else:
+            boundary = (
+                "**Approval required before action.** "
+                + "The request is prepared for review only; it has not created, assigned, sent, approved or modified anything."
+            )
+        verified_answer = (verified_answer + "\n\n" + boundary).strip()
     account = st.session_state.get("seepsight_auth")
     account = account if isinstance(account, dict) else {}
     authenticated_company_id = str(account.get("company_id") or "").strip()
