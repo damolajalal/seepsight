@@ -188,3 +188,80 @@ def format_memory_context(records, max_items=20, max_chars=6000):
             break
         output = candidate
     return output if output != prefix else ""
+
+
+def propose_company_memory(company_id, record):
+    """Store a source-backed proposal for human review; never expose it to the agent."""
+    company_id = firestore_db._validate_id(company_id, "company_id")
+    candidate = dict(record or {})
+    # Reuse the strict schema while keeping the proposal explicitly unconfirmed.
+    candidate["confirmed"] = True
+    clean = validate_memory_record(candidate)
+    memory_id = _memory_id(
+        company_id, clean["dataset_group_id"], clean["category"], clean["statement"]
+    )
+    now = datetime.now(timezone.utc)
+    company = firestore_db._company_ref(company_id)
+    ref = company.collection("procurement_memory").document(memory_id)
+    existing = ref.get()
+    previous = existing.to_dict() or {} if existing.exists else {}
+    if previous.get("status") == "active":
+        return {"memory_id": memory_id, "status": "active", "already_confirmed": True}
+    payload = {
+        **clean,
+        "confirmed": False,
+        "memory_id": memory_id,
+        "status": "pending_review",
+        "created_at": previous.get("created_at", now),
+        "updated_at": now,
+    }
+    ref.set(payload, merge=True)
+    firestore_db._write_company_audit_event_to_ref(
+        company, company_id, "procurement_memory.proposed", "memory", memory_id,
+        {"category": clean["category"], "dataset_group_id": clean["dataset_group_id"],
+         "source_count": len(clean["source_ids"])},
+    )
+    return {"memory_id": memory_id, "status": "pending_review", "already_confirmed": False}
+
+
+def review_company_memory(company_id, memory_id, reviewer_uid, decision, note=""):
+    """Confirm, reject or archive a pending memory with an attributed audit event."""
+    company_id = firestore_db._validate_id(company_id, "company_id")
+    memory_id = firestore_db._validate_id(memory_id, "memory_id")
+    reviewer_uid = firestore_db._validate_id(reviewer_uid, "reviewer_uid")
+    decision = str(decision or "").strip().casefold()
+    transitions = {
+        "confirm": ("pending_review", "active"),
+        "reject": ("pending_review", "rejected"),
+        "archive": ("active", "archived"),
+    }
+    if decision not in transitions:
+        raise ValueError("decision must be confirm, reject or archive.")
+    if not isinstance(note, str) or len(note) > 1000:
+        raise ValueError("review note must be a string of at most 1000 characters.")
+    expected_status, next_status = transitions[decision]
+    company = firestore_db._company_ref(company_id)
+    ref = company.collection("procurement_memory").document(memory_id)
+    snapshot = ref.get()
+    if not snapshot.exists:
+        raise ValueError("Procurement memory record was not found.")
+    current = snapshot.to_dict() or {}
+    if current.get("status") != expected_status:
+        raise ValueError("Memory record is not in a state that can receive this review.")
+    now = datetime.now(timezone.utc)
+    update = {
+        "status": next_status,
+        "updated_at": now,
+        "reviewed_by": reviewer_uid,
+        "reviewed_at": now,
+        "review_note": note.strip(),
+    }
+    if decision == "confirm":
+        update.update({"confirmed": True, "last_confirmed_at": now})
+    ref.update(update)
+    firestore_db._write_company_audit_event_to_ref(
+        company, company_id, f"procurement_memory.{decision}", "memory", memory_id,
+        {"previous_status": expected_status, "status": next_status,
+         "reviewer_uid": reviewer_uid, "note_present": bool(note.strip())},
+    )
+    return {"memory_id": memory_id, "status": next_status, "decision": decision}
