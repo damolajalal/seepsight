@@ -34,6 +34,7 @@ from seepsight import (
     supplier_risk_profile,
     supplier_quote_comparison,
     supplier_switch_simulator,
+    price_increase_impact,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -462,6 +463,27 @@ def _supplier_quote_comparison_context(workspace, question):
     )
     return supplier_quote_comparison.format_supplier_quote_comparison(result)
 
+
+
+def _price_increase_impact_context(workspace, question):
+    """Estimate the impact of explicit proposed price changes in company records."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(price increase impact|impact of price increase|supplier price increase|price rise impact|price change scenario)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Price increase impact analysis requires explicit company price-change inputs; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Price increase impact analysis is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    changes = next((frame for frame in (
+        supplemental.get("price_change_scenarios"), supplemental.get("price_increases"),
+        workspace.get("price_change_scenarios"), workspace.get("price_increases"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if changes is None:
+        return "Price impact analysis is inconclusive: provide product ID, quantity, current unit price, proposed unit price, currency and unit. No quantity, price or FX rate will be assumed."
+    result = price_increase_impact.analyse_price_increase_impact(changes)
+    return price_increase_impact.format_price_increase_impact(result)
 
 def _supplier_switch_simulator_context(workspace, question):
     """Compare explicit incumbent and alternative supplier records for company data."""
@@ -1046,6 +1068,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    price_impact_result = _price_increase_impact_context(workspace, question)
+    if price_impact_result:
+        verified_answer = (verified_answer + "\n\n" + price_impact_result).strip()
     supplier_switch_result = _supplier_switch_simulator_context(workspace, question)
     if supplier_switch_result:
         verified_answer = (verified_answer + "\n\n" + supplier_switch_result).strip()
