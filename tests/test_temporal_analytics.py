@@ -441,6 +441,24 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("NGN 100.00", result["answer"])
         self.assertEqual(result["table"].iloc[0]["Unit of measure"], "kg")
 
+    def test_buying_time_intelligence_does_not_call_one_year_low_a_recurring_window(self):
+        rows = [
+            {"product": "Rice", "po_month": f"2025-{month:02d}",
+             "unit_of_measure": "tonne", "currency": "NGN",
+             "orders": 5, "ordered_qty": 20,
+             "avg_po_unit_price": 250 if month == 8 else 400}
+            for month in range(1, 13)
+        ]
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "When is the best time to buy rice?", currency="NGN"
+        )
+        self.assertIn("August", result["answer"])
+        self.assertIn("only 1 year", result["answer"])
+        self.assertIn("not evidence of a recurring seasonal buying window", result["answer"])
+        self.assertEqual(result["table"].iloc[0]["Currency"], "NGN")
+        self.assertEqual(result["table"].iloc[0]["Unit of measure"], "tonne")
+
     def test_commodity_seasonal_high_price_uses_purchase_price_not_invoice_variance(self):
         rows = []
         for year in (2024, 2025):
