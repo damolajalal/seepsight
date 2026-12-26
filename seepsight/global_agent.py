@@ -18,6 +18,7 @@ from seepsight import (
     contract_intelligence,
     contract_renewal_alerts,
     approval_limit_monitor,
+    procurement_cycle_time,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -617,6 +618,25 @@ def _contract_intelligence_context(workspace, question):
     return contract_intelligence.format_contract_intelligence(result)
 
 
+def _procurement_cycle_context(workspace, question):
+    """Measure observed procurement stage durations without assuming SLA targets."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(procurement cycle time|procurement lead time|approval turnaround|approval cycle time|requisition cycle|purchase to receipt time|invoice payment cycle)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement cycle-time analysis requires the active company transaction tables; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    tables = {
+        "requisitions": next((f for f in (workspace.get("requisitions"), supplemental.get("requisitions")) if isinstance(f, pd.DataFrame)), None),
+        "approvals": next((f for f in (workspace.get("approvals"), supplemental.get("approvals")) if isinstance(f, pd.DataFrame)), None),
+        "orders": next((f for f in (workspace.get("purchase_orders"), workspace.get("orders"), supplemental.get("purchase_orders"), supplemental.get("orders")) if isinstance(f, pd.DataFrame)), None),
+        "invoices": next((f for f in (workspace.get("invoices"), supplemental.get("invoices")) if isinstance(f, pd.DataFrame)), None),
+    }
+    result = procurement_cycle_time.analyse_procurement_cycles(tables)
+    return procurement_cycle_time.format_procurement_cycles(result)
+
+
 def _approval_limit_context(workspace, question):
     """Compare recorded approval steps with an explicit company authority matrix."""
     text = str(question or "").casefold()
@@ -759,6 +779,9 @@ def _investigate(workspace, question, page_title):
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
+    cycle_time_result = _procurement_cycle_context(workspace, question)
+    if cycle_time_result:
+        verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
     approval_limit_result = _approval_limit_context(workspace, question)
     if approval_limit_result:
         verified_answer = (verified_answer + "\n\n" + approval_limit_result).strip()
