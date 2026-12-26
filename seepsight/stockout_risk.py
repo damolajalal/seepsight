@@ -6,7 +6,7 @@ import pandas as pd
 
 _COLUMNS = [
     "product_id", "product", "warehouse", "stock_on_hand",
-    "average_daily_usage", "estimated_days_of_cover", "projected_stockout_date",
+    "average_daily_usage", "estimated_days_of_cover", "projected_stockout_date", "lead_time_days",
     "unit", "evidence",
 ]
 
@@ -17,7 +17,7 @@ def analyse_stockout_risk(stock: pd.DataFrame, usage: pd.DataFrame) -> dict:
         "stock_records": 0, "evaluated_products": 0, "insufficient_usage": 0,
         "missing_snapshot_date": 0, "invalid_stock": 0, "invalid_usage": 0,
         "unit_mismatches": 0, "ambiguous_stock_records": 0,
-        "zero_usage_products": 0, "projected_stockout_products": 0,
+        "zero_usage_products": 0, "within_lead_time_products": 0, "missing_lead_time": 0,
     }
     if not isinstance(stock, pd.DataFrame) or stock.empty or not isinstance(usage, pd.DataFrame) or usage.empty:
         return {
@@ -54,6 +54,8 @@ def analyse_stockout_risk(stock: pd.DataFrame, usage: pd.DataFrame) -> dict:
     else:
         stock_work["_location"] = ""
         usage_work["_location"] = ""
+    lead_col = next((c for c in ("lead_time_days", "replenishment_lead_time_days") if c in stock_work.columns), None)
+    stock_work["_lead"] = pd.to_numeric(stock_work[lead_col], errors="coerce") if lead_col else pd.NA
     stock_unit = next((c for c in ("unit", "uom", "unit_of_measure") if c in stock_work.columns), None)
     usage_unit = next((c for c in ("unit", "uom", "unit_of_measure") if c in usage_work.columns), None)
     metrics["stock_records"] = int(len(stock_work))
@@ -109,8 +111,11 @@ def analyse_stockout_risk(stock: pd.DataFrame, usage: pd.DataFrame) -> dict:
             continue
         cover = float(qty) / average
         projected = (pd.Timestamp(snapshot).normalize() + pd.Timedelta(days=cover)).date()
-        if cover <= 30:
-            metrics["projected_stockout_products"] += 1
+        lead_time = record["_lead"]
+        if pd.isna(lead_time) or lead_time < 0:
+            metrics["missing_lead_time"] += 1
+        elif cover <= float(lead_time):
+            metrics["within_lead_time_products"] += 1
         rows.append({
             "product_id": product_id,
             "product": str(record.get("product", record.get("item_name", ""))),
@@ -119,6 +124,7 @@ def analyse_stockout_risk(stock: pd.DataFrame, usage: pd.DataFrame) -> dict:
             "average_daily_usage": round(average, 4),
             "estimated_days_of_cover": round(cover, 2),
             "projected_stockout_date": str(projected),
+            "lead_time_days": float(lead_time) if not pd.isna(lead_time) and lead_time >= 0 else None,
             "unit": str(record.get(stock_unit, "")) if stock_unit else "",
             "evidence": f"Usage of {total_used:g} recorded units across {observed_days} calendar days; projection assumes this observed average continues and is not a demand forecast.",
         })
@@ -126,12 +132,12 @@ def analyse_stockout_risk(stock: pd.DataFrame, usage: pd.DataFrame) -> dict:
     table = pd.DataFrame(rows, columns=_COLUMNS)
     summary = (
         f"Estimated days of cover for {metrics['evaluated_products']} product/location records from dated usage and stock snapshots. "
-        f"{metrics['projected_stockout_products']} have estimated cover of 30 days or less; "
+        f"{metrics['within_lead_time_products']} have estimated cover no greater than their recorded replenishment lead time; "
         f"{metrics['insufficient_usage']} lacked usable usage history, {metrics['missing_snapshot_date']} lacked snapshot dates, "
         f"{metrics['invalid_stock']} had invalid stock, {metrics['invalid_usage']} had invalid usage, "
         f"{metrics['unit_mismatches']} had incompatible or incomplete units, and "
-        f"{metrics['ambiguous_stock_records']} had conflicting stock snapshots. "
-        "The 30-day figure is a review grouping only, not a configured service-level target; projections assume observed usage continues and do not account for replenishment or seasonality."
+        f"{metrics['ambiguous_stock_records']} had conflicting stock snapshots, and {metrics['missing_lead_time']} lacked an explicit replenishment lead time. "
+        "A stockout warning is raised only when estimated cover is no greater than the recorded lead time; projections assume observed usage continues and do not account for seasonality or confirmed incoming replenishment."
     )
     return {"summary": summary, "table": table, "metrics": metrics}
 
