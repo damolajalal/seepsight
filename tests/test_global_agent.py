@@ -99,6 +99,36 @@ class GlobalAgentTests(unittest.TestCase):
 
 
 
+
+    def test_inventory_ageing_uses_company_stock_lot_receipt_dates(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "stock_lots": pd.DataFrame([{
+                    "product_id": "P-1", "batch_id": "B-1",
+                    "quantity_on_hand": 20, "received_date": "2026-05-01",
+                }]),
+            },
+        }
+        result = global_agent._inventory_ageing_context(
+            workspace, "Show inventory ageing"
+        )
+        self.assertIn("Measured age for 1 stock records", result)
+        self.assertIn("oldest measured stock", result)
+
+    def test_inventory_ageing_does_not_use_shared_demo_inventory(self):
+        workspace = {
+            "demo_mode": True,
+            "inventory": pd.DataFrame([{
+                "batch_id": "DEMO-1", "quantity_on_hand": 20,
+                "received_date": "2026-05-01",
+            }]),
+        }
+        result = global_agent._inventory_ageing_context(
+            workspace, "Show stock aging"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_procurement_cycle_analysis_uses_company_tables(self):
         workspace = {
             "demo_mode": False,
