@@ -169,3 +169,21 @@ def test_internal_benchmark_request_routes_to_comparable_peer_engine():
     assert plan["steps"][0]["tool_name"] == "benchmark_procurement_performance"
     assert len(plan["steps"]) == 1
     assert validate_investigation_plan(plan)["valid"]
+
+
+
+def test_b48_to_b53_requests_route_to_registered_procurement_capabilities():
+    cases = [
+        ("Show management action tracker", "action_monitoring", "monitor_open_actions"),
+        ("Show investigation history", "findings_investigation", "investigate_finding"),
+        ("Generate procurement performance report", "performance_reporting", "generate_management_report"),
+        ("Review savings opportunity pipeline", "savings_opportunity", "find_savings_opportunities"),
+        ("Show procurement alerts", "action_monitoring", "monitor_open_actions"),
+        ("Aggregate potential exposure by currency", "financial_exposure", "calculate_potential_exposure"),
+    ]
+    for question, capability, tool_name in cases:
+        plan = build_investigation_plan(question, "Overview", {"company_id": "C1"})
+        matching = [step for step in plan["steps"] if step["capability"] == capability]
+        assert matching, question
+        assert matching[0]["tool_name"] == tool_name
+        assert validate_investigation_plan(plan)["valid"], question
