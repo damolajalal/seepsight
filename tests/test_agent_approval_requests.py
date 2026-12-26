@@ -135,10 +135,11 @@ def test_expired_approval_request_cannot_be_approved():
         "expires_at": datetime.now(timezone.utc) - timedelta(minutes=1),
     }
     reference.get.return_value = snapshot
+    transaction = MagicMock()
     with patch.object(firestore_db, "_company_owner_ref", return_value=company), patch.object(
         firestore_db, "get_firestore_client"
     ) as client, patch("firebase_admin.firestore.transactional", side_effect=lambda fn: fn):
-        client.return_value.transaction.return_value = MagicMock()
+        client.return_value.transaction.return_value = transaction
         result = firestore_db.review_agent_approval_request(
             "company-1", "request-1", "approve"
         )
