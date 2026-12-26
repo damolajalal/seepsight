@@ -163,7 +163,7 @@ def test_readiness_request_routes_to_dedicated_readiness_tool():
 
 def test_internal_benchmark_request_routes_to_comparable_peer_engine():
     plan = build_investigation_plan(
-        "Benchmark supplier performance against internal peers",
+        "Run a peer benchmark for on-time delivery",
         "Suppliers", {"company_id": "C1"})
     assert plan["steps"][0]["capability"] == "internal_peer_benchmarking"
     assert plan["steps"][0]["tool_name"] == "benchmark_procurement_performance"
