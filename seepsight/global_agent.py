@@ -1022,7 +1022,7 @@ def _reorder_optimisation_context(workspace, question):
 def _decision_simulator_context(workspace, question):
     """Compare explicit procurement scenarios without inventing decision inputs."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(procurement decision simulation|decision simulator|simulate procurement|compare procurement scenarios|what if scenario)\\b", text):
+    if not re.search(r"\b(procurement decision simulation|decision simulator|simulate procurement|compare procurement scenarios|what if scenario)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Procurement decision simulation requires explicit company scenario inputs; shared demo records are not used."
@@ -1040,7 +1040,7 @@ def _decision_simulator_context(workspace, question):
 def _receipt_quality_context(workspace, question):
     """Review goods receipt inspection outcomes from active company records."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(receipt quality|goods receipt quality|quality inspection|rejected receipts|poor quality receipts|damaged goods|inspection failures)\\b", text):
+    if not re.search(r"\b(receipt quality|goods receipt quality|quality inspection|rejected receipts|poor quality receipts|damaged goods|inspection failures)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Goods receipt quality intelligence requires company receipt inspection records; shared demo records are not used."
