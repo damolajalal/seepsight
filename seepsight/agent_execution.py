@@ -6,6 +6,7 @@ This module does not provide network, filesystem, or dynamic-import execution.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
 from typing import Any
 
 from seepsight.agent_execution_state import transition_agent_step
@@ -54,6 +55,7 @@ def execute_agent_step(
     authenticated_company_id: str = "",
     authenticated_user_id: str = "",
     approval_granted: bool = False,
+    approval_request_id: str = "",
     authority_verified: bool = False,
     occurred_at: str = "",
 ) -> dict[str, Any]:
@@ -75,6 +77,38 @@ def execute_agent_step(
     if not callable(handler):
         return {"status": "failed", "executed": False,
                 "error": "No trusted handler is registered for this tool."}
+    # A caller-supplied boolean is not an approval credential. Write actions
+    # require a persisted owner-reviewed request fetched again at execution time.
+    if spec.get("requires_approval"):
+        workspace = context.get("workspace")
+        company_id = str(workspace.get("company_id") or "").strip() if isinstance(workspace, dict) else ""
+        request_id = str(approval_request_id or context.get("approval_request_id") or "").strip()
+        approval_record = None
+        if company_id and request_id:
+            try:
+                from seepsight import firestore_db
+                approval_record = firestore_db.get_company_agent_approval_request(
+                    company_id, request_id
+                )
+            except Exception:
+                approval_record = None
+        expiry = approval_record.get("expires_at") if isinstance(approval_record, dict) else None
+        if expiry and hasattr(expiry, "tzinfo"):
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            not_expired = expiry > datetime.now(timezone.utc)
+        else:
+            not_expired = False
+        approval_granted = bool(
+            isinstance(approval_record, dict)
+            and approval_record.get("status") == "approved"
+            and approval_record.get("tool_name") == tool_name
+            and approval_record.get("reviewer_uid")
+            and not_expired
+        )
+    else:
+        approval_granted = False
+
     permission = check_tool_permission(
         tool_name, context.get("workspace"),
         authenticated_company_id=authenticated_company_id,
