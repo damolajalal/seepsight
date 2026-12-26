@@ -100,6 +100,35 @@ class GlobalAgentTests(unittest.TestCase):
 
 
 
+
+    def test_expiry_intelligence_uses_company_stock_lots(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "stock_lots": pd.DataFrame([{
+                    "batch_id": "B-1", "quantity_on_hand": 10,
+                    "expiry_date": "2026-06-29",
+                }]),
+            },
+        }
+        result = global_agent._expiry_intelligence_context(
+            workspace, "Show expired stock and expiry risk"
+        )
+        self.assertIn("1 are past their recorded expiry date", result)
+
+    def test_expiry_intelligence_excludes_shared_demo_stock(self):
+        workspace = {
+            "demo_mode": True,
+            "inventory": pd.DataFrame([{
+                "batch_id": "DEMO-1", "quantity_on_hand": 10,
+                "expiry_date": "2026-06-29",
+            }]),
+        }
+        result = global_agent._expiry_intelligence_context(
+            workspace, "Show expiry alerts"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_inventory_ageing_uses_company_stock_lot_receipt_dates(self):
         workspace = {
             "demo_mode": False,
