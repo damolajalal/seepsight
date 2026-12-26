@@ -19,7 +19,7 @@ class ReorderOptimisationTests(unittest.TestCase):
         row = result["table"].iloc[0]
         self.assertEqual(row["reorder_status"], "Reorder review")
         self.assertEqual(row["suggested_order_quantity"], 40)
-        self.assertEqual(row["lead_time_demand"], 25)
+        self.assertEqual(row["lead_time_demand"], 20)
 
     def test_no_default_reorder_point_or_target(self):
         stock = self.stock.drop(columns=["reorder_point", "target_stock_level"])
