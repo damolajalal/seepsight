@@ -77,6 +77,12 @@ def execute_agent_step(
     if not callable(handler):
         return {"status": "failed", "executed": False,
                 "error": "No trusted handler is registered for this tool."}
+    # Payment execution stays disabled until authority is resolved from a
+    # server-verified company approval matrix, not a caller-provided boolean.
+    if tool_name == "approve_payment":
+        _record_execution_audit(context, tool_name, "not_authorised")
+        return {"status": "not_authorised", "executed": False,
+                "error": "Payment actions remain blocked until a server-verified authority matrix is integrated."}
     # A caller-supplied boolean is not an approval credential. Write actions
     # require a persisted owner-reviewed request fetched again at execution time.
     approval_request_id = str(approval_request_id or context.get("approval_request_id") or "").strip()
