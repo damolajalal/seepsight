@@ -53,3 +53,15 @@ def test_catalog_distinguishes_read_only_and_approval_gated_tools():
     assert all(not spec["requires_approval"] for name, spec in TOOL_CATALOG.items() if spec["mode"] == "read_only")
     assert all(spec["requires_approval"] for name, spec in TOOL_CATALOG.items() if spec["mode"] in {"write", "external"})
     assert get_tool_spec("approve_payment")["mode"] == "write"
+
+
+def test_payment_approval_requires_explicit_approval_and_authority_matrix():
+    pending = check_tool_permission(
+        "approve_payment", company_workspace(), "COMPANY-1", "USER-1",
+        approval_granted=True)
+    authorised = check_tool_permission(
+        "approve_payment", company_workspace(), "COMPANY-1", "USER-1",
+        approval_granted=True, authority_verified=True)
+    assert pending["status"] == "not_authorised"
+    assert "authority matrix" in pending["reason"]
+    assert authorised["status"] == "success"
