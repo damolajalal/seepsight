@@ -20,7 +20,7 @@ def test_missing_status_does_not_infer_rejection_from_quantity():
 def test_accepted_with_rejected_quantity_is_a_reconciliation_conflict():
     frame = pd.DataFrame([{"receipt_id":"GRN-3","quality_status":"Accepted","accepted_qty":5,"rejected_qty":2}])
     result = analyse_receipt_quality(frame)
-    assert result["metrics"]["quantity_status_conflicts"] == 0
+    assert result["metrics"]["quantity_status_conflicts"] == 1
     assert result["table"].empty
 
 
