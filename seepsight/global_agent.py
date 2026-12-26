@@ -640,7 +640,7 @@ def _investigate(workspace, question, page_title):
         verified_answer = (verified_answer + "\n\n" + maverick).strip()
     requisition_result = _requisition_intelligence_context(workspace, question)
     if requisition_result:
-        verified_answer = (verified_answer + "\\n\\n" + requisition_result).strip()
+        verified_answer = (verified_answer + "\n\n" + requisition_result).strip()
     splitting = _purchase_splitting_context(workspace, question)
     if splitting:
         verified_answer = (verified_answer + "\n\n" + splitting).strip()
