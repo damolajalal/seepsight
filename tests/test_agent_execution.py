@@ -1,0 +1,121 @@
+from seepsight.agent_execution import execute_agent_step
+
+
+def workspace():
+    return {"company_id": "co-1", "demo_mode": False}
+
+
+def read_step():
+    return {"step": 1, "tool_name": "investigate_finding",
+            "execution": "deterministic_read_only", "status": "planned"}
+
+
+def action_step():
+    return {"step": 1, "tool_name": "create_jira_follow_up",
+            "execution": "approval_required", "status": "needs_approval"}
+
+
+def auth():
+    return {"authenticated_company_id": "co-1", "authenticated_user_id": "user-1"}
+
+
+def test_dispatch_invokes_only_explicit_handler_after_company_preflight():
+    calls = []
+    result = execute_agent_step(
+        read_step(), {"workspace": workspace()},
+        {"investigate_finding": lambda ctx: calls.append(ctx["tool_name"]) or {
+            "status": "success", "evidence_refs": ["F-12", "PO-9"]
+        }},
+        **auth(),
+    )
+    assert result["status"] == "success"
+    assert result["executed"] is True
+    assert calls == ["investigate_finding"]
+    assert result["transition"]["event"]["evidence_refs"] == ["F-12", "PO-9"]
+
+
+def test_dispatch_fails_closed_for_missing_handler_and_unknown_tool():
+    calls = []
+    handlers = {"investigate_finding": lambda ctx: calls.append("called") or {}}
+    missing = execute_agent_step(read_step(), {"workspace": workspace()}, {}, **auth())
+    unknown_step = {**read_step(), "tool_name": "run_arbitrary_code"}
+    unknown = execute_agent_step(unknown_step, {"workspace": workspace()}, handlers, **auth())
+    assert not missing["executed"] and not unknown["executed"]
+    assert calls == []
+
+
+def test_dispatch_blocks_wrong_company_before_handler():
+    calls = []
+    result = execute_agent_step(
+        read_step(), {"workspace": workspace()},
+        {"investigate_finding": lambda ctx: calls.append("called") or {
+            "evidence_refs": ["F-1"]
+        }},
+        authenticated_company_id="other-company",
+        authenticated_user_id="user-1",
+    )
+    assert result["status"] == "not_authorised"
+    assert not result["executed"]
+    assert calls == []
+
+
+def test_read_only_success_without_evidence_is_not_reported_as_success():
+    result = execute_agent_step(
+        read_step(), {"workspace": workspace()},
+        {"investigate_finding": lambda ctx: {"status": "success", "evidence_refs": []}},
+        **auth(),
+    )
+    assert result["executed"]
+    assert result["status"] == "insufficient_evidence"
+    assert not result["transition"]["ok"]
+
+
+def test_write_action_requires_approval_before_handler_and_external_reference_after():
+    calls = []
+    handlers = {"create_jira_follow_up": lambda ctx: calls.append("created") or {
+        "status": "success", "external_reference": "PROC-42"
+    }}
+    blocked = execute_agent_step(
+        action_step(), {"workspace": workspace()}, handlers, **auth()
+    )
+    assert blocked["status"] == "needs_approval"
+    assert not blocked["executed"]
+    assert calls == []
+
+    approved = execute_agent_step(
+        action_step(), {"workspace": workspace()}, handlers,
+        approval_granted=True, **auth()
+    )
+    assert approved["status"] == "success"
+    assert approved["executed"]
+    assert calls == ["created"]
+    assert approved["transition"]["step"]["external_reference"] == "PROC-42"
+
+
+def test_payment_action_still_requires_verified_authority_matrix():
+    step = {"step": 1, "tool_name": "approve_payment",
+            "execution": "approval_required", "status": "needs_approval"}
+    calls = []
+    result = execute_agent_step(
+        step, {"workspace": workspace()},
+        {"approve_payment": lambda ctx: calls.append("paid") or {
+            "external_reference": "PAY-1"
+        }},
+        approval_granted=True, authority_verified=False, **auth()
+    )
+    assert result["status"] == "not_authorised"
+    assert not result["executed"]
+    assert calls == []
+
+
+def test_handler_exception_is_recorded_as_failure_without_leaking_exception_text():
+    def broken(_ctx):
+        raise RuntimeError("private connector detail")
+    result = execute_agent_step(
+        read_step(), {"workspace": workspace()},
+        {"investigate_finding": broken}, **auth()
+    )
+    assert result["status"] == "failed"
+    assert result["executed"]
+    assert result["transition"]["event"]["to_status"] == "failed"
+    assert "private connector detail" not in str(result)
