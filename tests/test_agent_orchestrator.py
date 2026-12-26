@@ -39,3 +39,22 @@ def test_plan_context_explains_approval_boundary():
     context = format_plan_for_context(plan)
     assert "planning only" in context
     assert "explicit approval is required" in context
+
+
+def test_each_planned_capability_maps_to_a_registered_tool():
+    from seepsight.agent_tool_registry import get_tool_spec
+
+    plan = build_investigation_plan("Investigate price trends and inventory reorder risk", "Analysis",
+                                    {"company_id": "C1"})
+    for step in plan["steps"]:
+        assert get_tool_spec(step["tool_name"]) is not None
+
+
+def test_jira_action_uses_approval_gated_registered_tool():
+    from seepsight.agent_tool_registry import get_tool_spec
+
+    plan = build_investigation_plan("Create a Jira investigation", "Findings",
+                                    {"company_id": "C1"})
+    action = plan["steps"][-1]
+    assert action["tool_name"] == "create_jira_follow_up"
+    assert get_tool_spec(action["tool_name"])["requires_approval"] is True
