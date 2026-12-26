@@ -39,6 +39,19 @@ class RequisitionIntelligenceTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["ambiguous_requisition_ids"], 1)
         self.assertEqual(result["table"]["requisition_id"].tolist(), ["REQ-2"])
 
+    def test_conflicting_line_dates_are_not_resolved_by_arbitrary_row_order(self):
+        requisitions = pd.DataFrame([
+            {"requisition_id": "REQ-1", "requisition_status": "Approved",
+             "requisition_date": "2026-01-01", "approved_date": "2026-01-03"},
+            {"requisition_id": "REQ-1", "requisition_status": "Approved",
+             "requisition_date": "2026-01-02", "approved_date": "2026-01-04"},
+        ])
+        result = analyse_requisitions(requisitions)
+        row = result["table"].iloc[0]
+        self.assertTrue(pd.isna(row["approval_cycle_days"]))
+        self.assertIn("conflicting requisition_date", row["evidence_status"])
+        self.assertIn("conflicting approved_date", row["evidence_status"])
+
     def test_negative_approval_cycle_is_withheld(self):
         requisitions = pd.DataFrame([{
             "requisition_id": "REQ-1", "requisition_status": "Approved",
