@@ -22,7 +22,7 @@ import json
 import re
 import logging
 import zlib
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 
 import streamlit as st
@@ -575,7 +575,7 @@ def create_agent_approval_request(company_id, request):
         "status": "pending",
         "requester_uid": requester_uid,
         "created_at": now,
-        "expires_at": now.replace(microsecond=0) + __import__("datetime").timedelta(hours=24),
+        "expires_at": now.replace(microsecond=0) + timedelta(hours=24),
         "reviewer_uid": None,
         "reviewed_at": None,
         "review_note": "",
