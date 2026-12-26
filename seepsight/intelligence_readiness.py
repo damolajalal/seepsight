@@ -128,4 +128,31 @@ def assess_intelligence_readiness(tables: dict) -> dict:
 
 
 def format_intelligence_readiness(result: dict) -> str:
-    return str(result.get("summary") or "Procurement intelligence readiness unavailable.")
+    """Render a concise, inspectable breakdown without hiding unassessed areas."""
+    parts = [str(result.get("summary") or "Procurement intelligence readiness unavailable.")]
+    table = result.get("table")
+    if not isinstance(table, pd.DataFrame) or table.empty:
+        return "\\n".join(parts)
+    parts.append("Source-area breakdown:")
+    for _, row in table.iterrows():
+        area = str(row.get("source_area") or "Unknown source area")
+        status = str(row.get("status") or "Not assessed")
+        if status == "Not assessed":
+            parts.append(f"- {area}: Not assessed; no populated source table was available.")
+            continue
+        parts.append(
+            f"- {area}: {row.get('readiness_points', 0)}/100; {status}; "
+            f"{row.get('records_available', 0)} records; "
+            f"identifier completeness {row.get('identifier_completeness_percent', 0)}%; "
+            f"identifier uniqueness {row.get('identifier_uniqueness_percent', 0)}%; "
+            f"supporting fields {row.get('supporting_coverage_percent', 0)}%."
+        )
+        duplicates = int(row.get("duplicate_identifier_count", 0) or 0)
+        if duplicates:
+            parts.append(f"  Duplicate identifiers detected: {duplicates}; investigate before relying on joins.")
+    parts.append(
+        "Interpretation: the score describes the average readiness of populated source areas only. "
+        "It does not score missing areas as failures and does not prove cross-table joins, data accuracy, "
+        "control effectiveness or procurement performance."
+    )
+    return "\\n".join(parts)
