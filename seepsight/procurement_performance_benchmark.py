@@ -17,6 +17,9 @@ def benchmark_procurement_performance(metrics: pd.DataFrame, minimum_peers: int 
                "metric_value", "peer_count", "peer_median", "peer_25th_percentile",
                "peer_75th_percentile", "percentile_rank", "comparison_status"]
     empty = pd.DataFrame(columns=columns)
+    if isinstance(minimum_peers, bool) or not isinstance(minimum_peers, int) or minimum_peers < 3:
+        return {"summary": "Performance benchmarking withheld: minimum_peers must be an integer of at least 3.",
+                "table": empty, "metrics": {"comparisons": 0, "withheld": 0}}
     if not isinstance(metrics, pd.DataFrame) or metrics.empty:
         return {"summary": "No company performance metric records were supplied; no comparison can be assessed.",
                 "table": empty, "metrics": {"comparisons": 0, "withheld": 0}}
