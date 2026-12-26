@@ -100,10 +100,6 @@ class ProcurementMemoryTests(unittest.TestCase):
         audit.assert_called_once()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_proposal_is_pending_and_never_written_as_confirmed(self):
         ref = MagicMock()
         ref.get.return_value.exists = False
@@ -174,3 +170,7 @@ if __name__ == "__main__":
                     "company-a", "memory-1", "reviewer-1", "confirm"
                 )
         ref.update.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
