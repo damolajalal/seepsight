@@ -22,6 +22,7 @@ from seepsight import (
     inventory_ageing,
     expiry_intelligence,
     excess_stock,
+    stockout_risk,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -688,6 +689,30 @@ def _excess_stock_context(workspace, question):
     return excess_stock.format_excess_stock(result)
 
 
+
+def _stockout_risk_context(workspace, question):
+    """Estimate stock cover using company stock snapshots and dated consumption."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(stockout|stock-out|stock out|stockout risk|run out of stock|stock depletion)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Stockout intelligence requires inventory and usage records from the active company workspace; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    stock = next((frame for frame in (
+        supplemental.get("inventory"), supplemental.get("stock"), workspace.get("inventory"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    usage = next((frame for frame in (
+        supplemental.get("inventory_transactions"), supplemental.get("stock_issues"),
+        supplemental.get("usage"), workspace.get("inventory_transactions"),
+        workspace.get("stock_issues"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if stock is None or usage is None:
+        return "Stockout risk is inconclusive: separate dated current-stock and consumption/issue records are required."
+    result = stockout_risk.analyse_stockout_risk(stock, usage)
+    return stockout_risk.format_stockout_risk(result)
+
+
 def _procurement_cycle_context(workspace, question):
     """Measure observed procurement stage durations without assuming SLA targets."""
     text = str(question or "").casefold()
@@ -858,6 +883,9 @@ def _investigate(workspace, question, page_title):
     excess_stock_result = _excess_stock_context(workspace, question)
     if excess_stock_result:
         verified_answer = (verified_answer + "\n\n" + excess_stock_result).strip()
+    stockout_result = _stockout_risk_context(workspace, question)
+    if stockout_result:
+        verified_answer = (verified_answer + "\n\n" + stockout_result).strip()
     cycle_time_result = _procurement_cycle_context(workspace, question)
     if cycle_time_result:
         verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
