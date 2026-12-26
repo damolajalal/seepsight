@@ -79,10 +79,11 @@ def execute_agent_step(
                 "error": "No trusted handler is registered for this tool."}
     # A caller-supplied boolean is not an approval credential. Write actions
     # require a persisted owner-reviewed request fetched again at execution time.
+    approval_request_id = str(approval_request_id or context.get("approval_request_id") or "").strip()
     if spec.get("requires_approval"):
         workspace = context.get("workspace")
         company_id = str(workspace.get("company_id") or "").strip() if isinstance(workspace, dict) else ""
-        request_id = str(approval_request_id or context.get("approval_request_id") or "").strip()
+        request_id = approval_request_id
         approval_record = None
         if company_id and request_id:
             try:
@@ -121,11 +122,7 @@ def execute_agent_step(
         _record_execution_audit(context, tool_name, status, approval_granted=approval_granted)
         return {"status": status, "executed": False,
                 "permission": permission, "error": permission.get("reason")}
-    approval_request_id = ""
     if spec.get("requires_approval"):
-        approval_request_id = str(
-            approval_request_id or context.get("approval_request_id") or ""
-        ).strip()
         try:
             from seepsight import firestore_db
             claim = firestore_db.claim_agent_approval_request(
