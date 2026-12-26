@@ -94,7 +94,13 @@ def test_write_action_requires_approval_before_handler_and_external_reference_af
                 __import__("datetime").timezone.utc
             ) + __import__("datetime").timedelta(hours=1),
         },
-    ):
+    ), patch(
+        "seepsight.firestore_db.claim_agent_approval_request",
+        return_value={"request_id": "approval-1", "status": "executing"},
+    ), patch(
+        "seepsight.firestore_db.finish_agent_approval_request",
+        return_value={"request_id": "approval-1", "status": "completed"},
+    ) as finish:
         approved = execute_agent_step(
             action_step(), {"workspace": workspace()}, handlers,
             approval_request_id="approval-1", **auth()
@@ -103,6 +109,8 @@ def test_write_action_requires_approval_before_handler_and_external_reference_af
     assert approved["executed"]
     assert calls == ["created"]
     assert approved["transition"]["step"]["external_reference"] == "PROC-42"
+    finish.assert_called_once_with("co-1", "approval-1", "completed",
+                                  external_reference="PROC-42")
 
 
 
