@@ -643,7 +643,11 @@ def review_agent_approval_request(company_id, request_id, decision, review_note=
             raise ValueError("Only pending approval requests can be reviewed.")
         now = datetime.now(timezone.utc)
         expiry = current.get("expires_at")
-        if expiry and hasattr(expiry, "tzinfo") and expiry <= now:
+        if not isinstance(expiry, datetime):
+            raise ValueError("Approval request has no valid expiry and cannot be reviewed.")
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= now:
             tx.update(reference, {"status": "expired", "reviewed_at": now})
             return {"request_id": request_id, "status": "expired"}
         account = st.session_state.get("seepsight_auth") or {}
