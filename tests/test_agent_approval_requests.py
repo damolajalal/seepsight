@@ -146,3 +146,82 @@ def test_expired_approval_request_cannot_be_approved():
     assert result["status"] == "expired"
     transaction.update.assert_called_once()
     assert transaction.update.call_args.args[1]["status"] == "expired"
+
+
+
+def test_approved_request_is_atomically_claimed_once_for_the_matching_tool():
+    company = MagicMock()
+    reference = company.collection.return_value.document.return_value
+    snapshot = MagicMock()
+    snapshot.exists = True
+    snapshot.to_dict.return_value = {
+        "status": "approved", "tool_name": "create_jira_follow_up",
+        "reviewer_uid": "owner-1",
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+    }
+    reference.get.return_value = snapshot
+    transaction = MagicMock()
+    with patch.object(firestore_db, "_company_ref", return_value=company), patch.object(
+        firestore_db, "get_firestore_client"
+    ) as client, patch.object(
+        firestore_db.st, "session_state",
+        {"seepsight_auth": {"uid": "executor-1"}},
+    ), patch("firebase_admin.firestore.transactional", side_effect=lambda fn: fn), patch.object(
+        firestore_db, "_write_company_audit_event_to_ref"
+    ):
+        client.return_value.transaction.return_value = transaction
+        result = firestore_db.claim_agent_approval_request(
+            "company-1", "request-1", "create_jira_follow_up"
+        )
+    assert result["status"] == "executing"
+    updates = transaction.update.call_args.args[1]
+    assert updates["status"] == "executing"
+    assert updates["executor_uid"] == "executor-1"
+
+
+def test_approved_request_cannot_be_claimed_twice_or_for_another_tool():
+    company = MagicMock()
+    reference = company.collection.return_value.document.return_value
+    snapshot = MagicMock()
+    snapshot.exists = True
+    snapshot.to_dict.return_value = {
+        "status": "executing", "tool_name": "create_jira_follow_up",
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+    }
+    reference.get.return_value = snapshot
+    with patch.object(firestore_db, "_company_ref", return_value=company), patch.object(
+        firestore_db, "get_firestore_client"
+    ) as client, patch("firebase_admin.firestore.transactional", side_effect=lambda fn: fn):
+        client.return_value.transaction.return_value = MagicMock()
+        with pytest.raises(ValueError, match="not approved"):
+            firestore_db.claim_agent_approval_request(
+                "company-1", "request-1", "create_jira_follow_up"
+            )
+
+
+def test_finish_approval_request_requires_claiming_executor_and_terminal_status():
+    company = MagicMock()
+    reference = company.collection.return_value.document.return_value
+    snapshot = MagicMock()
+    snapshot.exists = True
+    snapshot.to_dict.return_value = {
+        "status": "executing", "executor_uid": "executor-1",
+    }
+    reference.get.return_value = snapshot
+    transaction = MagicMock()
+    with patch.object(firestore_db, "_company_ref", return_value=company), patch.object(
+        firestore_db, "get_firestore_client"
+    ) as client, patch.object(
+        firestore_db.st, "session_state",
+        {"seepsight_auth": {"uid": "executor-1"}},
+    ), patch("firebase_admin.firestore.transactional", side_effect=lambda fn: fn), patch.object(
+        firestore_db, "_write_company_audit_event_to_ref"
+    ):
+        client.return_value.transaction.return_value = transaction
+        result = firestore_db.finish_agent_approval_request(
+            "company-1", "request-1", "completed", "PROC-12"
+        )
+    assert result["status"] == "completed"
+    updates = transaction.update.call_args.args[1]
+    assert updates["status"] == "completed"
+    assert updates["external_reference"] == "PROC-12"
