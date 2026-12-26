@@ -82,4 +82,4 @@ def format_procurement_alerts(result: dict) -> str:
         parts.append("Alerts requiring review:")
         for _, row in table.head(25).iterrows():
             parts.append(f"- [{row['priority']}] {row['alert_type']} — {row['source_reference']}: {row['message']}")
-    return "\\n".join(parts)
+    return "\n".join(parts)
