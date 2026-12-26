@@ -51,3 +51,26 @@ def test_evidence_row_count_is_not_unique_po_count():
     result = build_audit_evidence_pack(findings, evidence)
     assert result["metrics"]["linked_evidence_rows"] == 2
     assert "not a count of unique purchase orders" in result["summary"]
+
+
+def test_single_string_finding_id_is_treated_as_one_identifier():
+    findings = pd.DataFrame([{"finding_id": "F1"}, {"finding_id": "F2"}])
+    evidence = pd.DataFrame([
+        {"finding_id": "F1", "po_id": "PO1"},
+        {"finding_id": "F2", "po_id": "PO2"},
+    ])
+    result = build_audit_evidence_pack(findings, evidence, finding_ids="F1")
+    assert result["metrics"]["findings"] == 1
+    assert result["evidence"].iloc[0]["evidence_reference"] == "PO1"
+
+
+def test_evidence_row_limit_must_be_a_bounded_positive_integer():
+    findings = pd.DataFrame([{"finding_id": "F1"}])
+    evidence = pd.DataFrame([{"finding_id": "F1", "po_id": "PO1"}])
+    for value in (True, 0, -1, 5001, 1.5, "10"):
+        try:
+            build_audit_evidence_pack(findings, evidence, max_evidence_rows=value)
+        except ValueError as exc:
+            assert "between 1 and 5000" in str(exc)
+        else:
+            raise AssertionError(f"Invalid max_evidence_rows accepted: {value!r}")
