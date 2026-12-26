@@ -257,6 +257,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         "regional", "region", "across states", "between states", "which state", "which location",
         "concentration", "concentrated", "dependence", "dependent", "dependency", "reliance", "reliant", "dominant supplier", "top supplier", "supplier share", "single supplier",
         "market price", "market benchmark", "external benchmark", "benchmark price", "reference price",
+        "volatility",
     ))
     commodity = any(word in lower for word in ("commodity", "product", "item", "sku", "stock"))
     supplier = any(word in lower for word in ("supplier", "vendor"))
