@@ -372,7 +372,7 @@ def _supplier_price_dispersion_context(workspace, question):
         )
         rendered = supplier_price_dispersion.format_supplier_price_dispersion(result)
         if history_result.get("truncated"):
-            rendered += "\\n\\nOnly the latest 2,000 company price records were available; older records may change the comparison."
+            rendered += "\n\nOnly the latest 2,000 company price records were available; older records may change the comparison."
         return rendered
     except Exception:
         return "Supplier price dispersion could not be calculated because company price history is currently unavailable. No comparison has been inferred."
@@ -702,7 +702,7 @@ def _investigate(workspace, question, page_title):
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
     policy_result = _policy_monitor_context(workspace, question)
     if policy_result:
-        verified_answer = (verified_answer + "\\n\\n" + policy_result).strip()
+        verified_answer = (verified_answer + "\n\n" + policy_result).strip()
     if requisition_result:
         verified_answer = (verified_answer + "\n\n" + requisition_result).strip()
     splitting = _purchase_splitting_context(workspace, question)
@@ -725,7 +725,7 @@ def _investigate(workspace, question, page_title):
         verified_answer = (verified_answer + "\n\n" + dependency_result).strip()
     duplicate_supplier_result = _supplier_duplicate_detection_context(workspace, question)
     if duplicate_supplier_result:
-        verified_answer = (verified_answer + "\\n\\n" + duplicate_supplier_result).strip()
+        verified_answer = (verified_answer + "\n\n" + duplicate_supplier_result).strip()
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
