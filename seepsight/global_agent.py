@@ -45,6 +45,7 @@ from seepsight import (
     procurement_performance_report,
     savings_opportunity_tracker,
     procurement_alerts,
+    financial_exposure_intelligence,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -484,6 +485,19 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _financial_exposure_intelligence_context(workspace, question):
+    """Aggregate explicitly recorded potential exposure once per finding and currency."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(financial exposure intelligence|potential exposure analysis|aggregate potential exposure|exposure by currency|exposure intelligence)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Potential financial exposure analysis requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Potential financial exposure analysis is unavailable because a company workspace could not be confirmed."
+    result = financial_exposure_intelligence.analyse_financial_exposure(workspace.get("findings"))
+    return financial_exposure_intelligence.format_financial_exposure_intelligence(result)
 
 def _procurement_alerts_context(workspace, question):
     """Surface read-only review alerts from recorded findings and action due dates."""
@@ -1263,6 +1277,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    financial_exposure_result = _financial_exposure_intelligence_context(workspace, question)
+    if financial_exposure_result:
+        verified_answer = (verified_answer + "\n\n" + financial_exposure_result).strip()
     procurement_alerts_result = _procurement_alerts_context(workspace, question)
     if procurement_alerts_result:
         verified_answer = (verified_answer + "\n\n" + procurement_alerts_result).strip()
