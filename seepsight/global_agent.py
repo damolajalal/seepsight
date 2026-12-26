@@ -541,8 +541,10 @@ def _demand_aggregation_context(workspace, question):
 def _requisition_intelligence_context(workspace, question):
     """Assess recorded requisition lifecycle only on explicit requisition intent."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(requisition|purchase request|approval cycle|approved requests|pending requests|rejected requests)\\b", text):
+    if not re.search(r"\b(requisition|purchase request|approval cycle|approved requests|pending requests|rejected requests)\b", text):
         return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Purchase requisition intelligence requires the active company workspace; shared demo records are not used for this assessment."
     supplemental = workspace.get("supplemental_tables")
     supplemental = supplemental if isinstance(supplemental, dict) else {}
     requisitions = next((
