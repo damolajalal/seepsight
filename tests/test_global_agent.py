@@ -180,6 +180,38 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("CONFIRMED MEMORY", prompt_context)
 
 
+    def test_semantic_retrieval_failure_keeps_lexical_evidence_and_nemotron(self):
+        workspace = {
+            "company_id": "company-1", "demo_mode": False,
+            "findings": pd.DataFrame([{"finding_id": "F-1"}]),
+            "evidence": pd.DataFrame([{"finding_id": "F-1", "po_id": "PO-1"}]),
+        }
+        fake_streamlit = SimpleNamespace(session_state={
+            "seepsight_auth": {"uid": "user-1", "company_id": "company-1"}
+        })
+        with patch.object(global_agent, "st", fake_streamlit), \
+             patch.object(global_agent.ask_engine, "answer_question",
+                          return_value={"answer": "Verified calculation.", "table": None}), \
+             patch.object(global_agent.nvidia_authorization, "get_authorization", return_value=True), \
+             patch.object(global_agent.nvidia_nim, "is_configured", return_value=True), \
+             patch.object(global_agent.workspace_module, "cases", return_value={}), \
+             patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context",
+                          return_value="Lexically retrieved company evidence PO-1."), \
+             patch.object(global_agent.semantic_retrieval, "semantic_rank_context",
+                          side_effect=RuntimeError("embedding endpoint unavailable")), \
+             patch.object(global_agent.procurement_memory, "get_company_memory", return_value=[]), \
+             patch.object(global_agent.procurement_memory, "format_memory_context", return_value=""), \
+             patch.object(global_agent.nvidia_nim, "answer_question",
+                          return_value={"text": "Review PO-1."}) as answer:
+            result = global_agent._investigate(
+                workspace, "Explain finding F-1", "Findings"
+            )
+        self.assertIn("AI agent investigation", result["answer"])
+        self.assertIn("Verified calculation.", result["answer"])
+        self.assertIn("Semantic ranking was unavailable", answer.call_args.args[1])
+        self.assertIn("Lexically retrieved company evidence PO-1.", answer.call_args.args[1])
+
+
     def test_memory_retrieval_failure_keeps_verified_result(self):
         workspace = {"company_id": "company-1", "demo_mode": False}
         fake_streamlit = SimpleNamespace(session_state={
