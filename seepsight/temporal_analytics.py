@@ -717,9 +717,12 @@ def answer_question(workspace, question, currency="NGN", finish=None):
             # are quantity-weighted; no currency conversion or market benchmark
             # is implied by this historical purchase-price view.
             frame["_weighted_purchase_value"] = frame["_price"] * frame["_quantity"]
-            monthly = frame.groupby(
-                [entity_col, "_unit", "_currency", "_period"], dropna=True
-            ).agg(
+            category_col = _column(frame, ("category", "product_category", "commodity_category"))
+            group_dimensions = [entity_col]
+            if category_col and category_col != entity_col:
+                group_dimensions.append(category_col)
+            group_dimensions.extend(["_unit", "_currency", "_period"])
+            monthly = frame.groupby(group_dimensions, dropna=True).agg(
                 weighted_purchase_value=("_weighted_purchase_value", "sum"),
                 ordered_quantity=("_quantity", "sum"),
                 orders=("orders", "sum") if "orders" in frame else ("_price", "size"),
@@ -729,9 +732,13 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 / monthly["ordered_quantity"].replace(0, float("nan"))
             )
             trend_rows = []
-            for (product_name, unit_name, currency_name), history in monthly.groupby(
-                [entity_col, "_unit", "_currency"], dropna=True
-            ):
+            history_dimensions = [entity_col]
+            if category_col and category_col != entity_col:
+                history_dimensions.append(category_col)
+            history_dimensions.extend(["_unit", "_currency"])
+            for key, history in monthly.groupby(history_dimensions, dropna=True):
+                key_values = key if isinstance(key, tuple) else (key,)
+                dimensions = dict(zip(history_dimensions, key_values))
                 history = history.sort_values("_period")
                 if len(history) < 2:
                     continue
@@ -742,11 +749,16 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 change = latest_price - first_price
                 change_pct = (change / first_price) * 100 if first_price else float("nan")
                 monthly_changes = history["average_purchase_price"].pct_change().dropna() * 100
-                volatility = float(monthly_changes.std(ddof=0)) if len(monthly_changes) else float("nan")
-                trend_rows.append({
-                    "Commodity / product": product_name,
-                    "Unit of measure": unit_name,
-                    "Currency": currency_name,
+                # Volatility needs at least two observed month-to-month changes.
+                # Two prices establish direction, not a stable volatility estimate.
+                volatility = (
+                    float(monthly_changes.std(ddof=0))
+                    if len(monthly_changes) >= 2 else float("nan")
+                )
+                row = {
+                    "Commodity / product": dimensions[entity_col],
+                    "Unit of measure": dimensions["_unit"],
+                    "Currency": dimensions["_currency"],
                     "First recorded month": first["_period"].strftime("%Y-%m"),
                     "First average purchase price": first_price,
                     "Latest recorded month": latest["_period"].strftime("%Y-%m"),
@@ -754,14 +766,32 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     "Change": change,
                     "Change (%)": change_pct,
                     "Monthly price-change volatility (%)": volatility,
+                    "Volatility assessment": (
+                        "Assessable" if len(monthly_changes) >= 2
+                        else "Insufficient: need at least 3 observed months"
+                    ),
                     "Months observed": int(len(history)),
-                })
+                }
+                if category_col and category_col != entity_col:
+                    row["Category"] = dimensions[category_col]
+                trend_rows.append(row)
             if not trend_rows:
-                message = "At least two dated purchase-price observations for the same commodity and unit are needed to calculate a price trend."
+                message = "At least two distinct dated monthly purchase-price observations for the same product, unit and currency are needed to calculate a price trend."
                 return (finish(message) if finish else {"answer": message, "table": None})
             trend_table = pd.DataFrame(trend_rows).sort_values(
                 "Change (%)", key=lambda values: values.abs(), ascending=False
             ).head(15)
+            volatility_only = "volatility" in lower and not any(
+                word in lower for word in ("trend", "movement", "increase", "decrease", "rising", "fall")
+            )
+            if volatility_only and not trend_table["Volatility assessment"].eq("Assessable").any():
+                message = (
+                    "Price volatility cannot yet be assessed: each product/unit/currency group needs "
+                    "at least three distinct observed months (two month-to-month price changes). "
+                    "Two months can show a direction of change, but cannot establish a meaningful "
+                    "volatility pattern. Missing months are not filled with zero."
+                )
+                return (finish(message, trend_table) if finish else {"answer": message, "table": trend_table})
             top = trend_table.iloc[0]
             direction = "increased" if top["Change"] > 0 else (
                 "decreased" if top["Change"] < 0 else "was unchanged"
@@ -772,7 +802,12 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 f"in {top['First recorded month']} to "
                 f"{_money(top['Currency'], top['Latest average purchase price'])} per {top['Unit of measure']} "
                 f"in {top['Latest recorded month']} ({top['Change (%)']:+.1f}%). "
-                "This is a comparison of recorded historical buying prices, not a live market quote; "
+                + (
+                    "Volatility is assessable from at least two observed month-to-month changes. "
+                    if trend_table["Volatility assessment"].eq("Assessable").any()
+                    else "Volatility is not assessable for every group with fewer than three observed months. "
+                )
+                + "This is a comparison of recorded historical buying prices, not a live market quote; "
                 "check quality, location, delivery terms and source coverage before acting."
             )
             return (finish(message, trend_table) if finish else {"answer": message, "table": trend_table})
