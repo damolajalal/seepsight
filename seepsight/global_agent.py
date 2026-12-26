@@ -21,6 +21,7 @@ from seepsight import (
     procurement_cycle_time,
     inventory_ageing,
     expiry_intelligence,
+    excess_stock,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -664,6 +665,29 @@ def _inventory_ageing_context(workspace, question):
     return inventory_ageing.format_inventory_ageing(result)
 
 
+
+def _excess_stock_context(workspace, question):
+    """Detect stock above an explicit company maximum; never infer a threshold."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(excess stock|overstock|over stocked|overstocked|stock above maximum|maximum stock level)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Excess-stock intelligence requires inventory records from the active company workspace; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    inventory = next((
+        frame for frame in (
+            supplemental.get("inventory"), supplemental.get("stock_lots"),
+            supplemental.get("inventory_lots"), workspace.get("inventory"),
+            workspace.get("stock_lots"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if inventory is None:
+        return "Excess-stock analysis is inconclusive: no company inventory table is available."
+    result = excess_stock.analyse_excess_stock(inventory)
+    return excess_stock.format_excess_stock(result)
+
+
 def _procurement_cycle_context(workspace, question):
     """Measure observed procurement stage durations without assuming SLA targets."""
     text = str(question or "").casefold()
@@ -831,6 +855,9 @@ def _investigate(workspace, question, page_title):
     inventory_age_result = _inventory_ageing_context(workspace, question)
     if inventory_age_result:
         verified_answer = (verified_answer + "\n\n" + inventory_age_result).strip()
+    excess_stock_result = _excess_stock_context(workspace, question)
+    if excess_stock_result:
+        verified_answer = (verified_answer + "\n\n" + excess_stock_result).strip()
     cycle_time_result = _procurement_cycle_context(workspace, question)
     if cycle_time_result:
         verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
