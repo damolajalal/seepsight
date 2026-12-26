@@ -149,3 +149,13 @@ def test_preflight_blocks_cross_company_and_payment_without_authority():
     assert cross_company["permission"]["status"] == "not_authorised"
     assert payment["permission"]["status"] == "not_authorised"
     assert payment["tool_invoked"] is False
+
+
+def test_readiness_request_routes_to_dedicated_readiness_tool():
+    plan = build_investigation_plan(
+        "Show procurement intelligence readiness and data readiness score",
+        "Overview", {"company_id": "C1"})
+    assert len(plan["steps"]) == 1
+    assert plan["steps"][0]["capability"] == "intelligence_readiness"
+    assert plan["steps"][0]["tool_name"] == "assess_intelligence_readiness"
+    assert validate_investigation_plan(plan)["valid"]
