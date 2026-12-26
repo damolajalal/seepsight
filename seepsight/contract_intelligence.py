@@ -69,7 +69,6 @@ def analyse_contracts(contracts: pd.DataFrame, orders: pd.DataFrame | None = Non
         order_work = order_work[order_work["_contract_key"].notna() & order_work["_contract_key"].ne("")]
         for key, group in order_work.groupby("_contract_key", dropna=False):
             order_links[str(key)] = group
-        order_ids_without_contract = int((~order_work.index.isin(order_work.index)).sum()) if False else 0
         raw_contract = orders["contract_id"].astype("string").str.strip()
         order_ids_without_contract = int((raw_contract.isna() | raw_contract.eq("")).sum())
         register_keys = set(work["_contract_key"])
@@ -78,6 +77,8 @@ def analyse_contracts(contracts: pd.DataFrame, orders: pd.DataFrame | None = Non
 
     counts = {"Active": 0, "Expired": 0, "Not yet effective": 0, "Unknown dates": 0, "Ambiguous": 0}
     for key, group in work.groupby("_contract_key", sort=False):
+        start = pd.NaT
+        end = pd.NaT
         contract_ids = group["contract_id"].dropna().astype(str).str.strip().unique()
         supplier_col = "supplier_id" if "supplier_id" in group.columns else "supplier" if "supplier" in group.columns else None
         supplier_values = group[supplier_col].dropna().astype(str).str.strip().unique() if supplier_col else []
@@ -110,8 +111,8 @@ def analyse_contracts(contracts: pd.DataFrame, orders: pd.DataFrame | None = Non
             "contract_id": str(contract_ids[0]) if len(contract_ids) else str(key),
             "supplier": str(supplier_values[0]) if len(supplier_values) == 1 else "",
             "status": status,
-            "start_date": str(pd.Timestamp(start).date()) if "start" in locals() and pd.notna(start) else "",
-            "end_date": str(pd.Timestamp(end).date()) if "end" in locals() and pd.notna(end) else "",
+            "start_date": str(pd.Timestamp(start).date()) if pd.notna(start) else "",
+            "end_date": str(pd.Timestamp(end).date()) if pd.notna(end) else "",
             "linked_purchase_orders": po_count,
             "evidence": (
                 "Conflicting register rows; contract identity or validity requires reconciliation."
