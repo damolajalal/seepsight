@@ -71,4 +71,4 @@ def format_management_action_tracker(result: dict) -> str:
             owner = str(row["owner"]) if pd.notna(row["owner"]) else "Owner not recorded"
             due = str(row["due_date"].date()) if pd.notna(row["due_date"]) else "No due date"
             parts.append(f"- {row['action_id']} [{row['status']}]: {row['action']} — {owner}; {due}.")
-    return "\\n".join(parts)
+    return "\n".join(parts)
