@@ -301,7 +301,7 @@ if company_id and is_owner:
                     evidence_count = len(evidence_refs) if isinstance(evidence_refs, list) else 0
                     approval = "Yes" if details.get("approval_granted") is True else "No"
                     with st.container(border=True):
-                        st.markdown(f"**{event_type}** · {status}")
+                        st.write(event_type, "·", status)
                         st.caption(f"{timestamp_label} · Tool: {tool_name}")
                         st.caption(
                             f"Evidence references: {evidence_count} · "
