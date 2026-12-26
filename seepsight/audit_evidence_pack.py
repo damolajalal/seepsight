@@ -21,6 +21,8 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
                         "source_date", "description"]
     empty_findings = pd.DataFrame(columns=finding_columns)
     empty_evidence = pd.DataFrame(columns=evidence_columns)
+    if isinstance(max_evidence_rows, bool) or not isinstance(max_evidence_rows, int) or not 1 <= max_evidence_rows <= 5000:
+        raise ValueError("max_evidence_rows must be an integer between 1 and 5000.")
     if not isinstance(findings, pd.DataFrame) or findings.empty or "finding_id" not in findings.columns:
         return {"status": "insufficient_evidence", "summary": "Evidence pack not assembled: no findings with explicit finding IDs are available.",
                 "findings": empty_findings, "evidence": empty_evidence,
@@ -30,7 +32,8 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
     selected["finding_id"] = selected["finding_id"].astype("string").str.strip()
     selected = selected[selected["finding_id"].notna() & selected["finding_id"].ne("")]
     if finding_ids is not None:
-        wanted = {str(value).strip() for value in finding_ids if str(value).strip()}
+        values = [finding_ids] if isinstance(finding_ids, str) else finding_ids
+        wanted = {str(value).strip() for value in values if str(value).strip()}
         selected = selected[selected["finding_id"].isin(wanted)]
     if selected.empty:
         return {"status": "insufficient_evidence", "summary": "No selected findings with valid source IDs were found.",
