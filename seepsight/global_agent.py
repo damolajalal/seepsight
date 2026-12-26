@@ -37,6 +37,7 @@ from seepsight import (
     price_increase_impact,
     purchase_consolidation,
     procurement_maturity,
+    intelligence_readiness,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -468,6 +469,22 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _intelligence_readiness_context(workspace, question):
+    """Score source-data readiness for procurement intelligence in company data."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(intelligence readiness|data readiness score|procurement data readiness|readiness for procurement intelligence)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement intelligence readiness scoring requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Procurement intelligence readiness is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    tables = dict(supplemental) if isinstance(supplemental, dict) else {}
+    tables.update({key: value for key, value in workspace.items() if isinstance(value, pd.DataFrame)})
+    result = intelligence_readiness.assess_intelligence_readiness(tables)
+    return intelligence_readiness.format_intelligence_readiness(result)
 
 def _procurement_maturity_context(workspace, question):
     """Assess procurement data-evidence coverage for the authenticated company workspace."""
@@ -1107,6 +1124,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    intelligence_readiness_result = _intelligence_readiness_context(workspace, question)
+    if intelligence_readiness_result:
+        verified_answer = (verified_answer + "\n\n" + intelligence_readiness_result).strip()
     procurement_maturity_result = _procurement_maturity_context(workspace, question)
     if procurement_maturity_result:
         verified_answer = (verified_answer + "\n\n" + procurement_maturity_result).strip()
