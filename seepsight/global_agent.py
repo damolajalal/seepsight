@@ -23,6 +23,7 @@ from seepsight import (
     expiry_intelligence,
     excess_stock,
     stockout_risk,
+    demand_forecasting,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -713,6 +714,27 @@ def _stockout_risk_context(workspace, question):
     return stockout_risk.format_stockout_risk(result)
 
 
+
+def _demand_forecasting_context(workspace, question):
+    """Project demand from company usage history; do not use shared demo fixtures."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(demand forecast|forecast demand|forecast usage|project demand|future demand)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Demand forecasting requires historical usage from the active company workspace; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    usage = next((frame for frame in (
+        supplemental.get("inventory_transactions"), supplemental.get("stock_issues"),
+        supplemental.get("usage"), supplemental.get("consumption"),
+        workspace.get("inventory_transactions"), workspace.get("stock_issues"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if usage is None:
+        return "Demand forecasting is inconclusive: no company consumption or stock-issue history is available."
+    result = demand_forecasting.forecast_demand(usage)
+    return demand_forecasting.format_demand_forecast(result)
+
+
 def _procurement_cycle_context(workspace, question):
     """Measure observed procurement stage durations without assuming SLA targets."""
     text = str(question or "").casefold()
@@ -886,6 +908,9 @@ def _investigate(workspace, question, page_title):
     stockout_result = _stockout_risk_context(workspace, question)
     if stockout_result:
         verified_answer = (verified_answer + "\n\n" + stockout_result).strip()
+    demand_forecast_result = _demand_forecasting_context(workspace, question)
+    if demand_forecast_result:
+        verified_answer = (verified_answer + "\n\n" + demand_forecast_result).strip()
     cycle_time_result = _procurement_cycle_context(workspace, question)
     if cycle_time_result:
         verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
