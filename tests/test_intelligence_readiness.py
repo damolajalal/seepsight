@@ -1,6 +1,6 @@
 import pandas as pd
 
-from seepsight.intelligence_readiness import assess_intelligence_readiness
+from seepsight.intelligence_readiness import assess_intelligence_readiness, format_intelligence_readiness
 
 
 def test_scores_source_presence_identifier_and_supporting_fields():
@@ -89,3 +89,19 @@ def test_missing_identifier_is_reported_as_zero_completeness_and_uniqueness():
     assert row["identifier_completeness_percent"] == 0
     assert row["identifier_uniqueness_percent"] == 0
     assert row["duplicate_identifier_count"] == 0
+
+
+def test_readiness_formatter_shows_area_scores_duplicates_and_unassessed_areas():
+    result = assess_intelligence_readiness({
+        "purchase_orders": pd.DataFrame([
+            {"po_id": "PO1", "supplier_id": "S1", "po_date": "2026-01-01",
+             "quantity": 5, "unit_price": 12},
+            {"po_id": "PO1", "supplier_id": "S2", "po_date": "2026-01-02",
+             "quantity": 3, "unit_price": 10},
+        ])
+    })
+    rendered = format_intelligence_readiness(result)
+    assert "Purchase orders: 92.5/100" in rendered
+    assert "Duplicate identifiers detected: 1" in rendered
+    assert "Suppliers: Not assessed" in rendered
+    assert "does not prove cross-table joins" in rendered
