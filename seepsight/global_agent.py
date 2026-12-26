@@ -13,6 +13,7 @@ from seepsight import (
     maverick_spend,
     purchase_splitting,
     demand_aggregation,
+    requisition_intelligence,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -537,6 +538,30 @@ def _demand_aggregation_context(workspace, question):
     return demand_aggregation.format_requisition_demand(demand_aggregation.aggregate_requisition_demand(requisitions,period=period))
 
 
+def _requisition_intelligence_context(workspace, question):
+    """Assess recorded requisition lifecycle only on explicit requisition intent."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(requisition|purchase request|approval cycle|approved requests|pending requests|rejected requests)\\b", text):
+        return ""
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    requisitions = next((
+        frame for frame in (
+            supplemental.get("requisitions"), workspace.get("requisitions"),
+            supplemental.get("requisition_lines"), workspace.get("requisition_lines"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if requisitions is None:
+        return "Purchase requisition intelligence is inconclusive: no company requisition records are available."
+    orders = workspace.get("orders")
+    if not isinstance(orders, pd.DataFrame):
+        orders = supplemental.get("orders")
+    result = requisition_intelligence.analyse_requisitions(
+        requisitions, orders if isinstance(orders, pd.DataFrame) else None
+    )
+    return result["summary"]
+
+
 def _purchase_splitting_context(workspace, question):
     """Review clustered sub-threshold orders against explicit approval limits."""
     text = str(question or "").casefold()
@@ -611,6 +636,9 @@ def _investigate(workspace, question, page_title):
     maverick = _maverick_spend_context(workspace, question)
     if maverick:
         verified_answer = (verified_answer + "\n\n" + maverick).strip()
+    requisition_result = _requisition_intelligence_context(workspace, question)
+    if requisition_result:
+        verified_answer = (verified_answer + "\\n\\n" + requisition_result).strip()
     splitting = _purchase_splitting_context(workspace, question)
     if splitting:
         verified_answer = (verified_answer + "\n\n" + splitting).strip()
