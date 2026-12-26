@@ -55,24 +55,48 @@ def analyse_requisitions(requisitions: pd.DataFrame, orders: pd.DataFrame | None
             ambiguous_ids += 1
             continue
         status = next(iter(known), "unknown")
-        row = group.iloc[-1].copy()
-        req_date = pd.to_datetime(row.get(date_col), errors="coerce") if date_col else pd.NaT
-        approved_date = pd.to_datetime(row.get(approved_col), errors="coerce") if approved_col else pd.NaT
+        evidence_notes = []
+        def one_consistent_value(field):
+            if field not in group.columns:
+                return None
+            values = group[field].dropna()
+            values = values.astype("string").str.strip()
+            values = values[values.ne("") & values.str.casefold().ne("nan")].unique()
+            if len(values) > 1:
+                evidence_notes.append(f"conflicting {field}")
+                return None
+            return values[0] if len(values) == 1 else None
+
+        def one_consistent_date(field):
+            if not field or field not in group.columns:
+                return pd.NaT
+            values = pd.to_datetime(group[field], errors="coerce").dropna().drop_duplicates()
+            if len(values) > 1:
+                evidence_notes.append(f"conflicting {field}")
+                return pd.NaT
+            return values.iloc[0] if len(values) == 1 else pd.NaT
+
+        req_date = one_consistent_date(date_col)
+        approved_date = one_consistent_date(approved_col)
         cycle = (approved_date - req_date).total_seconds() / 86400 if pd.notna(req_date) and pd.notna(approved_date) else float("nan")
-        evidence_status = "recorded"
+        evidence_status = "; ".join(evidence_notes) if evidence_notes else "recorded"
         if status == "unknown":
-            evidence_status = "status not recorded or unrecognised"
+            evidence_status = (evidence_status + "; " if evidence_notes else "") + "status not recorded or unrecognised"
         if pd.notna(cycle) and cycle < 0:
             cycle = float("nan")
             evidence_status = "approval date precedes requisition date; cycle withheld"
+        amount_values = pd.to_numeric(group["estimated_total_amount"], errors="coerce").dropna().drop_duplicates() if "estimated_total_amount" in group else pd.Series(dtype="float64")
+        amount = amount_values.iloc[0] if len(amount_values) == 1 else float("nan")
+        if len(amount_values) > 1:
+            evidence_status = (evidence_status + "; " if evidence_status else "") + "conflicting estimated_total_amount"
         rows.append({
             "requisition_id": str(req_id), "status": status,
             "requisition_date": req_date, "approved_date": approved_date,
             "approval_cycle_days": cycle,
-            "requester": row.get("requester"),
-            "requesting_department": row.get("requesting_department", row.get("department")),
-            "estimated_total_amount": pd.to_numeric(pd.Series([row.get("estimated_total_amount")]), errors="coerce").iloc[0],
-            "currency": row.get("currency"),
+            "requester": one_consistent_value("requester"),
+            "requesting_department": one_consistent_value("requesting_department") or one_consistent_value("department"),
+            "estimated_total_amount": amount,
+            "currency": one_consistent_value("currency"),
             "evidence_status": evidence_status,
         })
 
@@ -110,6 +134,6 @@ def analyse_requisitions(requisitions: pd.DataFrame, orders: pd.DataFrame | None
         summary_parts.append(f"median recorded approval cycle {cycles.median():.1f} days across {len(cycles)} approved requisitions with valid dates")
     if ambiguous_ids:
         summary_parts.append(f"{ambiguous_ids} conflicting requisition IDs excluded")
-    summary_parts.append("approved requisitions without a linked PO are reported as workflow visibility, not automatically as exceptions")
+    summary_parts.append(f"{metrics['approved_without_linked_po']} approved requisitions have no linked PO in the supplied order records; this is workflow visibility, not automatically an exception")
     result = result.reindex(columns=columns)
     return {"status": "success", "summary": "; ".join(summary_parts) + ".", "table": result, "metrics": metrics}
