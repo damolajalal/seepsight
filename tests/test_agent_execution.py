@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from seepsight.agent_execution import execute_agent_step
 
 
@@ -119,3 +121,54 @@ def test_handler_exception_is_recorded_as_failure_without_leaking_exception_text
     assert result["executed"]
     assert result["transition"]["event"]["to_status"] == "failed"
     assert "private connector detail" not in str(result)
+
+
+def test_execution_persists_company_scoped_audit_event_with_evidence():
+    with patch("seepsight.firestore_db.write_company_audit_event", return_value="event-1") as audit:
+        result = execute_agent_step(
+            read_step(), {"workspace": workspace()},
+            {"investigate_finding": lambda ctx: {
+                "status": "success", "evidence_refs": ["F-12", "PO-9"]
+            }},
+            **auth(),
+        )
+    assert result["status"] == "success"
+    audit.assert_called_once()
+    args = audit.call_args.args
+    assert args[0] == "co-1"
+    assert args[1] == "agent.step_completed"
+    assert args[2] == "agent_step"
+    assert args[4]["tool_name"] == "investigate_finding"
+    assert args[4]["evidence_refs"] == ["F-12", "PO-9"]
+
+
+def test_blocked_execution_is_audited_without_invoking_handler():
+    calls = []
+    with patch("seepsight.firestore_db.write_company_audit_event", return_value="event-2") as audit:
+        result = execute_agent_step(
+            read_step(), {"workspace": workspace()},
+            {"investigate_finding": lambda ctx: calls.append("called") or {
+                "status": "success", "evidence_refs": ["F-1"]
+            }},
+            authenticated_company_id="other-company",
+            authenticated_user_id="user-1",
+        )
+    assert result["status"] == "not_authorised"
+    assert calls == []
+    audit.assert_called_once()
+    assert audit.call_args.args[1] == "agent.step_blocked"
+    assert audit.call_args.args[4]["status"] == "not_authorised"
+
+
+def test_demo_execution_does_not_write_company_audit_event():
+    demo = {"company_id": "co-1", "demo_mode": True, "kind": "demo"}
+    with patch("seepsight.firestore_db.write_company_audit_event") as audit:
+        result = execute_agent_step(
+            read_step(), {"workspace": demo},
+            {"investigate_finding": lambda ctx: {
+                "status": "success", "evidence_refs": ["F-1"]
+            }},
+            **auth(),
+        )
+    assert result["status"] == "success"
+    audit.assert_not_called()
