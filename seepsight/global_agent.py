@@ -41,6 +41,7 @@ from seepsight import (
     procurement_performance_benchmark,
     audit_evidence_pack,
     management_action_tracker,
+    investigation_history,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -476,6 +477,25 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _investigation_history_context(workspace, question):
+    """Read an explicit investigation event log without inferring missing events."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(investigation history|investigation timeline|case history|history of investigation|investigation events)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Investigation history requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Investigation history is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    candidates = [supplemental.get("investigation_history") if isinstance(supplemental, dict) else None,
+                  workspace.get("investigation_history")]
+    frame = next((item for item in candidates if isinstance(item, pd.DataFrame)), None)
+    if frame is None:
+        return "No company investigation_history event register is available. The agent will not reconstruct events from assumptions."
+    result = investigation_history.build_investigation_history(frame)
+    return investigation_history.format_investigation_history(result)
 
 def _management_action_tracker_context(workspace, question):
     """Report action status from an explicit company-owned action register."""
@@ -1182,6 +1202,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    investigation_history_result = _investigation_history_context(workspace, question)
+    if investigation_history_result:
+        verified_answer = (verified_answer + "\n\n" + investigation_history_result).strip()
     management_action_tracker_result = _management_action_tracker_context(workspace, question)
     if management_action_tracker_result:
         verified_answer = (verified_answer + "\n\n" + management_action_tracker_result).strip()
