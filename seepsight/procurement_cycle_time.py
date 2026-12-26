@@ -63,7 +63,11 @@ def analyse_procurement_cycles(tables: dict) -> dict:
         work["_end"] = pd.to_datetime(work[end_col], errors="coerce")
         if id_col:
             work["_record_id"] = work[id_col].astype("string").str.strip()
-            work = work[work["_record_id"].notna() & work["_record_id"].ne("")]
+            missing_id = work["_record_id"].isna() | work["_record_id"].eq("")
+            metrics["missing_dates"] += int(missing_id.sum())
+            work = work.loc[~missing_id].copy()
+            if stage == "approval_processing" and "approval_level" in work.columns:
+                work["_record_id"] = work["_record_id"] + "::" + work["approval_level"].astype("string").fillna("").str.strip()
             for record_id, group in work.groupby("_record_id", sort=False):
                 pairs = group[["_start", "_end"]].drop_duplicates()
                 if len(pairs) > 1:
