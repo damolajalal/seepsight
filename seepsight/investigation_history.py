@@ -54,4 +54,4 @@ def format_investigation_history(result: dict) -> str:
         for _, row in table.tail(25).iterrows():
             when = row["event_at"].isoformat()
             parts.append(f"- {when} | {row['investigation_id']} | {row['event']}")
-    return "\\n".join(parts)
+    return "\n".join(parts)
