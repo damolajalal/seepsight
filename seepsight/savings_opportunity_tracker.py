@@ -1,0 +1,77 @@
+"""Track explicitly recorded procurement savings opportunities without treating estimates as realised savings."""
+from __future__ import annotations
+
+import pandas as pd
+
+
+REQUIRED = ("opportunity_id", "title", "status")
+VALID = {"identified", "under review", "approved", "in progress", "realised", "rejected", "on hold"}
+
+
+def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
+    columns = ["opportunity_id", "title", "status", "owner", "currency",
+               "potential_value", "realised_value", "target_date", "notes"]
+    empty = pd.DataFrame(columns=columns)
+    if not isinstance(opportunities, pd.DataFrame) or opportunities.empty:
+        return {"summary": "No savings opportunity register is available; no opportunity or savings value is assumed.",
+                "table": empty, "value_summary": pd.DataFrame(columns=["currency", "potential_value", "realised_value", "opportunities"]),
+                "metrics": {"total": 0, "identified": 0, "under_review": 0, "approved": 0,
+                            "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": 0}}
+    missing = [field for field in REQUIRED if field not in opportunities.columns]
+    if missing:
+        return {"summary": "Savings opportunity tracking withheld: required fields are missing (" + ", ".join(missing) + ").",
+                "table": empty, "value_summary": pd.DataFrame(columns=["currency", "potential_value", "realised_value", "opportunities"]),
+                "metrics": {"total": 0, "identified": 0, "under_review": 0, "approved": 0,
+                            "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": len(opportunities)}}
+    frame = opportunities.copy()
+    for field in ("opportunity_id", "title"):
+        frame[field] = frame[field].astype("string").str.strip()
+    frame["status"] = frame["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
+    valid = frame["opportunity_id"].notna() & frame["opportunity_id"].ne("")
+    valid &= frame["title"].notna() & frame["title"].ne("") & frame["status"].isin(VALID)
+    duplicate = frame["opportunity_id"].duplicated(keep=False)
+    withheld = int((~valid).sum() + (valid & duplicate).sum())
+    frame = frame.loc[valid & ~duplicate].copy()
+    for field in ("potential_value", "realised_value"):
+        frame[field] = pd.to_numeric(frame[field], errors="coerce") if field in frame.columns else pd.NA
+        frame.loc[frame[field] < 0, field] = pd.NA
+    frame["currency"] = frame["currency"].astype("string").str.strip().str.upper() if "currency" in frame.columns else pd.NA
+    # Monetary values without an explicit currency are withheld rather than silently grouped.
+    no_currency = frame["currency"].isna() | frame["currency"].eq("")
+    frame.loc[no_currency, ["potential_value", "realised_value"]] = pd.NA
+    frame["owner"] = frame["owner"] if "owner" in frame.columns else None
+    frame["target_date"] = frame["target_date"] if "target_date" in frame.columns else None
+    frame["notes"] = frame["notes"] if "notes" in frame.columns else None
+    result = frame.reindex(columns=columns)
+    value_rows = []
+    valued = result[result["currency"].notna() & result["currency"].ne("")]
+    for currency, group in valued.groupby("currency"):
+        value_rows.append({"currency": currency,
+                           "potential_value": float(group["potential_value"].sum(min_count=1)) if group["potential_value"].notna().any() else None,
+                           "realised_value": float(group["realised_value"].sum(min_count=1)) if group["realised_value"].notna().any() else None,
+                           "opportunities": int(len(group))})
+    value_summary = pd.DataFrame(value_rows, columns=["currency", "potential_value", "realised_value", "opportunities"])
+    counts = result["status"].value_counts().to_dict()
+    summary = (f"Savings opportunity register: {len(result)} valid opportunities; "
+               f"{int(counts.get('identified', 0))} identified, {int(counts.get('under review', 0))} under review, "
+               f"{int(counts.get('approved', 0))} approved, {int(counts.get('in progress', 0))} in progress, "
+               f"{int(counts.get('realised', 0))} marked realised; {withheld} rows withheld.")
+    summary += " Potential values are estimates, not confirmed savings. Realised values are shown only when explicitly recorded, grouped by currency with no FX conversion."
+    return {"summary": summary, "table": result, "value_summary": value_summary,
+            "metrics": {"total": int(len(result)), "identified": int(counts.get("identified", 0)),
+                        "under_review": int(counts.get("under review", 0)), "approved": int(counts.get("approved", 0)),
+                        "in_progress": int(counts.get("in progress", 0)), "realised": int(counts.get("realised", 0)),
+                        "rejected": int(counts.get("rejected", 0)), "on_hold": int(counts.get("on hold", 0)),
+                        "withheld": withheld}}
+
+
+def format_savings_opportunity_tracker(result: dict) -> str:
+    parts = [str(result.get("summary") or "Savings opportunity tracker unavailable.")]
+    values = result.get("value_summary")
+    if isinstance(values, pd.DataFrame) and not values.empty:
+        parts.append("Recorded opportunity values by currency:")
+        for _, row in values.iterrows():
+            potential = "not recorded" if pd.isna(row["potential_value"]) else str(row["potential_value"])
+            realised = "not recorded" if pd.isna(row["realised_value"]) else str(row["realised_value"])
+            parts.append(f"- {row['currency']}: potential estimate {potential}; explicitly realised {realised}.")
+    return "\\n".join(parts)
