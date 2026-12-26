@@ -14,6 +14,7 @@ from seepsight import (
     purchase_splitting,
     demand_aggregation,
     requisition_intelligence,
+    policy_monitor,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -564,6 +565,35 @@ def _requisition_intelligence_context(workspace, question):
     return result["summary"]
 
 
+
+def _policy_monitor_context(workspace, question):
+    """Evaluate configured company policy rules against company PO records."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(procurement policy|policy compliance|policy monitor|policy violation|policy breaches|check.*policy|compliance with.*policy)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement policy monitoring requires configured company policy and purchase records; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    policies = next((
+        frame for frame in (
+            supplemental.get("policies"), supplemental.get("procurement_policies"),
+            supplemental.get("policy_register"), workspace.get("policies"),
+            workspace.get("procurement_policies"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    records = next((
+        frame for frame in (
+            workspace.get("purchase_orders"), workspace.get("orders"),
+            supplemental.get("purchase_orders"), supplemental.get("orders"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if policies is None:
+        return "No configured company procurement policy register is available. I cannot infer approval limits or policy requirements from purchase history alone."
+    result = policy_monitor.monitor_policies(policies, records)
+    return policy_monitor.format_policy_monitor(result)
+
+
 def _purchase_splitting_context(workspace, question):
     """Review clustered sub-threshold orders against explicit approval limits."""
     text = str(question or "").casefold()
@@ -639,6 +669,9 @@ def _investigate(workspace, question, page_title):
     if maverick:
         verified_answer = (verified_answer + "\n\n" + maverick).strip()
     requisition_result = _requisition_intelligence_context(workspace, question)
+    policy_result = _policy_monitor_context(workspace, question)
+    if policy_result:
+        verified_answer = (verified_answer + "\\n\\n" + policy_result).strip()
     if requisition_result:
         verified_answer = (verified_answer + "\n\n" + requisition_result).strip()
     splitting = _purchase_splitting_context(workspace, question)
