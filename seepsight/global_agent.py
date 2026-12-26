@@ -24,6 +24,7 @@ from seepsight import (
     excess_stock,
     stockout_risk,
     demand_forecasting,
+    reorder_optimisation,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -735,6 +736,32 @@ def _demand_forecasting_context(workspace, question):
     return demand_forecasting.format_demand_forecast(result)
 
 
+
+def _reorder_optimisation_context(workspace, question):
+    """Plan replenishment only from company stock, usage and explicit policy evidence."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(reorder optimisation|reorder optimization|reorder recommendation|reorder point|when should we reorder|how much should we reorder|replenishment planning)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Reorder optimisation requires inventory, dated usage and company replenishment-policy records; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    stock = next((frame for frame in (
+        supplemental.get("inventory"), supplemental.get("stock"),
+        workspace.get("inventory"), workspace.get("stock"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    usage = next((frame for frame in (
+        supplemental.get("inventory_transactions"), supplemental.get("stock_issues"),
+        supplemental.get("usage"), supplemental.get("consumption"),
+        workspace.get("inventory_transactions"), workspace.get("stock_issues"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if stock is None or usage is None:
+        return "Reorder planning is inconclusive: separate stock and dated consumption records are required."
+    result = reorder_optimisation.optimise_reorder(stock, usage)
+    return reorder_optimisation.format_reorder_optimisation(result)
+
+
+
 def _procurement_cycle_context(workspace, question):
     """Measure observed procurement stage durations without assuming SLA targets."""
     text = str(question or "").casefold()
@@ -911,6 +938,9 @@ def _investigate(workspace, question, page_title):
     demand_forecast_result = _demand_forecasting_context(workspace, question)
     if demand_forecast_result:
         verified_answer = (verified_answer + "\n\n" + demand_forecast_result).strip()
+    reorder_result = _reorder_optimisation_context(workspace, question)
+    if reorder_result:
+        verified_answer = (verified_answer + "\n\n" + reorder_result).strip()
     cycle_time_result = _procurement_cycle_context(workspace, question)
     if cycle_time_result:
         verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
