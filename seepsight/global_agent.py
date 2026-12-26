@@ -38,6 +38,7 @@ from seepsight import (
     purchase_consolidation,
     procurement_maturity,
     intelligence_readiness,
+    procurement_performance_benchmark,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -471,6 +472,25 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+def _procurement_performance_benchmark_context(workspace, question):
+    """Compare explicit company metric cohorts on matching units and periods."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(procurement performance benchmark|benchmark procurement performance|compare supplier performance|internal supplier benchmark|performance peer comparison)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement performance benchmarking requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Procurement performance benchmarking is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    candidates = [supplemental.get("procurement_performance_metrics") if isinstance(supplemental, dict) else None,
+                  workspace.get("procurement_performance_metrics")]
+    frame = next((item for item in candidates if isinstance(item, pd.DataFrame) and not item.empty), None)
+    if frame is None:
+        return "No explicit company procurement_performance_metrics register is available. Supply entity, metric, value, unit and period fields; the agent will not infer benchmarks from unrelated tables."
+    result = procurement_performance_benchmark.benchmark_procurement_performance(frame)
+    return procurement_performance_benchmark.format_procurement_performance_benchmark(result)
+
 def _intelligence_readiness_context(workspace, question):
     """Score source-data readiness for procurement intelligence in company data."""
     text = str(question or "").casefold()
@@ -504,7 +524,7 @@ def _procurement_maturity_context(workspace, question):
 def _purchase_consolidation_context(workspace, question):
     """Compare explicit baseline and consolidated order-line scenarios."""
     text = str(question or "").casefold()
-    if not re.search(r"\b(purchase consolidation|consolidate purchases|consolidate orders|order consolidation|bulk buying scenario)\\b", text):
+    if not re.search(r"\b(purchase consolidation|consolidate purchases|consolidate orders|order consolidation|bulk buying scenario)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Purchase consolidation simulation requires explicit company scenario inputs; shared demo records are not used."
@@ -524,7 +544,7 @@ def _purchase_consolidation_context(workspace, question):
 def _price_increase_impact_context(workspace, question):
     """Estimate the impact of explicit proposed price changes in company records."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(price increase impact|impact of price increase|supplier price increase|price rise impact|price change scenario)\\b", text):
+    if not re.search(r"\b(price increase impact|impact of price increase|supplier price increase|price rise impact|price change scenario)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Price increase impact analysis requires explicit company price-change inputs; shared demo records are not used."
@@ -544,7 +564,7 @@ def _price_increase_impact_context(workspace, question):
 def _supplier_switch_simulator_context(workspace, question):
     """Compare explicit incumbent and alternative supplier records for company data."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(supplier switching|switch supplier|supplier switch simulator|compare switching suppliers|alternative supplier scenario)\\b", text):
+    if not re.search(r"\b(supplier switching|switch supplier|supplier switch simulator|compare switching suppliers|alternative supplier scenario)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Supplier switching simulation requires explicit company supplier options; shared demo records are not used."
@@ -1124,6 +1144,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    performance_benchmark_result = _procurement_performance_benchmark_context(workspace, question)
+    if performance_benchmark_result:
+        verified_answer = (verified_answer + "\n\n" + performance_benchmark_result).strip()
     intelligence_readiness_result = _intelligence_readiness_context(workspace, question)
     if intelligence_readiness_result:
         verified_answer = (verified_answer + "\n\n" + intelligence_readiness_result).strip()
