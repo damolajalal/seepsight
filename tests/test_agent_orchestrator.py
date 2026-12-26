@@ -1,4 +1,4 @@
-from seepsight.agent_orchestrator import build_investigation_plan, format_plan_for_context
+from seepsight.agent_orchestrator import (build_investigation_plan, format_plan_for_context, validate_investigation_plan)
 
 
 def test_plans_multiple_read_only_capabilities_in_bounded_order():
@@ -58,3 +58,30 @@ def test_jira_action_uses_approval_gated_registered_tool():
     action = plan["steps"][-1]
     assert action["tool_name"] == "create_jira_follow_up"
     assert get_tool_spec(action["tool_name"])["requires_approval"] is True
+
+
+def test_generated_plan_passes_pre_execution_validation():
+    plan = build_investigation_plan("Investigate price trends and exposure", "Analysis",
+                                    {"company_id": "C1"})
+    result = validate_investigation_plan(plan)
+    assert result["valid"] is True
+    assert result["errors"] == []
+
+
+def test_plan_validation_rejects_unregistered_tool():
+    plan = build_investigation_plan("Review findings", "Findings", {"company_id": "C1"})
+    plan["steps"][0]["tool_name"] = "unregistered_action"
+    result = validate_investigation_plan(plan)
+    assert result["valid"] is False
+    assert any("unregistered tool" in error for error in result["errors"])
+
+
+def test_plan_validation_rejects_write_tool_without_approval_gate():
+    plan = build_investigation_plan("Create a Jira investigation", "Findings",
+                                    {"company_id": "C1"})
+    action = plan["steps"][-1]
+    action["execution"] = "deterministic_read_only"
+    action["status"] = "planned"
+    result = validate_investigation_plan(plan)
+    assert result["valid"] is False
+    assert any("bypasses its approval gate" in error for error in result["errors"])
