@@ -46,6 +46,7 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
     evidence_rows = []
     gaps = []
     evidence_valid = isinstance(evidence, pd.DataFrame) and not evidence.empty and "finding_id" in evidence.columns
+    matched_count = 0
     if evidence_valid:
         evidence = evidence.copy()
         evidence["finding_id"] = evidence["finding_id"].astype("string").str.strip()
@@ -53,18 +54,18 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
         matched_evidence = evidence[evidence["finding_id"].isin(finding_register["finding_id"])]
         matched_count = len(matched_evidence)
         for _, row in matched_evidence.head(max(1, int(max_evidence_rows))).iterrows():
-                reference = next((row.get(field) for field in identifier_fields
-                                  if pd.notna(row.get(field)) and str(row.get(field)).strip()), None)
-                if reference is None:
-                    continue
-                evidence_rows.append({
-                    "finding_id": str(row["finding_id"]), "evidence_reference": str(reference).strip(),
-                    "source_table": row.get("source_table") if "source_table" in evidence.columns else None,
-                    "evidence_type": row.get("evidence_type") if "evidence_type" in evidence.columns else None,
-                    "source_date": row.get("source_date") if "source_date" in evidence.columns else (
-                        row.get("date") if "date" in evidence.columns else None),
-                    "description": row.get("description") if "description" in evidence.columns else None,
-                })
+            reference = next((row.get(field) for field in identifier_fields
+                              if pd.notna(row.get(field)) and str(row.get(field)).strip()), None)
+            if reference is None:
+                continue
+            evidence_rows.append({
+                "finding_id": str(row["finding_id"]), "evidence_reference": str(reference).strip(),
+                "source_table": row.get("source_table") if "source_table" in evidence.columns else None,
+                "evidence_type": row.get("evidence_type") if "evidence_type" in evidence.columns else None,
+                "source_date": row.get("source_date") if "source_date" in evidence.columns else (
+                    row.get("date") if "date" in evidence.columns else None),
+                "description": row.get("description") if "description" in evidence.columns else None,
+            })
     evidence_register = pd.DataFrame(evidence_rows, columns=evidence_columns)
     linked_ids = set(evidence_register["finding_id"].astype(str)) if not evidence_register.empty else set()
     for finding_id in finding_register["finding_id"].astype(str):
