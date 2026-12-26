@@ -43,6 +43,7 @@ from seepsight import (
     management_action_tracker,
     investigation_history,
     procurement_performance_report,
+    savings_opportunity_tracker,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -480,6 +481,25 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _savings_opportunity_tracker_context(workspace, question):
+    """Track recorded savings opportunities without treating estimates as realised."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(savings opportunity tracker|track savings opportunities|savings pipeline|savings opportunity status)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Savings opportunity tracking requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Savings opportunity tracking is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    candidates = [supplemental.get("savings_opportunities") if isinstance(supplemental, dict) else None,
+                  workspace.get("savings_opportunities")]
+    frame = next((item for item in candidates if isinstance(item, pd.DataFrame)), None)
+    if frame is None:
+        return "No company savings_opportunities register is available. The agent will not invent opportunity values or realised savings."
+    result = savings_opportunity_tracker.track_savings_opportunities(frame)
+    return savings_opportunity_tracker.format_savings_opportunity_tracker(result)
 
 def _procurement_performance_report_context(workspace, question):
     """Build a descriptive KPI report from the explicit company metric register."""
@@ -1222,6 +1242,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    savings_opportunity_result = _savings_opportunity_tracker_context(workspace, question)
+    if savings_opportunity_result:
+        verified_answer = (verified_answer + "\n\n" + savings_opportunity_result).strip()
     performance_report_result = _procurement_performance_report_context(workspace, question)
     if performance_report_result:
         verified_answer = (verified_answer + "\n\n" + performance_report_result).strip()
