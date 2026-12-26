@@ -36,6 +36,7 @@ from seepsight import (
     supplier_switch_simulator,
     price_increase_impact,
     purchase_consolidation,
+    procurement_maturity,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -467,10 +468,26 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+def _procurement_maturity_context(workspace, question):
+    """Assess procurement data-evidence coverage for the authenticated company workspace."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(procurement maturity|maturity assessment|procurement maturity assessment|procurement maturity score)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement maturity assessment requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Procurement maturity assessment is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    tables = dict(supplemental) if isinstance(supplemental, dict) else {}
+    tables.update({key: value for key, value in workspace.items() if isinstance(value, pd.DataFrame)})
+    result = procurement_maturity.assess_procurement_maturity(tables)
+    return procurement_maturity.format_procurement_maturity(result)
+
 def _purchase_consolidation_context(workspace, question):
     """Compare explicit baseline and consolidated order-line scenarios."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(purchase consolidation|consolidate purchases|consolidate orders|order consolidation|bulk buying scenario)\\b", text):
+    if not re.search(r"\b(purchase consolidation|consolidate purchases|consolidate orders|order consolidation|bulk buying scenario)\\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Purchase consolidation simulation requires explicit company scenario inputs; shared demo records are not used."
@@ -1090,9 +1107,12 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    procurement_maturity_result = _procurement_maturity_context(workspace, question)
+    if procurement_maturity_result:
+        verified_answer = (verified_answer + "\n\n" + procurement_maturity_result).strip()
     purchase_consolidation_result = _purchase_consolidation_context(workspace, question)
     if purchase_consolidation_result:
-        verified_answer = (verified_answer + "\\n\\n" + purchase_consolidation_result).strip()
+        verified_answer = (verified_answer + "\n\n" + purchase_consolidation_result).strip()
     price_impact_result = _price_increase_impact_context(workspace, question)
     if price_impact_result:
         verified_answer = (verified_answer + "\n\n" + price_impact_result).strip()
