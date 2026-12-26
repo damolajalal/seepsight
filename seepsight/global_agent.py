@@ -19,6 +19,7 @@ from seepsight import (
     contract_renewal_alerts,
     approval_limit_monitor,
     procurement_cycle_time,
+    inventory_ageing,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -618,6 +619,28 @@ def _contract_intelligence_context(workspace, question):
     return contract_intelligence.format_contract_intelligence(result)
 
 
+def _inventory_ageing_context(workspace, question):
+    """Measure stock age from lot receipt dates, never from PO or snapshot dates."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(inventory ageing|inventory aging|stock ageing|stock aging|age of inventory|ageing of stock)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Inventory ageing requires dated stock records from the active company workspace; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    inventory = next((
+        frame for frame in (
+            supplemental.get("inventory"), supplemental.get("stock_lots"),
+            supplemental.get("inventory_lots"), workspace.get("inventory"),
+            workspace.get("stock_lots"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if inventory is None:
+        return "Inventory ageing is inconclusive: no company inventory or stock-lot table is available."
+    result = inventory_ageing.analyse_inventory_ageing(inventory)
+    return inventory_ageing.format_inventory_ageing(result)
+
+
 def _procurement_cycle_context(workspace, question):
     """Measure observed procurement stage durations without assuming SLA targets."""
     text = str(question or "").casefold()
@@ -779,6 +802,9 @@ def _investigate(workspace, question, page_title):
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
+    inventory_age_result = _inventory_ageing_context(workspace, question)
+    if inventory_age_result:
+        verified_answer = (verified_answer + "\n\n" + inventory_age_result).strip()
     cycle_time_result = _procurement_cycle_context(workspace, question)
     if cycle_time_result:
         verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
