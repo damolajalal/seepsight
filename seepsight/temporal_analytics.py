@@ -502,11 +502,23 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         if market_region_col and company_region_col:
             market["_region_key"] = market[market_region_col].astype("string").str.strip().str.casefold()
             company["_region_key"] = company[company_region_col].astype("string").str.strip().str.casefold()
+            for frame in (market, company):
+                frame["_region_key"] = frame["_region_key"].replace(
+                    {"": pd.NA, "nan": pd.NA, "none": pd.NA, "<na>": pd.NA}
+                )
             keys.append("_region_key")
         if market_grade_col and company_grade_col:
             market["_grade_key"] = market[market_grade_col].astype("string").str.strip().str.casefold()
             company["_grade_key"] = company[company_grade_col].astype("string").str.strip().str.casefold()
+            for frame in (market, company):
+                frame["_grade_key"] = frame["_grade_key"].replace(
+                    {"": pd.NA, "nan": pd.NA, "none": pd.NA, "<na>": pd.NA}
+                )
             keys.append("_grade_key")
+        # A missing region or grade is not a wildcard and cannot establish
+        # comparability with another observation.
+        company = company.dropna(subset=keys)
+        market = market.dropna(subset=keys)
 
         company_group = company.groupby(keys, dropna=False).agg(
             company_value=("_weighted_value", "sum"), company_quantity=("_quantity", "sum")
