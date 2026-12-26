@@ -1,0 +1,48 @@
+import pandas as pd
+
+from seepsight.management_action_tracker import track_management_actions
+
+
+def test_tracks_status_and_explicit_overdue_dates():
+    actions = pd.DataFrame([
+        {"action_id":"A1","action":"Review duplicate invoice","status":"open","due_date":"2026-01-01","owner":"Team"},
+        {"action_id":"A2","action":"Confirm receipt","status":"completed","due_date":"2025-12-01"},
+        {"action_id":"A3","action":"Obtain quote","status":"in_progress","due_date":"2026-02-01"},
+    ])
+    result = track_management_actions(actions, as_of_date="2026-01-15")
+    assert result["metrics"]["overdue"] == 1
+    assert result["metrics"]["completed"] == 1
+    assert result["table"].iloc[0]["action_id"] == "A1"
+
+
+def test_missing_due_date_is_not_assumed_overdue():
+    actions = pd.DataFrame([{"action_id":"A1","action":"Follow up","status":"open"}])
+    result = track_management_actions(actions, as_of_date="2026-01-15")
+    assert result["metrics"]["overdue"] == 0
+    assert result["table"].iloc[0]["due_date_status"] == "No recorded due date"
+
+
+def test_unknown_status_and_duplicate_ids_are_withheld():
+    actions = pd.DataFrame([
+        {"action_id":"A1","action":"One","status":"open"},
+        {"action_id":"A1","action":"Duplicate","status":"open"},
+        {"action_id":"A2","action":"Other","status":"maybe"},
+    ])
+    result = track_management_actions(actions, as_of_date="2026-01-15")
+    assert result["table"].empty
+    assert result["metrics"]["withheld"] == 3
+
+
+def test_missing_action_register_does_not_invent_actions():
+    result = track_management_actions(pd.DataFrame())
+    assert result["metrics"]["total"] == 0
+    assert "cannot be assessed" in result["summary"]
+
+
+def test_completed_and_cancelled_actions_are_not_overdue():
+    actions = pd.DataFrame([
+        {"action_id":"A1","action":"Done","status":"completed","due_date":"2025-01-01"},
+        {"action_id":"A2","action":"Stopped","status":"cancelled","due_date":"2025-01-01"},
+    ])
+    result = track_management_actions(actions, as_of_date="2026-01-01")
+    assert result["metrics"]["overdue"] == 0
