@@ -39,6 +39,7 @@ from seepsight import (
     procurement_maturity,
     intelligence_readiness,
     procurement_performance_benchmark,
+    audit_evidence_pack,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -472,6 +473,21 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _audit_evidence_pack_context(workspace, question):
+    """Assemble a source-linked evidence register from company findings."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(audit evidence pack|evidence pack|audit pack|evidence bundle)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Audit evidence pack assembly requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Audit evidence pack assembly is unavailable because a company workspace could not be confirmed."
+    findings = workspace.get("findings")
+    evidence = workspace.get("evidence")
+    result = audit_evidence_pack.build_audit_evidence_pack(findings, evidence)
+    return audit_evidence_pack.format_audit_evidence_pack(result)
 
 def _procurement_performance_benchmark_context(workspace, question):
     """Compare explicit company metric cohorts on matching units and periods."""
@@ -1144,6 +1160,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    audit_evidence_pack_result = _audit_evidence_pack_context(workspace, question)
+    if audit_evidence_pack_result:
+        verified_answer = (verified_answer + "\n\n" + audit_evidence_pack_result).strip()
     performance_benchmark_result = _procurement_performance_benchmark_context(workspace, question)
     if performance_benchmark_result:
         verified_answer = (verified_answer + "\n\n" + performance_benchmark_result).strip()
