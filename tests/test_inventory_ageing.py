@@ -25,7 +25,7 @@ class InventoryAgeingTests(unittest.TestCase):
         ])
         result = analyse_inventory_ageing(inventory, as_of="2026-06-30")
         self.assertEqual(result["metrics"]["measured_records"], 0)
-        self.assertIn("snapshot dates and PO dates are not substitutes", result["summary"].casefold())
+        self.assertIn("snapshot dates and po dates are not substitutes", result["summary"].casefold())
 
     def test_missing_future_and_invalid_evidence_are_separate(self):
         inventory = pd.DataFrame([
