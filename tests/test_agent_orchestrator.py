@@ -94,3 +94,14 @@ def test_page_context_selects_relevant_capability_for_underspecified_question():
                                       {"company_id": "C1"})
     assert findings["steps"][0]["capability"] == "findings_investigation"
     assert prices["steps"][0]["capability"] == "price_intelligence"
+
+
+def test_savings_and_audit_requests_route_to_their_registered_tools():
+    savings = build_investigation_plan("Review the savings opportunity pipeline", "Overview",
+                                       {"company_id": "C1"})
+    audit = build_investigation_plan("Prepare an audit evidence pack", "Findings",
+                                     {"company_id": "C1"})
+    assert savings["steps"][0]["tool_name"] == "find_savings_opportunities"
+    assert audit["steps"][0]["tool_name"] == "generate_audit_evidence_pack"
+    assert validate_investigation_plan(savings)["valid"]
+    assert validate_investigation_plan(audit)["valid"]
