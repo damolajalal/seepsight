@@ -155,6 +155,8 @@ class GlobalAgentTests(unittest.TestCase):
              patch.object(global_agent.workspace_module, "cases", return_value={}), \
              patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context",
                           return_value="Company evidence context"), \
+             patch.object(global_agent.semantic_retrieval, "semantic_rank_context",
+                          side_effect=lambda question, context: context) as semantic_rank, \
              patch.object(global_agent.procurement_memory, "get_company_memory",
                           return_value=[{"category": "policy", "statement": "Two approvals required.",
                                          "source_ids": ["POL-1"], "confidence": 0.9,
@@ -166,6 +168,7 @@ class GlobalAgentTests(unittest.TestCase):
             result = global_agent._investigate(
                 workspace, "Why is this order flagged?", "Findings"
             )
+        semantic_rank.assert_called_once()
         self.assertIn("AI agent investigation", result["answer"])
         self.assertIn("Verified: one affected PO.", result["answer"])
         self.assertIn("Evidence references", result["answer"])
@@ -190,6 +193,8 @@ class GlobalAgentTests(unittest.TestCase):
              patch.object(global_agent.workspace_module, "cases", return_value={}), \
              patch.object(global_agent.hybrid_retrieval, "retrieve_workspace_context",
                           return_value="Current evidence"), \
+             patch.object(global_agent.semantic_retrieval, "semantic_rank_context",
+                          side_effect=lambda question, context: context), \
              patch.object(global_agent.procurement_memory, "get_company_memory",
                           side_effect=RuntimeError("memory store unavailable")), \
              patch.object(global_agent.nvidia_nim, "answer_question",
