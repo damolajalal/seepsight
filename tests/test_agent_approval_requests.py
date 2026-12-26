@@ -99,7 +99,7 @@ def test_review_agent_approval_request_is_owner_only_and_one_way():
         )
 
     assert result == {"request_id": "request-1", "status": "approved"}
-    updates = reference.update.call_args.args[0]
+    updates = transaction.update.call_args.args[1]
     assert updates["status"] == "approved"
     assert updates["reviewer_uid"] == "owner-1"
     audit.assert_called_once()
@@ -143,5 +143,5 @@ def test_expired_approval_request_cannot_be_approved():
             "company-1", "request-1", "approve"
         )
     assert result["status"] == "expired"
-    reference.update.assert_called_once()
-    assert reference.update.call_args.args[0]["status"] == "expired"
+    transaction.update.assert_called_once()
+    assert transaction.update.call_args.args[1]["status"] == "expired"
