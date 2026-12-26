@@ -172,5 +172,19 @@ class ProcurementMemoryTests(unittest.TestCase):
         ref.update.assert_not_called()
 
 
+    def test_pending_memory_retrieval_returns_only_pending_records(self):
+        snapshots = [
+            MagicMock(to_dict=lambda: {"memory_id": "pending-1", "status": "pending_review"}),
+            MagicMock(to_dict=lambda: {"memory_id": "active-1", "status": "active"}),
+        ]
+        company = MagicMock()
+        company.collection.return_value.where.return_value = "query"
+        with patch.object(procurement_memory.firestore_db, "_company_ref", return_value=company), patch.object(
+            procurement_memory.firestore_db, "_stream_query_pages", return_value=iter(snapshots)
+        ):
+            result = procurement_memory.get_pending_company_memory("company-a")
+        self.assertEqual([item["memory_id"] for item in result], ["pending-1"])
+
+
 if __name__ == "__main__":
     unittest.main()
