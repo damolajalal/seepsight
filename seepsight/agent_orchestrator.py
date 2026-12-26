@@ -30,6 +30,10 @@ CAPABILITIES = (
      "Summarise recorded procurement performance and evidence coverage."),
     ("action_monitoring", r"\b(action tracker|overdue|open action|action status|alerts?)\b",
      "Review recorded action statuses, due dates and review alerts."),
+    ("savings_opportunity", r"\b(savings opportunity|savings pipeline|find savings|savings tracker)\b",
+     "Review explicitly recorded savings opportunities and distinguish estimates from realised values."),
+    ("audit_evidence", r"\b(audit evidence|evidence pack|audit pack)\b",
+     "Assemble source-linked audit evidence and identify missing records."),
 )
 
 APPROVAL_PATTERNS = (
@@ -57,6 +61,8 @@ def build_investigation_plan(question: str, page_title: str = "",
         "findings_investigation": "investigate_finding",
         "performance_reporting": "generate_management_report",
         "action_monitoring": "monitor_open_actions",
+        "savings_opportunity": "find_savings_opportunities",
+        "audit_evidence": "generate_audit_evidence_pack",
         "general_procurement_analysis": "scan_procurement_risks",
     }
     capabilities = [
