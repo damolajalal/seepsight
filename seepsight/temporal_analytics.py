@@ -901,10 +901,23 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     message = "Commodity seasonal metrics are missing; the source needs dated product records and delivery/issue measures."
                     return (finish(message) if finish else {"answer": message, "table": None})
                 frame["_calendar_month"] = frame["_period"].dt.month
+                # A product label can be reused across categories. Keep those
+                # histories distinct so unlike commodities do not create a false
+                # recurring peak when their monthly records are combined.
+                category_col = _column(frame, ("category", "product_category", "commodity_category"))
+                seasonal_key = "_seasonal_entity_key"
+                frame[seasonal_key] = frame[entity_col].astype(str)
+                group_dimensions = [entity_col]
+                if category_col and category_col != entity_col:
+                    frame[seasonal_key] = (
+                        frame[entity_col].astype(str) + " [" + frame[category_col].fillna("Not recorded").astype(str) + "]"
+                    )
+                    group_dimensions.append(category_col)
+                group_dimensions.append("_calendar_month")
                 if "orders" in frame.columns and ("rate" in label or "signal" in label or "days" in label):
                     frame["_metric_weight"] = _number(frame, "orders").where(frame["_metric"].notna(), 0).fillna(0)
                     frame["_weighted_metric"] = frame["_metric"].fillna(0) * frame["_metric_weight"]
-                    grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
+                    grouped = frame.groupby(group_dimensions).agg(
                         weighted_total=("_weighted_metric", "sum"),
                         metric_weight=("_metric_weight", "sum"),
                         years=("_period", lambda s: s.dt.year.nunique()),
@@ -913,21 +926,29 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     grouped["metric"] = grouped["weighted_total"] / grouped["metric_weight"].replace(0, float("nan"))
                     grouped = grouped.drop(columns=["weighted_total", "metric_weight"])
                 else:
-                    grouped = frame.groupby([entity_col, "_calendar_month"]).agg(
+                    grouped = frame.groupby(group_dimensions).agg(
                         metric=("_metric", "mean"),
                         years=("_period", lambda s: s.dt.year.nunique()),
                         orders=("orders", "sum") if "orders" in frame else ("_metric", "size"),
                     ).reset_index()
-                peak_year_counts = _recurring_peak_year_counts(frame, entity_col)
+                peak_year_counts = _recurring_peak_year_counts(frame, seasonal_key)
                 grouped["years"] = grouped.apply(
-                    lambda row: peak_year_counts.get((row[entity_col], int(row["_calendar_month"])), 0),
+                    lambda row: peak_year_counts.get((
+                        row[seasonal_key] if seasonal_key in grouped.columns
+                        else str(row[entity_col]), int(row["_calendar_month"])
+                    ), 0),
                     axis=1,
                 )
                 grouped = grouped.sort_values("metric", ascending=False)
-                table = grouped.rename(columns={
+                rename_columns = {
                     entity_col: "Commodity / product", "_calendar_month": "Calendar month",
                     "metric": label.title(), "years": "Years observed", "orders": "Orders",
-                }).head(15)
+                }
+                if category_col and category_col != entity_col:
+                    rename_columns[category_col] = "Category"
+                table = grouped.rename(columns=rename_columns).drop(
+                    columns=[seasonal_key], errors="ignore"
+                ).head(15)
                 top = table.iloc[0]
                 month_name = pd.Timestamp(2000, int(top["Calendar month"]), 1).strftime("%B")
                 observed = _format_metric(top[label.title()], label, currency)
