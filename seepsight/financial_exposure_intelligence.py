@@ -21,8 +21,8 @@ def analyse_financial_exposure(findings: pd.DataFrame) -> dict:
     if "finding_id" not in findings.columns:
         return {"summary": "Potential exposure analysis withheld: finding_id is required to prevent duplicate counting.",
                 "table": empty, "metrics": {"findings": 0, "valued_findings": 0, "unvalued_findings": 0, "withheld": len(findings)}}
-    amount_field = next((field for field in AMOUNT_FIELDS if field in findings.columns), None)
-    if amount_field is None or "currency" not in findings.columns:
+    amount_fields = [field for field in AMOUNT_FIELDS if field in findings.columns]
+    if not amount_fields or "currency" not in findings.columns:
         return {"summary": "Potential exposure analysis withheld: no explicit exposure field and currency are both available.",
                 "table": empty, "metrics": {"findings": int(findings["finding_id"].nunique()),
                                              "valued_findings": 0, "unvalued_findings": int(len(findings)),
@@ -30,14 +30,16 @@ def analyse_financial_exposure(findings: pd.DataFrame) -> dict:
     frame = findings.copy()
     frame["finding_id"] = frame["finding_id"].astype("string").str.strip()
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper()
-    raw_amount = frame[amount_field].copy()
-    frame[amount_field] = pd.to_numeric(frame[amount_field], errors="coerce")
+    raw_amount = frame[amount_fields[0]].copy()
+    for field in amount_fields[1:]:
+        raw_amount = raw_amount.combine_first(frame[field])
+    frame["_parsed_amount"] = pd.to_numeric(raw_amount, errors="coerce")
     valid_id = frame["finding_id"].notna() & frame["finding_id"].ne("")
     duplicates = frame["finding_id"].duplicated(keep=False) & valid_id
     withheld = int(duplicates.sum() + (~valid_id).sum())
     frame = frame.loc[valid_id & ~duplicates].copy()
     raw_amount = raw_amount.loc[frame.index]
-    frame["_amount"] = frame[amount_field]
+    frame["_amount"] = frame["_parsed_amount"]
     invalid_numeric = raw_amount.notna() & frame["_amount"].isna()
     finite = frame["_amount"].map(lambda value: pd.isna(value) or (float("-inf") < float(value) < float("inf")))
     bad = invalid_numeric | (frame["_amount"].notna() & (~finite | (frame["_amount"] < 0)))
