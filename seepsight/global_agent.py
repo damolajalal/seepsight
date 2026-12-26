@@ -44,6 +44,7 @@ from seepsight import (
     investigation_history,
     procurement_performance_report,
     savings_opportunity_tracker,
+    procurement_alerts,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -482,6 +483,26 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _procurement_alerts_context(workspace, question):
+    """Surface read-only review alerts from recorded findings and action due dates."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(procurement alerts|alerts centre|alert center|show alerts|review alerts|procurement alert centre)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement alerts require company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Procurement alerts are unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    actions = supplemental.get("management_actions") if isinstance(supplemental, dict) else None
+    if not isinstance(actions, pd.DataFrame):
+        actions = workspace.get("management_actions")
+    result = procurement_alerts.build_procurement_alerts(
+        workspace.get("findings"), actions,
+        as_of_date=pd.Timestamp.now(tz="Africa/Lagos").date()
+    )
+    return procurement_alerts.format_procurement_alerts(result)
 
 def _savings_opportunity_tracker_context(workspace, question):
     """Track recorded savings opportunities without treating estimates as realised."""
@@ -1242,6 +1263,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    procurement_alerts_result = _procurement_alerts_context(workspace, question)
+    if procurement_alerts_result:
+        verified_answer = (verified_answer + "\n\n" + procurement_alerts_result).strip()
     savings_opportunity_result = _savings_opportunity_tracker_context(workspace, question)
     if savings_opportunity_result:
         verified_answer = (verified_answer + "\n\n" + savings_opportunity_result).strip()
