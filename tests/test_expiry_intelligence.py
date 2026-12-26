@@ -26,7 +26,7 @@ class ExpiryIntelligenceTests(unittest.TestCase):
         ])
         result = analyse_expiry(inventory, as_of="2026-06-30")
         self.assertEqual(result["metrics"]["evaluated_lots"], 0)
-        self.assertIn("manufacture dates and PO dates are not expiry dates", result["summary"].casefold())
+        self.assertIn("manufacture dates and po dates are not expiry dates", result["summary"].casefold())
 
     def test_missing_expiry_and_invalid_quantity_are_separate(self):
         inventory = pd.DataFrame([
