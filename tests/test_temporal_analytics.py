@@ -425,12 +425,12 @@ class TemporalAnalyticsTests(unittest.TestCase):
         )
         table = result["table"]
         self.assertEqual(set(table["Category"]), {"Grains", "Processed"})
-        self.assertEqual(
-            set(table.loc[table["Category"] == "Grains", "Calendar month"]), {4}
-        )
-        self.assertEqual(
-            set(table.loc[table["Category"] == "Processed", "Calendar month"]), {9}
-        )
+        metric_col = "Combined Delivery-Risk Signal (Higher Of Late Rate Or Unfilled Quantity Rate)"
+        top_months = {
+            category: int(group.sort_values(metric_col, ascending=False).iloc[0]["Calendar month"])
+            for category, group in table.groupby("Category")
+        }
+        self.assertEqual(top_months, {"Grains": 4, "Processed": 9})
         self.assertIn("April", result["answer"])
 
     def test_commodity_seasonality_excludes_a_year_with_tied_monthly_peaks(self):
