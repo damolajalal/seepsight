@@ -265,3 +265,22 @@ def review_company_memory(company_id, memory_id, reviewer_uid, decision, note=""
          "reviewer_uid": reviewer_uid, "note_present": bool(note.strip())},
     )
     return {"memory_id": memory_id, "status": next_status, "decision": decision}
+
+
+def get_pending_company_memory(company_id, limit=100):
+    """List company-wide pending proposals for an authorised owner review screen."""
+    company_id = firestore_db._validate_id(company_id, "company_id")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= _MAX_RECORDS:
+        raise ValueError(f"limit must be between 1 and {_MAX_RECORDS}.")
+    company = firestore_db._company_ref(company_id)
+    query = company.collection("procurement_memory").where(
+        "status", "==", "pending_review"
+    )
+    records = []
+    for snapshot in firestore_db._stream_query_pages(query, page_size=limit):
+        item = snapshot.to_dict() or {}
+        if item.get("status") == "pending_review":
+            records.append(item)
+        if len(records) >= limit:
+            break
+    return records
