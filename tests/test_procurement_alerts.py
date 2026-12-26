@@ -44,3 +44,17 @@ def test_alerts_are_review_prompts_not_loss_claims_or_notifications():
         pd.DataFrame(), as_of_date="2026-01-15")
     assert "not proof of loss" in result["summary"]
     assert "No notifications" in result["summary"]
+
+
+def test_duplicate_finding_and_action_ids_are_withheld_from_alerts():
+    findings = pd.DataFrame([
+        {"finding_id": "F1", "severity": "high", "status": "open"},
+        {"finding_id": "F1", "severity": "low", "status": "closed"},
+    ])
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Review one", "status": "open", "due_date": "2026-01-01"},
+        {"action_id": "A1", "action": "Review other", "status": "blocked", "due_date": "2026-01-02"},
+    ])
+    result = build_procurement_alerts(findings, actions, as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 0
+    assert result["metrics"]["withheld"] == 4
