@@ -138,3 +138,39 @@ def format_plan_for_context(plan: dict) -> str:
     if plan.get("requires_approval"):
         lines.append("- Approval boundary: requested external/record-changing work is not executed; explicit approval is required.")
     return "\n".join(lines)
+
+
+def validate_investigation_plan(plan: dict) -> dict:
+    """Validate tool registration, bounded steps and autonomy boundaries before use."""
+    errors = []
+    if not isinstance(plan, dict):
+        return {"valid": False, "errors": ["Plan must be a dictionary."], "step_count": 0}
+    steps = plan.get("steps")
+    if not isinstance(steps, list) or not steps:
+        return {"valid": False, "errors": ["Plan must contain at least one step."], "step_count": 0}
+    if len(steps) > 6:
+        errors.append("Plan exceeds the maximum of five read-only steps plus one approval-gated action.")
+    action_steps = 0
+    for expected_number, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            errors.append(f"Step {expected_number} is not a valid object.")
+            continue
+        if step.get("step") != expected_number:
+            errors.append(f"Step numbering is not sequential at step {expected_number}.")
+        spec = get_tool_spec(step.get("tool_name"))
+        if spec is None:
+            errors.append(f"Step {expected_number} references an unregistered tool.")
+            continue
+        if spec.get("requires_approval"):
+            action_steps += 1
+            if step.get("execution") != "approval_required" or step.get("status") != "needs_approval":
+                errors.append(f"Step {expected_number} bypasses its approval gate.")
+        elif step.get("execution") != "deterministic_read_only":
+            errors.append(f"Step {expected_number} attempts non-read-only execution through an analytical tool.")
+        if not str(step.get("objective") or "").strip():
+            errors.append(f"Step {expected_number} has no objective.")
+    if action_steps > 1:
+        errors.append("A plan may contain at most one approval-gated action request.")
+    if bool(plan.get("requires_approval")) != bool(action_steps):
+        errors.append("Plan approval flag does not match its action steps.")
+    return {"valid": not errors, "errors": errors, "step_count": len(steps)}
