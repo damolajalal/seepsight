@@ -52,3 +52,11 @@ def test_potential_exposure_is_never_called_confirmed_loss():
     findings = pd.DataFrame([{"finding_id":"F1","exposure":25,"currency":"NGN"}])
     result = analyse_financial_exposure(findings)
     assert "not confirmed loss" in result["summary"]
+
+
+def test_row_level_legacy_fallback_when_preferred_field_is_blank():
+    findings = pd.DataFrame([{
+        "finding_id":"F1","potential_exposure":None,"leakage":40,"currency":"NGN"
+    }])
+    result = analyse_financial_exposure(findings)
+    assert result["table"].iloc[0]["potential_exposure"] == 40
