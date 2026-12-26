@@ -211,6 +211,32 @@ class GlobalAgentTests(unittest.TestCase):
         result = global_agent._stockout_risk_context(workspace, "Will we run out of stock?")
         self.assertIn("shared demo records are not used", result)
 
+    def test_demand_forecasting_uses_company_usage_history(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "stock_issues": pd.DataFrame([
+                    {"product_id": "P-1", "usage_date": "2026-01-05", "quantity_used": 30},
+                    {"product_id": "P-1", "usage_date": "2026-02-05", "quantity_used": 60},
+                    {"product_id": "P-1", "usage_date": "2026-03-05", "quantity_used": 90},
+                ]),
+            },
+        }
+        result = global_agent._demand_forecasting_context(
+            workspace, "Forecast demand for our products"
+        )
+        self.assertIn("three consecutive recorded months", result)
+
+    def test_demand_forecasting_excludes_shared_demo_records(self):
+        workspace = {
+            "demo_mode": True,
+            "stock_issues": pd.DataFrame([
+                {"product_id": "DEMO", "usage_date": "2026-01-01", "quantity_used": 10},
+            ]),
+        }
+        result = global_agent._demand_forecasting_context(workspace, "Forecast demand")
+        self.assertIn("shared demo records are not used", result)
+
     def test_procurement_cycle_analysis_uses_company_tables(self):
         workspace = {
             "demo_mode": False,
