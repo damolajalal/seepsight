@@ -1,0 +1,113 @@
+"""Deterministic planning and autonomy guardrails for the Seepsight agent.
+
+The planner proposes read-only analytical steps. It never executes external or
+record-changing actions; those require explicit approval in a separate workflow.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+
+CAPABILITIES = (
+    ("financial_exposure", r"\b(exposure|potential loss|financial risk|leakage)\b",
+     "Aggregate explicitly recorded potential exposure by finding and currency."),
+    ("supplier_performance", r"\b(supplier performance|supplier risk|supplier dependency|supplier concentration|supplier reliability)\b",
+     "Review recorded supplier performance and risk evidence."),
+    ("price_intelligence", r"\b(price|pricing|quote|commodity|price increase|price trend)\b",
+     "Analyse comparable recorded prices, quotes and price movements."),
+    ("inventory_intelligence", r"\b(inventory|stockout|stock out|reorder|expiry|expired|excess stock|ageing)\b",
+     "Assess recorded inventory, consumption and replenishment evidence."),
+    ("demand_intelligence", r"\b(demand|forecast|consumption|usage)\b",
+     "Analyse recorded demand and consumption history."),
+    ("policy_and_controls", r"\b(policy|approval|contract|compliance|control|authori[sz]ation)\b",
+     "Check explicit policy, approval and contract evidence."),
+    ("findings_investigation", r"\b(finding|investigat|evidence|discrepan|anomal|duplicate|overbill)\b",
+     "Investigate matching findings and their linked source evidence."),
+    ("performance_reporting", r"\b(report|performance|kpi|benchmark|maturity|readiness)\b",
+     "Summarise recorded procurement performance and evidence coverage."),
+    ("action_monitoring", r"\b(action tracker|overdue|open action|action status|alerts?)\b",
+     "Review recorded action statuses, due dates and review alerts."),
+)
+
+APPROVAL_PATTERNS = (
+    r"\b(create|open|raise|file)\b.{0,35}\b(jira|ticket|issue|investigation)\b",
+    r"\b(assign|reassign)\b.{0,30}\b(task|ticket|action|owner)\b",
+    r"\b(send|email|contact|notify)\b",
+    r"\b(approve|reject|submit|place|issue)\b.{0,35}\b(po|purchase order|payment|supplier)\b",
+    r"\b(change|update|edit|delete|modify)\b.{0,35}\b(record|contract|budget|supplier|purchase order|payment)\b",
+)
+
+
+def build_investigation_plan(question: str, page_title: str = "",
+                             workspace: dict[str, Any] | None = None) -> dict:
+    """Build a bounded, explainable plan without performing any actions."""
+    text = str(question or "").strip()
+    lowered = text.casefold()
+    requested_action = any(re.search(pattern, lowered) for pattern in APPROVAL_PATTERNS)
+    capabilities = [
+        {"capability": name, "objective": objective, "execution": "deterministic_read_only",
+         "status": "planned"}
+        for name, pattern, objective in CAPABILITIES
+        if re.search(pattern, lowered)
+    ]
+    if not capabilities:
+        capabilities = [{
+            "capability": "general_procurement_analysis",
+            "objective": "Answer from verified company workspace data and linked evidence.",
+            "execution": "deterministic_read_only",
+            "status": "planned",
+        }]
+    # Keep the plan bounded even for broad questions containing many keywords.
+    capabilities = capabilities[:5]
+    company_id = str((workspace or {}).get("company_id") or "").strip()
+    is_demo = bool((workspace or {}).get("demo_mode")) or str((workspace or {}).get("kind") or "").casefold() == "demo"
+    if is_demo:
+        access = "demo_read_only"
+    elif company_id:
+        access = "company_workspace_candidate"
+    else:
+        access = "unverified_workspace"
+    steps = []
+    for index, capability in enumerate(capabilities, start=1):
+        steps.append({
+            "step": index,
+            **capability,
+            "source_scope": "current_workspace_only",
+        })
+    if requested_action:
+        steps.append({
+            "step": len(steps) + 1,
+            "capability": "approval_gated_action",
+            "objective": "Prepare the requested external or record-changing action for explicit review.",
+            "execution": "approval_required",
+            "status": "needs_approval",
+            "source_scope": "authorised_integration_only",
+        })
+    return {
+        "objective": text[:1000],
+        "page_context": str(page_title or "")[:120],
+        "workspace_access": access,
+        "steps": steps,
+        "requires_approval": requested_action,
+        "execution_policy": "No external or record-changing action is executed by the planner.",
+    }
+
+
+def format_plan_for_context(plan: dict) -> str:
+    """Compact plan summary suitable for grounding the reasoning model."""
+    steps = plan.get("steps") if isinstance(plan, dict) else []
+    lines = [
+        "Agent investigation plan (planning only; verified calculations remain authoritative):",
+        f"- Objective: {plan.get('objective', '')}",
+        f"- Current page: {plan.get('page_context') or 'not supplied'}",
+        f"- Workspace access classification: {plan.get('workspace_access', 'unverified_workspace')}",
+    ]
+    for step in steps or []:
+        lines.append(
+            f"- Step {step.get('step')}: {step.get('objective')} "
+            f"[{step.get('execution')}; {step.get('status')}]"
+        )
+    if plan.get("requires_approval"):
+        lines.append("- Approval boundary: requested external/record-changing work is not executed; explicit approval is required.")
+    return "\n".join(lines)
