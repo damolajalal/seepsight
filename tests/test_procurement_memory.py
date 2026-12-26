@@ -102,3 +102,75 @@ class ProcurementMemoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_proposal_is_pending_and_never_written_as_confirmed(self):
+        ref = MagicMock()
+        ref.get.return_value.exists = False
+        collection = MagicMock()
+        collection.document.return_value = ref
+        company = MagicMock()
+        company.collection.return_value = collection
+        with patch.object(procurement_memory.firestore_db, "_company_ref", return_value=company), patch.object(
+            procurement_memory.firestore_db, "_write_company_audit_event_to_ref"
+        ) as audit:
+            result = procurement_memory.propose_company_memory(
+                "company-a", _record(confirmed=False)
+            )
+        self.assertEqual(result["status"], "pending_review")
+        payload = ref.set.call_args.args[0]
+        self.assertFalse(payload["confirmed"])
+        self.assertEqual(payload["status"], "pending_review")
+        audit.assert_called_once()
+
+    def test_active_memory_proposal_is_not_downgraded(self):
+        ref = MagicMock()
+        ref.get.return_value.exists = True
+        ref.get.return_value.to_dict.return_value = {"status": "active"}
+        collection = MagicMock()
+        collection.document.return_value = ref
+        company = MagicMock()
+        company.collection.return_value = collection
+        with patch.object(procurement_memory.firestore_db, "_company_ref", return_value=company):
+            result = procurement_memory.propose_company_memory("company-a", _record())
+        self.assertTrue(result["already_confirmed"])
+        ref.set.assert_not_called()
+
+    def test_review_confirms_pending_memory_and_audits_reviewer(self):
+        ref = MagicMock()
+        ref.get.return_value.exists = True
+        ref.get.return_value.to_dict.return_value = {"status": "pending_review"}
+        collection = MagicMock()
+        collection.document.return_value = ref
+        company = MagicMock()
+        company.collection.return_value = collection
+        with patch.object(procurement_memory.firestore_db, "_company_ref", return_value=company), patch.object(
+            procurement_memory.firestore_db, "_write_company_audit_event_to_ref"
+        ) as audit:
+            result = procurement_memory.review_company_memory(
+                "company-a", "memory-1", "reviewer-1", "confirm", "Checked against policy."
+            )
+        self.assertEqual(result["status"], "active")
+        update = ref.update.call_args.args[0]
+        self.assertTrue(update["confirmed"])
+        self.assertEqual(update["reviewed_by"], "reviewer-1")
+        audit.assert_called_once()
+
+    def test_review_rejects_invalid_or_repeated_state_transitions(self):
+        with self.assertRaises(ValueError):
+            procurement_memory.review_company_memory(
+                "company-a", "memory-1", "reviewer-1", "publish"
+            )
+        ref = MagicMock()
+        ref.get.return_value.exists = True
+        ref.get.return_value.to_dict.return_value = {"status": "rejected"}
+        collection = MagicMock()
+        collection.document.return_value = ref
+        company = MagicMock()
+        company.collection.return_value = collection
+        with patch.object(procurement_memory.firestore_db, "_company_ref", return_value=company):
+            with self.assertRaises(ValueError):
+                procurement_memory.review_company_memory(
+                    "company-a", "memory-1", "reviewer-1", "confirm"
+                )
+        ref.update.assert_not_called()
