@@ -588,6 +588,20 @@ def create_agent_approval_request(company_id, request):
     return {"request_id": request_id, "status": "pending"}
 
 
+
+def get_company_agent_approval_request(company_id, request_id):
+    """Fetch one approval record under the caller's verified company boundary."""
+    request_id = _validate_id(request_id, "request_id")
+    company = _company_ref(company_id)
+    snapshot = company.collection("agent_approval_requests").document(request_id).get()
+    if not snapshot.exists:
+        return None
+    item = _denormalise_workspace_value(snapshot.to_dict() or {})
+    item.setdefault("request_id", snapshot.id)
+    return item
+
+
+
 def get_company_agent_approval_requests(company_id, limit=50):
     """List recent approval requests for the currently verified company."""
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
