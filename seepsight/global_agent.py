@@ -16,6 +16,7 @@ from seepsight import (
     requisition_intelligence,
     policy_monitor,
     contract_intelligence,
+    contract_renewal_alerts,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -567,6 +568,27 @@ def _requisition_intelligence_context(workspace, question):
 
 
 
+def _contract_renewal_context(workspace, question):
+    """Raise renewal-window alerts only from explicit contract notice settings."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(contract renewals?|renewal alerts?|renewal window|contracts? due for renewal)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Contract renewal monitoring requires the active company contract register; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    contracts = next((
+        frame for frame in (
+            supplemental.get("contracts"), supplemental.get("contract_register"),
+            workspace.get("contracts"), workspace.get("contract_register"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if contracts is None:
+        return "Contract renewal monitoring is inconclusive: no company contract register is available."
+    result = contract_renewal_alerts.monitor_contract_renewals(contracts)
+    return contract_renewal_alerts.format_renewal_alerts(result)
+
+
 def _contract_intelligence_context(workspace, question):
     """Review contract register validity and traceable PO links on explicit intent."""
     text = str(question or "").casefold()
@@ -697,6 +719,9 @@ def _investigate(workspace, question, page_title):
     if maverick:
         verified_answer = (verified_answer + "\n\n" + maverick).strip()
     requisition_result = _requisition_intelligence_context(workspace, question)
+    renewal_result = _contract_renewal_context(workspace, question)
+    if renewal_result:
+        verified_answer = (verified_answer + "\\n\\n" + renewal_result).strip()
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
