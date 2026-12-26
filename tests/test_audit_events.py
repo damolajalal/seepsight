@@ -61,3 +61,32 @@ class CompanyAuditEventTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_recent_audit_events_are_bounded_and_company_scoped(self):
+        company = MagicMock()
+        query = company.collection.return_value.order_by.return_value.limit.return_value
+        snapshot = MagicMock()
+        snapshot.id = "event-1"
+        snapshot.to_dict.return_value = {
+            "event_type": "agent.step_completed",
+            "resource_type": "agent_step",
+            "details": {"tool_name": "investigate_finding"},
+        }
+        query.stream.return_value = [snapshot]
+        with patch.object(firestore_db, "_company_ref", return_value=company):
+            events = firestore_db.get_company_audit_events("company-a", limit=25)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["event_id"], "event-1")
+        self.assertEqual(events[0]["event_type"], "agent.step_completed")
+        company.collection.assert_called_once_with("audit_events")
+        company.collection.return_value.order_by.assert_called_once_with(
+            "created_at", direction="DESCENDING"
+        )
+        company.collection.return_value.order_by.return_value.limit.assert_called_once_with(25)
+
+    def test_audit_event_retrieval_rejects_unbounded_limits(self):
+        for limit in (0, 501, True, "10"):
+            with self.subTest(limit=limit):
+                with self.assertRaises(ValueError):
+                    firestore_db.get_company_audit_events("company-a", limit=limit)
