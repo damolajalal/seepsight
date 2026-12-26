@@ -69,6 +69,7 @@ def build_investigation_plan(question: str, page_title: str = "",
     if not capabilities:
         capabilities = [{
             "capability": "general_procurement_analysis",
+            "tool_name": tool_for_capability["general_procurement_analysis"],
             "objective": "Answer from verified company workspace data and linked evidence.",
             "execution": "deterministic_read_only",
             "status": "planned",
