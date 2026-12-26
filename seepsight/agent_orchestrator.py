@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from seepsight.agent_tool_registry import get_tool_spec
+from seepsight.agent_tool_registry import check_tool_permission, get_tool_spec
+from seepsight.agent_execution_state import transition_agent_step
 
 
 CAPABILITIES = (
@@ -200,3 +201,38 @@ def validate_investigation_plan(plan: dict) -> dict:
     if bool(plan.get("requires_approval")) != bool(action_steps):
         errors.append("Plan approval flag does not match its action steps.")
     return {"valid": not errors, "errors": errors, "step_count": len(steps)}
+
+
+def preflight_agent_step(step: dict, workspace: dict,
+                         authenticated_company_id: str = "",
+                         authenticated_user_id: str = "",
+                         approval_granted: bool = False,
+                         authority_verified: bool = False) -> dict:
+    """Apply registry permissions and lifecycle guards without invoking a tool."""
+    permission = check_tool_permission(
+        step.get("tool_name"), workspace,
+        authenticated_company_id=authenticated_company_id,
+        authenticated_user_id=authenticated_user_id,
+        approval_granted=approval_granted,
+        authority_verified=authority_verified,
+    )
+    if permission.get("status") == "needs_approval":
+        transition = transition_agent_step(
+            step, "running", permission_status="needs_approval",
+            approval_granted=approval_granted,
+        )
+    elif permission.get("status") != "success":
+        transition = transition_agent_step(
+            step, "running", permission_status=permission.get("status"),
+            approval_granted=approval_granted,
+        )
+    else:
+        transition = transition_agent_step(
+            step, "running", permission_status="success",
+            approval_granted=approval_granted,
+        )
+    return {
+        "permission": permission,
+        "transition": transition,
+        "tool_invoked": False,
+    }
