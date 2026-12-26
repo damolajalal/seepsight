@@ -49,11 +49,9 @@ class GlobalAgentTests(unittest.TestCase):
                 }]),
             },
         }
-        with patch("seepsight.contract_renewal_alerts.pd.Timestamp.today") as today:
-            today.return_value.normalize.return_value = pd.Timestamp("2026-06-01")
-            result = global_agent._contract_renewal_context(
-                workspace, "Show contract renewal alerts"
-            )
+        result = global_agent._contract_renewal_context(
+            workspace, "Show contract renewal alerts", as_of="2026-06-01"
+        )
         self.assertIn("inside their explicitly configured renewal window", result)
 
     def test_contract_renewal_monitor_does_not_use_demo_records(self):
