@@ -614,5 +614,121 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertNotIn("must-not-appear", context)
 
 
+    def test_management_action_tracker_context_uses_explicit_company_register(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": False,
+            "supplemental_tables": {"management_actions": pd.DataFrame([{
+                "action_id": "ACT-1", "action": "Review supplier invoice",
+                "status": "open", "due_date": "2020-01-01",
+            }])},
+        }
+        result = global_agent._management_action_tracker_context(
+            workspace, "Show management action tracker"
+        )
+        self.assertIn("1 valid actions", result)
+        self.assertIn("overdue", result)
+
+    def test_investigation_history_context_uses_explicit_event_log(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": False,
+            "supplemental_tables": {"investigation_history": pd.DataFrame([{
+                "investigation_id": "INV-1", "finding_id": "F-1",
+                "event": "Evidence reviewed", "event_at": "2026-12-01T10:00:00Z",
+            }])},
+        }
+        result = global_agent._investigation_history_context(
+            workspace, "Show investigation timeline"
+        )
+        self.assertIn("1 recorded events", result)
+        self.assertIn("Evidence reviewed", result)
+
+    def test_procurement_performance_report_context_uses_explicit_kpi_register(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": False,
+            "supplemental_tables": {"procurement_performance_metrics": pd.DataFrame([{
+                "metric_name": "on_time_delivery", "metric_value": 92,
+                "unit": "percent", "period": "2026-Q4",
+            }])},
+        }
+        result = global_agent._procurement_performance_report_context(
+            workspace, "Generate procurement KPI report"
+        )
+        self.assertIn("1 valid metric observations", result)
+        self.assertIn("not targets, industry benchmarks", result)
+
+    def test_savings_opportunity_tracker_context_keeps_potential_and_realised_distinct(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": False,
+            "supplemental_tables": {"savings_opportunities": pd.DataFrame([{
+                "opportunity_id": "SAV-1", "title": "Consolidate stationery",
+                "status": "under review", "currency": "NGN",
+                "potential_value": 50000, "realised_value": None,
+            }])},
+        }
+        result = global_agent._savings_opportunity_tracker_context(
+            workspace, "Show savings opportunity tracker"
+        )
+        self.assertIn("1 valid opportunities", result)
+        self.assertIn("not confirmed savings", result)
+        self.assertIn("potential estimate", result)
+
+    def test_procurement_alerts_context_uses_company_findings_and_action_register(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": False,
+            "findings": pd.DataFrame([{
+                "finding_id": "F-1", "severity": "high", "status": "open",
+                "title": "Recorded discrepancy",
+            }]),
+            "supplemental_tables": {"management_actions": pd.DataFrame([{
+                "action_id": "ACT-1", "action": "Resolve discrepancy",
+                "status": "blocked", "due_date": "2020-01-01",
+            }])},
+        }
+        result = global_agent._procurement_alerts_context(
+            workspace, "Show procurement alerts"
+        )
+        self.assertIn("2 recorded review alerts", result)
+        self.assertIn("not proof of loss", result)
+
+    def test_financial_exposure_context_uses_potential_exposure_language(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": False,
+            "findings": pd.DataFrame([{
+                "finding_id": "F-1", "currency": "NGN",
+                "potential_exposure": 25000,
+            }]),
+        }
+        result = global_agent._financial_exposure_intelligence_context(
+            workspace, "Aggregate potential exposure by currency"
+        )
+        self.assertIn("NGN", result)
+        self.assertIn("not confirmed loss", result)
+
+    def test_new_tracker_contexts_exclude_shared_demo_workspaces(self):
+        workspace = {
+            "company_id": "co-1", "demo_mode": True,
+            "findings": pd.DataFrame([{
+                "finding_id": "F-1", "severity": "high", "status": "open",
+                "currency": "NGN", "potential_exposure": 500,
+            }]),
+            "management_actions": pd.DataFrame([{
+                "action_id": "ACT-1", "action": "Review", "status": "open",
+                "due_date": "2020-01-01",
+            }]),
+        }
+        cases = [
+            (global_agent._management_action_tracker_context, "Show management action tracker"),
+            (global_agent._investigation_history_context, "Show investigation timeline"),
+            (global_agent._procurement_performance_report_context, "Generate procurement KPI report"),
+            (global_agent._savings_opportunity_tracker_context, "Show savings opportunity tracker"),
+            (global_agent._procurement_alerts_context, "Show procurement alerts"),
+            (global_agent._financial_exposure_intelligence_context, "Aggregate potential exposure by currency"),
+        ]
+        for helper, question in cases:
+            with self.subTest(helper=helper.__name__):
+                result = helper(workspace, question)
+                self.assertIn("shared demo records are not used", result)
+
+
 if __name__ == "__main__":
     unittest.main()
