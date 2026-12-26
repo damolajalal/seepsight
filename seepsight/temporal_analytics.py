@@ -542,8 +542,17 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                 "convert currencies or assume different units or grades are equivalent."
             )
             return (finish(message) if finish else {"answer": message, "table": None})
-        latest_period = compared["_period"].max()
-        compared = compared[compared["_period"] == latest_period].copy()
+        # Select the latest common observation independently for each
+        # commodity/unit/currency/location/quality combination. A single
+        # global latest month would silently drop products with older but
+        # still valid matched evidence.
+        comparison_dimensions = [key for key in keys if key != "_period"]
+        compared["_latest_common_period"] = compared.groupby(
+            comparison_dimensions, dropna=False
+        )["_period"].transform("max")
+        compared = compared[
+            compared["_period"] == compared["_latest_common_period"]
+        ].copy()
         compared["Difference"] = compared["company_price"] - compared["market_price"]
         compared["Difference (%)"] = (
             compared["Difference"] / compared["market_price"].replace(0, float("nan")) * 100
@@ -551,7 +560,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         compared["Product"] = compared["_product_key"]
         compared["Unit"] = compared["_unit_key"]
         compared["Currency"] = compared["_currency_key"]
-        compared["Comparison month"] = latest_period
+        compared["Comparison month"] = compared["_period"]
         compared["Latest market observation"] = compared["latest_market_observation"].dt.strftime("%Y-%m-%d")
         compared = compared.rename(columns={
             "company_price": "Company average purchase price",
@@ -573,7 +582,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
         top = table.iloc[0]
         direction = "above" if top["Difference"] > 0 else ("below" if top["Difference"] < 0 else "in line with")
         message = (
-            f"For {top['Product']} in {latest_period}, the company's quantity-weighted recorded purchase price "
+            f"For {top['Product']} in {top['Comparison month']}, the company's quantity-weighted recorded purchase price "
             f"was {direction} the supplied external market reference by {top['Difference (%)']:+.1f}% "
             f"({top['Currency']} {top['Difference']:,.2f} per {top['Unit']}). "
             "This is a reference comparison, not proof of overpayment or savings: validate quality, "
