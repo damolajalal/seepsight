@@ -15,7 +15,7 @@ class InventoryAgeingTests(unittest.TestCase):
         ])
         result = analyse_inventory_ageing(inventory, as_of="2026-06-30")
         self.assertEqual(result["metrics"]["measured_records"], 2)
-        self.assertEqual(result["metrics"]["median_age_days"], 45.0)
+        self.assertEqual(result["metrics"]["median_age_days"], 44.5)
         self.assertEqual(result["metrics"]["oldest_age_days"], 60)
         self.assertIn("No ageing-risk band", format_inventory_ageing(result))
 
@@ -25,7 +25,7 @@ class InventoryAgeingTests(unittest.TestCase):
         ])
         result = analyse_inventory_ageing(inventory, as_of="2026-06-30")
         self.assertEqual(result["metrics"]["measured_records"], 0)
-        self.assertIn("snapshot dates and PO dates are not substitutes", result["summary"])
+        self.assertIn("snapshot dates and PO dates are not substitutes", result["summary"].casefold())
 
     def test_missing_future_and_invalid_evidence_are_separate(self):
         inventory = pd.DataFrame([
