@@ -105,3 +105,47 @@ def test_savings_and_audit_requests_route_to_their_registered_tools():
     assert audit["steps"][0]["tool_name"] == "generate_audit_evidence_pack"
     assert validate_investigation_plan(savings)["valid"]
     assert validate_investigation_plan(audit)["valid"]
+
+
+def test_preflight_starts_read_only_tool_only_for_matching_company_user():
+    from seepsight.agent_orchestrator import preflight_agent_step
+
+    plan = build_investigation_plan("Investigate findings", "Findings",
+                                    {"company_id": "C1"})
+    result = preflight_agent_step(plan["steps"][0], {"company_id": "C1"},
+                                  "C1", "U1")
+    assert result["permission"]["status"] == "success"
+    assert result["transition"]["status"] == "running"
+    assert result["tool_invoked"] is False
+
+
+def test_preflight_holds_jira_action_until_explicit_approval():
+    from seepsight.agent_orchestrator import preflight_agent_step
+
+    plan = build_investigation_plan("Create a Jira investigation", "Findings",
+                                    {"company_id": "C1"})
+    action = plan["steps"][-1]
+    pending = preflight_agent_step(action, {"company_id": "C1"}, "C1", "U1")
+    approved = preflight_agent_step(action, {"company_id": "C1"}, "C1", "U1",
+                                    approval_granted=True)
+    assert pending["permission"]["status"] == "needs_approval"
+    assert pending["transition"]["status"] == "needs_approval"
+    assert approved["transition"]["status"] == "running"
+    assert approved["tool_invoked"] is False
+
+
+def test_preflight_blocks_cross_company_and_payment_without_authority():
+    from seepsight.agent_orchestrator import preflight_agent_step
+
+    plan = build_investigation_plan("Create a Jira investigation", "Findings",
+                                    {"company_id": "C1"})
+    action = plan["steps"][-1]
+    cross_company = preflight_agent_step(action, {"company_id": "C1"}, "C2", "U1",
+                                         approval_granted=True)
+    payment_plan = build_investigation_plan("Approve this payment", "Overview",
+                                            {"company_id": "C1"})
+    payment = preflight_agent_step(payment_plan["steps"][-1], {"company_id": "C1"},
+                                   "C1", "U1", approval_granted=True)
+    assert cross_company["permission"]["status"] == "not_authorised"
+    assert payment["permission"]["status"] == "not_authorised"
+    assert payment["tool_invoked"] is False
