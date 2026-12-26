@@ -405,6 +405,34 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("only 1 year", result["answer"])
         self.assertIn("not evidence of a recurring", result["answer"])
 
+    def test_commodity_seasonality_keeps_same_product_categories_separate(self):
+        rows = []
+        for year in (2024, 2025):
+            for month in range(1, 13):
+                rows.append({
+                    "product": "Rice", "category": "Grains",
+                    "po_month": f"{year}-{month:02d}", "orders": 10,
+                    "late_rate": 0.50 if month == 4 else 0.02, "fill_rate": 0.98,
+                })
+                rows.append({
+                    "product": "Rice", "category": "Processed",
+                    "po_month": f"{year}-{month:02d}", "orders": 10,
+                    "late_rate": 0.40 if month == 9 else 0.01, "fill_rate": 0.99,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "Which commodity has a recurring seasonal delivery risk?"
+        )
+        table = result["table"]
+        self.assertEqual(set(table["Category"]), {"Grains", "Processed"})
+        self.assertEqual(
+            set(table.loc[table["Category"] == "Grains", "Calendar month"]), {4}
+        )
+        self.assertEqual(
+            set(table.loc[table["Category"] == "Processed", "Calendar month"]), {9}
+        )
+        self.assertIn("April", result["answer"])
+
     def test_commodity_seasonality_excludes_a_year_with_tied_monthly_peaks(self):
         rows = [
             {"product": "Rice", "po_month": f"{year}-{month:02d}", "orders": 10,
