@@ -1202,12 +1202,6 @@ def _investigate(workspace, question, page_title):
     plan_context = agent_orchestrator.format_plan_for_context(plan)
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
-    if plan.get("requires_approval"):
-        verified_answer = (
-            verified_answer
-            + "\\n\\n**Approval required before action.** "
-            + "The agent can prepare this request, but it has not created, assigned, sent, approved or modified anything."
-        ).strip()
     management_report = _management_report_context(workspace, question)
     if management_report:
         verified_answer = management_report
@@ -1342,6 +1336,12 @@ def _investigate(workspace, question, page_title):
         verified_answer = (verified_answer + "\n\n" + investigation_context).strip()
     reference_note = _evidence_reference_note(workspace, page_title)
     verified_answer = (verified_answer + "\n\n" + reference_note).strip() if reference_note else verified_answer
+    if plan.get("requires_approval"):
+        verified_answer = (
+            verified_answer
+            + "\n\n**Approval required before action.** "
+            + "The agent can prepare this request, but it has not created, assigned, sent, approved or modified anything."
+        ).strip()
     account = st.session_state.get("seepsight_auth")
     account = account if isinstance(account, dict) else {}
     authenticated_company_id = str(account.get("company_id") or "").strip()
