@@ -15,6 +15,7 @@ from seepsight import (
     demand_aggregation,
     requisition_intelligence,
     policy_monitor,
+    contract_intelligence,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -566,6 +567,33 @@ def _requisition_intelligence_context(workspace, question):
 
 
 
+def _contract_intelligence_context(workspace, question):
+    """Review contract register validity and traceable PO links on explicit intent."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(contract intelligence|contract register|contract coverage|contract validity|contract status|review contracts)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Contract intelligence requires the active company contract register; shared demo records are not used for this assessment."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    contracts = next((
+        frame for frame in (
+            supplemental.get("contracts"), supplemental.get("contract_register"),
+            workspace.get("contracts"), workspace.get("contract_register"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    orders = next((
+        frame for frame in (
+            workspace.get("purchase_orders"), workspace.get("orders"),
+            supplemental.get("purchase_orders"), supplemental.get("orders"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if contracts is None:
+        return "Contract intelligence is inconclusive: no company contract register is available."
+    result = contract_intelligence.analyse_contracts(contracts, orders)
+    return contract_intelligence.format_contract_intelligence(result)
+
+
 def _policy_monitor_context(workspace, question):
     """Evaluate configured company policy rules against company PO records."""
     text = str(question or "").casefold()
@@ -669,6 +697,9 @@ def _investigate(workspace, question, page_title):
     if maverick:
         verified_answer = (verified_answer + "\n\n" + maverick).strip()
     requisition_result = _requisition_intelligence_context(workspace, question)
+    contract_result = _contract_intelligence_context(workspace, question)
+    if contract_result:
+        verified_answer = (verified_answer + "\\n\\n" + contract_result).strip()
     policy_result = _policy_monitor_context(workspace, question)
     if policy_result:
         verified_answer = (verified_answer + "\\n\\n" + policy_result).strip()
