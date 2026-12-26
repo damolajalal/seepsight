@@ -30,23 +30,24 @@ def analyse_financial_exposure(findings: pd.DataFrame) -> dict:
     frame = findings.copy()
     frame["finding_id"] = frame["finding_id"].astype("string").str.strip()
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper()
+    raw_amount = frame[amount_field].copy()
     frame[amount_field] = pd.to_numeric(frame[amount_field], errors="coerce")
     valid_id = frame["finding_id"].notna() & frame["finding_id"].ne("")
     duplicates = frame["finding_id"].duplicated(keep=False) & valid_id
     withheld = int(duplicates.sum() + (~valid_id).sum())
     frame = frame.loc[valid_id & ~duplicates].copy()
+    raw_amount = raw_amount.loc[frame.index]
     frame["_amount"] = frame[amount_field]
-    invalid_amount = frame["_amount"].notna() & ((frame["_amount"] < 0) | ~frame["_amount"].map(lambda value: pd.isna(value) or value != float("inf") and value != float("-inf")))
-    # Explicitly reject non-finite amounts; missing amounts remain unvalued, not zero.
+    invalid_numeric = raw_amount.notna() & frame["_amount"].isna()
     finite = frame["_amount"].map(lambda value: pd.isna(value) or (float("-inf") < float(value) < float("inf")))
-    bad = frame["_amount"].notna() & (~finite | (frame["_amount"] < 0))
+    bad = invalid_numeric | (frame["_amount"].notna() & (~finite | (frame["_amount"] < 0)))
     withheld += int(bad.sum())
     frame = frame.loc[~bad].copy()
     valued = frame["_amount"].notna() & frame["currency"].notna() & frame["currency"].ne("")
     missing_currency = frame["_amount"].notna() & ~valued
     withheld += int(missing_currency.sum())
     valued_frame = frame.loc[valued]
-    unvalued_count = int((~valued).sum())
+    unvalued_count = int(frame["_amount"].isna().sum())
     rows = []
     for currency, group in valued_frame.groupby("currency"):
         rows.append({"currency": currency, "potential_exposure": float(group["_amount"].sum()),
