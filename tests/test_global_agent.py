@@ -10,6 +10,32 @@ from seepsight.global_agent import _is_page_summary, _page_frames, _page_summary
 
 
 class GlobalAgentTests(unittest.TestCase):
+    def test_requisition_intelligence_runs_only_for_company_requisition_questions(self):
+        workspace = {
+            "demo_mode": False,
+            "requisitions": pd.DataFrame([
+                {"requisition_id": "REQ-1", "requisition_status": "Approved",
+                 "requisition_date": "2026-01-01", "approved_date": "2026-01-03"}
+            ]),
+        }
+        result = global_agent._requisition_intelligence_context(
+            workspace, "Show requisition approval cycle"
+        )
+        self.assertIn("1 uniquely identified requisitions", result)
+        self.assertIn("2.0 days", result)
+
+    def test_requisition_intelligence_does_not_use_shared_demo_records(self):
+        workspace = {
+            "demo_mode": True,
+            "requisitions": pd.DataFrame([
+                {"requisition_id": "REQ-1", "requisition_status": "Approved"}
+            ]),
+        }
+        result = global_agent._requisition_intelligence_context(
+            workspace, "Review purchase requisitions"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_page_context_selects_only_relevant_workspace_tables(self):
         workspace = {
             "findings": pd.DataFrame([{"finding_type": "Defective goods"}]),
