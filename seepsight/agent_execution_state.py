@@ -47,9 +47,7 @@ def transition_agent_step(step: dict, target_status: str, *,
                     "error": "A successful external action requires approval and a recorded external reference.",
                     "step": deepcopy(step), "event": None}
         if not requires_approval and not refs:
-            return {"ok": False, "status": "insufficient_evidence",
-                    "error": "A read-only step cannot be marked successful without source evidence references.",
-                    "step": deepcopy(step), "event": None}
+            target = "insufficient_evidence"
     if target == "failed" and not str(error_message or "").strip():
         return {"ok": False, "status": current,
                 "error": "A failed step must include a recorded error reason.",
