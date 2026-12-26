@@ -86,4 +86,21 @@ def build_audit_evidence_pack(findings: pd.DataFrame, evidence: pd.DataFrame,
 
 
 def format_audit_evidence_pack(result: dict) -> str:
-    return str(result.get("summary") or "Audit evidence pack unavailable.")
+    parts = [str(result.get("summary") or "Audit evidence pack unavailable.")]
+    evidence = result.get("evidence")
+    if isinstance(evidence, pd.DataFrame) and not evidence.empty:
+        parts.append("Linked source evidence (first 15 rows):")
+        for _, row in evidence.head(15).iterrows():
+            parts.append(
+                "- Finding " + str(row.get("finding_id")) + ": "
+                + str(row.get("evidence_reference"))
+                + ((" (" + str(row.get("source_table")) + ")") if pd.notna(row.get("source_table")) else "")
+            )
+    gaps = result.get("gaps")
+    if isinstance(gaps, pd.DataFrame) and not gaps.empty:
+        parts.append("Evidence gaps:")
+        for _, row in gaps.head(15).iterrows():
+            parts.append("- " + str(row.get("finding_id")) + ": " + str(row.get("gap")))
+    if isinstance(evidence, pd.DataFrame) and len(evidence) > 15:
+        parts.append(f"Showing 15 of {len(evidence)} linked evidence rows; the pack retains the configured row limit.")
+    return "\\n".join(parts)
