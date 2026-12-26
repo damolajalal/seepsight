@@ -59,8 +59,8 @@ def assess_intelligence_readiness(tables: dict) -> dict:
     """Return transparent data-readiness coverage using only supplied DataFrames."""
     columns = ["source_area", "source_table", "records_available", "identifier_present",
                "supporting_fields_present", "supporting_fields_expected",
-               "supporting_coverage_percent", "identifier_completeness_percent",
-               "readiness_points", "maximum_points", "status", "limitations"]
+               "supporting_coverage_percent", "identifier_completeness_percent", "identifier_uniqueness_percent",
+               "duplicate_identifier_count", "readiness_points", "maximum_points", "status", "limitations"]
     empty = pd.DataFrame(columns=columns)
     if not isinstance(tables, dict):
         return {"summary": "Readiness scoring requires a mapping of company source tables.",
@@ -75,7 +75,8 @@ def assess_intelligence_readiness(tables: dict) -> dict:
                          "identifier_present": False, "supporting_fields_present": 0,
                          "supporting_fields_expected": len(spec["supporting"]),
                          "supporting_coverage_percent": None,
-                         "identifier_completeness_percent": None, "readiness_points": 0,
+                         "identifier_completeness_percent": None, "identifier_uniqueness_percent": None,
+                         "duplicate_identifier_count": 0, "readiness_points": 0,
                          "maximum_points": 100, "status": "Not assessed",
                          "limitations": "No populated source table supplied; missing data is not proof of process failure."})
             continue
@@ -86,19 +87,29 @@ def assess_intelligence_readiness(tables: dict) -> dict:
                       for group in spec["supporting"]]
         present = [col for col in supporting if col is not None]
         coverage = len(present) / len(spec["supporting"]) if spec["supporting"] else 1.0
-        id_completeness = float(frame[identifier].notna().astype(bool).mean()) if identifier else 0.0
-        if identifier and frame[identifier].dtype == object:
-            id_completeness = float(frame[identifier].astype("string").str.strip().ne("").fillna(False).mean())
-        # 40 points for source presence, 30 for identifier coverage, 30 for supporting fields.
-        points = round(40 + 30 * id_completeness + 30 * coverage, 1)
+        identifiers = (
+            frame[identifier].astype("string").str.strip()
+            if identifier else pd.Series(pd.NA, index=frame.index, dtype="string")
+        )
+        valid_identifiers = identifiers.notna() & identifiers.ne("").fillna(False)
+        id_completeness = float(valid_identifiers.mean()) if len(frame) else 0.0
+        unique_count = int(identifiers[valid_identifiers].nunique()) if valid_identifiers.any() else 0
+        valid_count = int(valid_identifiers.sum())
+        uniqueness = unique_count / valid_count if valid_count else 0.0
+        duplicate_count = max(0, valid_count - unique_count)
+        # 40 points for source presence, 15 for populated identifiers,
+        # 15 for non-duplicated identifiers, and 30 for supporting fields.
+        points = round(40 + 15 * id_completeness + 15 * uniqueness + 30 * coverage, 1)
         status = "Ready for further validation" if points >= 85 else ("Partially ready" if points >= 60 else "Limited readiness")
         rows.append({"source_area": area, "source_table": name, "records_available": int(len(frame)),
                      "identifier_present": bool(identifier), "supporting_fields_present": len(present),
                      "supporting_fields_expected": len(spec["supporting"]),
                      "supporting_coverage_percent": round(coverage * 100, 1),
                      "identifier_completeness_percent": round(id_completeness * 100, 1),
+                     "identifier_uniqueness_percent": round(uniqueness * 100, 1),
+                     "duplicate_identifier_count": duplicate_count,
                      "readiness_points": points, "maximum_points": 100, "status": status,
-                     "limitations": "Heuristic data availability and key completeness only. Does not test accuracy, semantic correctness, join success, freshness, process performance or control effectiveness."})
+                     "limitations": "Heuristic data availability, identifier completeness/uniqueness and supporting-field coverage only. Does not test accuracy, semantic correctness, cross-table join success, freshness, process performance or control effectiveness."})
     table = pd.DataFrame(rows, columns=columns)
     assessed = table[table["source_table"].notna()]
     score = round(float(assessed["readiness_points"].mean()), 1) if not assessed.empty else None
