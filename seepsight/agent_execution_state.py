@@ -31,13 +31,13 @@ def transition_agent_step(step: dict, target_status: str, *,
                 "step": deepcopy(step), "event": None}
     requires_approval = step.get("execution") == "approval_required"
     if target == "running":
+        if permission_status == "needs_approval" or (requires_approval and not approval_granted):
+            return {"ok": False, "status": "needs_approval",
+                    "error": "Explicit approval is required before this action can run.",
+                    "step": deepcopy(step), "event": None}
         if permission_status != "success":
             return {"ok": False, "status": "not_authorised",
                     "error": "Tool permission preflight did not pass.",
-                    "step": deepcopy(step), "event": None}
-        if requires_approval and not approval_granted:
-            return {"ok": False, "status": "needs_approval",
-                    "error": "Explicit approval is required before this action can run.",
                     "step": deepcopy(step), "event": None}
     refs = [str(ref).strip() for ref in (evidence_refs or []) if str(ref).strip()]
     external_ref = str(external_reference or "").strip()
