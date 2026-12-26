@@ -50,6 +50,11 @@ TOOL_CATALOG = {
         "requires_company_workspace": True, "requires_approval": False,
         "description": "Assemble source-linked evidence without fabricating missing records.",
     },
+    "assess_intelligence_readiness": {
+        "capability": "intelligence_readiness", "mode": "read_only",
+        "requires_company_workspace": True, "requires_approval": False,
+        "description": "Score source-data presence, identifier completeness/uniqueness and supporting-field coverage; do not imply audit or control effectiveness.",
+    },
     "generate_management_report": {
         "capability": "performance_reporting", "mode": "read_only",
         "requires_company_workspace": True, "requires_approval": False,
