@@ -17,13 +17,19 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
     if isinstance(findings, pd.DataFrame) and not findings.empty:
         required = {"finding_id", "severity", "status"}
         if required.issubset(findings.columns):
-            for _, row in findings.iterrows():
-                finding_id = str(row.get("finding_id") or "").strip()
-                severity = str(row.get("severity") or "").strip().casefold()
-                status = str(row.get("status") or "").strip().casefold().replace("_", " ")
-                if not finding_id or not severity or not status:
-                    withheld += 1
-                    continue
+            source = findings.copy()
+            ids = source["finding_id"].astype("string").str.strip()
+            severity_values = source["severity"].astype("string").str.strip().str.casefold()
+            status_values = source["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
+            base_valid = ids.notna() & ids.ne("") & severity_values.notna() & severity_values.ne("")
+            base_valid &= status_values.notna() & status_values.ne("")
+            duplicate_ids = ids.duplicated(keep=False) & ids.notna() & ids.ne("")
+            withheld += int((~base_valid).sum() + (base_valid & duplicate_ids).sum())
+            usable = source.loc[base_valid & ~duplicate_ids].copy()
+            for index, row in usable.iterrows():
+                finding_id = str(ids.loc[index])
+                severity = str(severity_values.loc[index])
+                status = str(status_values.loc[index])
                 if severity in HIGH_SEVERITIES and status in ACTIVE_FINDING_STATUSES:
                     alerts.append({"alert_type": "Finding requires review",
                                     "source_reference": finding_id, "priority": severity,
@@ -39,10 +45,12 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
             due = pd.to_datetime(actions["due_date"], errors="coerce", utc=True).dt.tz_localize(None).dt.normalize()
             statuses = actions["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
             ids = actions["action_id"].astype("string").str.strip()
-            valid = ids.notna() & ids.ne("") & actions["action"].notna() & due.notna()
-            valid &= statuses.isin({"open", "in progress", "blocked"})
+            base_valid = ids.notna() & ids.ne("") & actions["action"].notna() & due.notna()
+            base_valid &= statuses.isin({"open", "in progress", "blocked"})
+            duplicate_ids = ids.duplicated(keep=False) & ids.notna() & ids.ne("")
+            valid = base_valid & ~duplicate_ids
             overdue = valid & (due < today)
-            withheld += int((~valid).sum())
+            withheld += int((~base_valid).sum() + (base_valid & duplicate_ids).sum())
             for index in actions.index[overdue]:
                 row = actions.loc[index]
                 alerts.append({"alert_type": "Management action overdue",
