@@ -269,6 +269,50 @@ if company_id and is_owner and uid:
                         except Exception as exc:
                             st.error(f"Memory rejection failed: {type(exc).__name__}.")
 
+if company_id and is_owner:
+    st.divider()
+    st.markdown("### Agent execution audit history")
+    st.write(
+        "Review recent outcomes from the procurement agent. This history records "
+        "completed, failed, evidence-insufficient and blocked steps; it does not "
+        "mean an external action was approved or completed unless the event says so."
+    )
+    try:
+        verified_membership = firestore_db.verify_company_access(company_id)
+        if verified_membership.get("role") != "owner":
+            st.info("Audit history is available only to the verified company owner.")
+        else:
+            audit_events = firestore_db.get_company_audit_events(company_id, limit=50)
+            if not audit_events:
+                st.caption("No agent execution events have been recorded yet.")
+            else:
+                for event in audit_events:
+                    details = event.get("details")
+                    details = details if isinstance(details, dict) else {}
+                    event_type = str(event.get("event_type") or "event")
+                    status = str(details.get("status") or "not recorded")
+                    tool_name = str(details.get("tool_name") or "not recorded")
+                    created_at = event.get("created_at")
+                    if hasattr(created_at, "strftime"):
+                        timestamp_label = created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+                    else:
+                        timestamp_label = str(created_at or "Time not recorded")
+                    evidence_refs = details.get("evidence_refs")
+                    evidence_count = len(evidence_refs) if isinstance(evidence_refs, list) else 0
+                    approval = "Yes" if details.get("approval_granted") is True else "No"
+                    with st.container(border=True):
+                        st.markdown(f"**{event_type}** · {status}")
+                        st.caption(f"{timestamp_label} · Tool: {tool_name}")
+                        st.caption(
+                            f"Evidence references: {evidence_count} · "
+                            f"Approval recorded: {approval}"
+                        )
+    except Exception as exc:
+        st.warning(
+            "Agent execution audit history could not be verified or loaded. "
+            f"Reason: {type(exc).__name__}."
+        )
+
 st.divider()
 st.markdown("### About")
 st.write("Seepsight · See the gaps. Show the impact. Act with confidence.")
