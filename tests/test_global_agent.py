@@ -37,6 +37,37 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("shared demo records are not used", result)
 
 
+
+    def test_contract_intelligence_uses_company_contract_register(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "contracts": pd.DataFrame([{
+                    "contract_id": "C-1", "supplier_id": "S-1",
+                    "contract_start_date": "2026-01-01",
+                    "contract_end_date": "2026-12-31",
+                }]),
+                "orders": pd.DataFrame([
+                    {"po_id": "PO-1", "contract_id": "C-1", "supplier_id": "S-1"},
+                ]),
+            },
+        }
+        result = global_agent._contract_intelligence_context(
+            workspace, "Review contract register and coverage"
+        )
+        self.assertIn("1 active", result)
+        self.assertIn("1 unique PO references were linked", result)
+
+    def test_contract_intelligence_does_not_use_demo_records(self):
+        workspace = {
+            "demo_mode": True,
+            "contracts": pd.DataFrame([{"contract_id": "DEMO-1"}]),
+        }
+        result = global_agent._contract_intelligence_context(
+            workspace, "Review contract status"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_policy_monitor_uses_explicit_company_policy_register(self):
         workspace = {
             "demo_mode": False,
