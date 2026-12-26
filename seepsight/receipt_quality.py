@@ -32,6 +32,12 @@ def analyse_receipt_quality(receipts: pd.DataFrame) -> dict:
     metrics["accepted_statuses"] = int(status.isin(accepted).sum())
     metrics["missing_quality_status"] = int((status.isna() | status.eq("")).sum())
     metrics["unknown_quality_status"] = int((~status.isin(rejected | accepted) & status.notna() & status.ne("")).sum())
+    accepted_qty_all = pd.to_numeric(receipts.get("accepted_qty", pd.Series(index=receipts.index, dtype="float64")), errors="coerce")
+    rejected_qty_all = pd.to_numeric(receipts.get("rejected_qty", pd.Series(index=receipts.index, dtype="float64")), errors="coerce")
+    metrics["invalid_quantity_rows"] = int(((accepted_qty_all < 0) | (rejected_qty_all < 0)).sum())
+    accepted_conflict = status.isin(accepted) & rejected_qty_all.gt(0)
+    rejected_conflict = status.isin(rejected) & rejected_qty_all.eq(0)
+    metrics["quantity_status_conflicts"] = int((accepted_conflict | rejected_conflict).sum())
     flagged = detect_rejected_or_poor_quality_receipts(receipts)
     rows = []
     for _, item in flagged.iterrows():
@@ -42,16 +48,10 @@ def analyse_receipt_quality(receipts: pd.DataFrame) -> dict:
             source = pd.Series(dtype="object")
         accepted_qty = pd.to_numeric(pd.Series([source.get("accepted_qty")]), errors="coerce").iloc[0]
         rejected_qty = pd.to_numeric(pd.Series([source.get("rejected_qty")]), errors="coerce").iloc[0]
-        invalid = ((pd.notna(accepted_qty) and accepted_qty < 0)
-                   or (pd.notna(rejected_qty) and rejected_qty < 0))
-        if invalid:
-            metrics["invalid_quantity_rows"] += 1
         if pd.notna(rejected_qty) and rejected_qty >= 0:
             metrics["recorded_rejected_quantity"] += float(rejected_qty)
-        conflicts = ((str(item["quality_status"]).strip().casefold() in accepted and pd.notna(rejected_qty) and rejected_qty > 0)
-                     or (str(item["quality_status"]).strip().casefold() in rejected and pd.notna(rejected_qty) and rejected_qty == 0))
-        if conflicts:
-            metrics["quantity_status_conflicts"] += 1
+        conflicts = (str(item["quality_status"]).strip().casefold() in rejected
+                     and pd.notna(rejected_qty) and rejected_qty == 0)
         rows.append({
             "receipt_id": item["receipt_id"], "po_id": item["po_id"],
             "supplier_id": item["supplier_id"], "product_id": item["product_id"],
