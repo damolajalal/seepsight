@@ -1199,7 +1199,13 @@ def _management_report_context(workspace, question):
 def _investigate(workspace, question, page_title):
     """Plan the investigation, run deterministic analysis, then optionally reason with authorised AI."""
     plan = agent_orchestrator.build_investigation_plan(question, page_title, workspace)
+    plan_validation = agent_orchestrator.validate_investigation_plan(plan)
     plan_context = agent_orchestrator.format_plan_for_context(plan)
+    if not plan_validation.get("valid"):
+        plan_context = (
+            "Agent plan validation failed. Do not execute or rely on planned tool steps. "
+            + "; ".join(plan_validation.get("errors") or [])
+        )
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
     management_report = _management_report_context(workspace, question)
@@ -1336,6 +1342,13 @@ def _investigate(workspace, question, page_title):
         verified_answer = (verified_answer + "\n\n" + investigation_context).strip()
     reference_note = _evidence_reference_note(workspace, page_title)
     verified_answer = (verified_answer + "\n\n" + reference_note).strip() if reference_note else verified_answer
+    if not plan_validation.get("valid"):
+        verified_answer = (
+            verified_answer
+            + "\n\n**Agent planning safeguard.** "
+            + "The proposed tool plan did not pass validation, so no planned tool or external action was executed. "
+            + "The deterministic answer above is retained."
+        ).strip()
     if plan.get("requires_approval"):
         verified_answer = (
             verified_answer
