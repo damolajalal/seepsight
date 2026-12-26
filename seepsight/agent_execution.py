@@ -12,6 +12,37 @@ from seepsight.agent_execution_state import transition_agent_step
 from seepsight.agent_tool_registry import check_tool_permission, get_tool_spec
 
 
+def _record_execution_audit(context, tool_name, status, *, evidence_refs=None,
+                            external_reference="", approval_granted=False):
+    """Persist a bounded company-scoped agent execution event when authorised."""
+    workspace = context.get("workspace") if isinstance(context, dict) else None
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return None
+    company_id = str(workspace.get("company_id") or "").strip()
+    if not company_id:
+        return None
+    try:
+        from seepsight import firestore_db
+        event_type = (
+            "agent.step_completed"
+            if status in {"success", "failed", "insufficient_evidence"}
+            else "agent.step_blocked"
+        )
+        return firestore_db.write_company_audit_event(
+            company_id, event_type, "agent_step", None,
+            {
+                "tool_name": str(tool_name)[:100],
+                "status": str(status)[:40],
+                "approval_granted": bool(approval_granted),
+                "evidence_refs": [str(item)[:160] for item in (evidence_refs or [])[:25]],
+                "external_reference": str(external_reference or "")[:160],
+            },
+        )
+    except Exception:
+        # Audit availability must not change the result of an already-run handler.
+        return None
+
+
 Handler = Callable[[dict[str, Any]], dict[str, Any]]
 
 
@@ -53,6 +84,7 @@ def execute_agent_step(
     )
     if permission.get("status") != "success" or not permission.get("execution_permitted"):
         status = permission.get("status") or "not_authorised"
+        _record_execution_audit(context, tool_name, status, approval_granted=approval_granted)
         return {"status": status, "executed": False,
                 "permission": permission, "error": permission.get("reason")}
     started = transition_agent_step(
@@ -72,6 +104,7 @@ def execute_agent_step(
             started["step"], "failed", error_message=type(exc).__name__,
             occurred_at=occurred_at,
         )
+        _record_execution_audit(context, tool_name, "failed", approval_granted=approval_granted)
         return {"status": "failed", "executed": True,
                 "permission": permission, "transition": failed,
                 "error": "The registered handler failed."}
@@ -86,6 +119,10 @@ def execute_agent_step(
             error_message=str(result.get("error") or "Handler reported failure"),
             occurred_at=occurred_at,
         )
+        _record_execution_audit(context, tool_name, requested_status,
+                                evidence_refs=result.get("evidence_refs") or [],
+                                external_reference=result.get("external_reference") or "",
+                                approval_granted=approval_granted)
         return {"status": requested_status, "executed": True,
                 "permission": permission, "transition": transition,
                 "result": result}
@@ -108,6 +145,10 @@ def execute_agent_step(
                 "permission": permission, "transition": transition,
                 "error": transition.get("error"),
                 "result": result}
+    _record_execution_audit(context, tool_name, "success",
+                            evidence_refs=result.get("evidence_refs") or [],
+                            external_reference=result.get("external_reference") or "",
+                            approval_granted=approval_granted)
     return {"status": "success", "executed": True,
             "permission": permission, "transition": transition,
             "result": result}
