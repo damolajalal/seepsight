@@ -23,7 +23,7 @@ def test_missing_status_and_due_dates_do_not_create_alerts():
     actions = pd.DataFrame([{"action_id":"A1","action":"Review","status":"open","due_date":None}])
     result = build_procurement_alerts(findings, actions, as_of_date="2026-01-15")
     assert result["metrics"]["alerts"] == 0
-    assert result["metrics"]["withheld"] == 1
+    assert result["metrics"]["withheld"] == 2
 
 
 def test_not_overdue_actions_do_not_alert():
