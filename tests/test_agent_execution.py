@@ -163,11 +163,12 @@ def test_payment_action_still_requires_verified_authority_matrix():
         {"approve_payment": lambda ctx: calls.append("paid") or {
             "external_reference": "PAY-1"
         }},
-        approval_granted=True, authority_verified=False, **auth()
+        approval_granted=True, authority_verified=True, **auth()
     )
     assert result["status"] == "not_authorised"
     assert not result["executed"]
     assert calls == []
+    assert "server-verified authority matrix" in result["error"]
 
 
 def test_handler_exception_is_recorded_as_failure_without_leaking_exception_text():
