@@ -571,7 +571,7 @@ def _requisition_intelligence_context(workspace, question):
 def _contract_renewal_context(workspace, question):
     """Raise renewal-window alerts only from explicit contract notice settings."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(contract renewals?|renewal alerts?|renewal window|contracts? due for renewal)\\b", text):
+    if not re.search(r"\b(contract renewals?|renewal alerts?|renewal window|contracts? due for renewal)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Contract renewal monitoring requires the active company contract register; shared demo records are not used."
@@ -721,7 +721,7 @@ def _investigate(workspace, question, page_title):
     requisition_result = _requisition_intelligence_context(workspace, question)
     renewal_result = _contract_renewal_context(workspace, question)
     if renewal_result:
-        verified_answer = (verified_answer + "\\n\\n" + renewal_result).strip()
+        verified_answer = (verified_answer + "\n\n" + renewal_result).strip()
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
