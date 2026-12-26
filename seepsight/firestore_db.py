@@ -602,6 +602,96 @@ def get_company_agent_approval_request(company_id, request_id):
 
 
 
+
+def claim_agent_approval_request(company_id, request_id, tool_name):
+    """Atomically consume one approved request for one execution attempt."""
+    company = _company_ref(company_id)
+    request_id = _validate_id(request_id, "request_id")
+    tool_name = str(tool_name or "").strip()
+    account = st.session_state.get("seepsight_auth") or {}
+    executor_uid = str(account.get("uid") or "").strip()
+    if not executor_uid:
+        raise PermissionError("A verified executor identity is required.")
+    from firebase_admin import firestore
+
+    reference = company.collection("agent_approval_requests").document(request_id)
+    transaction = get_firestore_client().transaction()
+
+    @firestore.transactional
+    def _claim(tx):
+        snapshot = reference.get(transaction=tx)
+        if not snapshot.exists:
+            raise LookupError("Approval request was not found.")
+        current = snapshot.to_dict() or {}
+        if current.get("status") != "approved":
+            raise ValueError("Approval request is not approved or has already been used.")
+        if current.get("tool_name") != tool_name:
+            raise PermissionError("Approval does not match the requested tool.")
+        expiry = current.get("expires_at")
+        if not isinstance(expiry, datetime):
+            raise ValueError("Approval request has no valid expiry.")
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        if expiry <= now:
+            tx.update(reference, {"status": "expired", "reviewed_at": now})
+            return {"request_id": request_id, "status": "expired"}
+        tx.update(reference, {
+            "status": "executing", "executor_uid": executor_uid,
+            "execution_started_at": now,
+        })
+        return {"request_id": request_id, "status": "executing",
+                "reviewer_uid": current.get("reviewer_uid")}
+
+    result = _claim(transaction)
+    _write_company_audit_event_to_ref(
+        company, company_id, "agent.approval_claimed", "agent_approval_request",
+        request_id, {"tool_name": tool_name, "status": result["status"]},
+    )
+    return result
+
+
+def finish_agent_approval_request(company_id, request_id, status, external_reference=""):
+    """Close a claimed request after its handler outcome; never permits replay."""
+    if status not in {"completed", "failed"}:
+        raise ValueError("status must be completed or failed.")
+    company = _company_ref(company_id)
+    request_id = _validate_id(request_id, "request_id")
+    external_reference = str(external_reference or "").strip()[:160]
+    account = st.session_state.get("seepsight_auth") or {}
+    executor_uid = str(account.get("uid") or "").strip()
+    from firebase_admin import firestore
+
+    reference = company.collection("agent_approval_requests").document(request_id)
+    transaction = get_firestore_client().transaction()
+
+    @firestore.transactional
+    def _finish(tx):
+        snapshot = reference.get(transaction=tx)
+        if not snapshot.exists:
+            raise LookupError("Approval request was not found.")
+        current = snapshot.to_dict() or {}
+        if current.get("status") != "executing":
+            raise ValueError("Only a claimed approval request can be completed.")
+        if current.get("executor_uid") != executor_uid or not executor_uid:
+            raise PermissionError("Only the verified executor can close this request.")
+        now = datetime.now(timezone.utc)
+        tx.update(reference, {
+            "status": status, "execution_finished_at": now,
+            "external_reference": external_reference or None,
+        })
+        return {"request_id": request_id, "status": status}
+
+    result = _finish(transaction)
+    _write_company_audit_event_to_ref(
+        company, company_id, "agent.approval_execution_finished",
+        "agent_approval_request", request_id,
+        {"status": status, "external_reference": external_reference},
+    )
+    return result
+
+
+
 def get_company_agent_approval_requests(company_id, limit=50):
     """List recent approval requests for the currently verified company."""
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
