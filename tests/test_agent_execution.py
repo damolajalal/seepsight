@@ -85,14 +85,65 @@ def test_write_action_requires_approval_before_handler_and_external_reference_af
     assert not blocked["executed"]
     assert calls == []
 
-    approved = execute_agent_step(
-        action_step(), {"workspace": workspace()}, handlers,
-        approval_granted=True, **auth()
-    )
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-1", "status": "approved",
+            "tool_name": "create_jira_follow_up", "reviewer_uid": "owner-1",
+            "expires_at": __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ) + __import__("datetime").timedelta(hours=1),
+        },
+    ):
+        approved = execute_agent_step(
+            action_step(), {"workspace": workspace()}, handlers,
+            approval_request_id="approval-1", **auth()
+        )
     assert approved["status"] == "success"
     assert approved["executed"]
     assert calls == ["created"]
     assert approved["transition"]["step"]["external_reference"] == "PROC-42"
+
+
+
+
+def test_write_action_cannot_be_authorised_by_a_boolean_without_persisted_approval():
+    calls = []
+    result = execute_agent_step(
+        action_step(), {"workspace": workspace()},
+        {"create_jira_follow_up": lambda ctx: calls.append("called") or {
+            "status": "success", "external_reference": "PROC-9"
+        }},
+        approval_granted=True, **auth(),
+    )
+    assert result["status"] == "needs_approval"
+    assert not result["executed"]
+    assert calls == []
+
+
+def test_write_action_rejects_approval_for_a_different_tool():
+    calls = []
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-2", "status": "approved",
+            "tool_name": "send_supplier_communication",
+            "reviewer_uid": "owner-1",
+            "expires_at": __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ) + __import__("datetime").timedelta(hours=1),
+        },
+    ):
+        result = execute_agent_step(
+            action_step(), {"workspace": workspace()},
+            {"create_jira_follow_up": lambda ctx: calls.append("called") or {
+                "status": "success", "external_reference": "PROC-9"
+            }},
+            approval_request_id="approval-2", **auth(),
+        )
+    assert result["status"] == "needs_approval"
+    assert not result["executed"]
+    assert calls == []
 
 
 def test_payment_action_still_requires_verified_authority_matrix():
