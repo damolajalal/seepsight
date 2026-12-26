@@ -158,6 +158,32 @@ class GlobalAgentTests(unittest.TestCase):
         )
         self.assertIn("shared demo records are not used", result)
 
+    def test_excess_stock_intelligence_uses_explicit_company_maximum(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "inventory": pd.DataFrame([{
+                    "product_id": "P-1", "warehouse": "Lagos",
+                    "quantity_on_hand": 18, "maximum_stock_level": 10,
+                }]),
+            },
+        }
+        result = global_agent._excess_stock_context(
+            workspace, "Identify excess stock and overstock"
+        )
+        self.assertIn("1 exceed those limits by 8", result)
+
+    def test_excess_stock_intelligence_does_not_use_demo_inventory(self):
+        workspace = {
+            "demo_mode": True,
+            "inventory": pd.DataFrame([{
+                "product_id": "DEMO-1", "quantity_on_hand": 18,
+                "maximum_stock_level": 10,
+            }]),
+        }
+        result = global_agent._excess_stock_context(workspace, "Show overstock")
+        self.assertIn("shared demo records are not used", result)
+
     def test_procurement_cycle_analysis_uses_company_tables(self):
         workspace = {
             "demo_mode": False,
