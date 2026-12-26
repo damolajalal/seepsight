@@ -140,13 +140,14 @@ def execute_agent_step(
             evidence_refs=result.get("evidence_refs") or [],
             occurred_at=occurred_at,
         )
-    if not transition.get("ok"):
+    if not transition.get("ok") or transition.get("status") != "success":
+        outcome = transition.get("status") or "insufficient_evidence"
         _record_execution_audit(
-            context, tool_name, transition.get("status") or "insufficient_evidence",
+            context, tool_name, outcome,
             evidence_refs=result.get("evidence_refs") or [],
             approval_granted=approval_granted,
         )
-        return {"status": transition.get("status"), "executed": True,
+        return {"status": outcome, "executed": True,
                 "permission": permission, "transition": transition,
                 "error": transition.get("error"),
                 "result": result}
