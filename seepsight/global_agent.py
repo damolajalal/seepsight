@@ -699,7 +699,7 @@ def _investigate(workspace, question, page_title):
     requisition_result = _requisition_intelligence_context(workspace, question)
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
-        verified_answer = (verified_answer + "\\n\\n" + contract_result).strip()
+        verified_answer = (verified_answer + "\n\n" + contract_result).strip()
     policy_result = _policy_monitor_context(workspace, question)
     if policy_result:
         verified_answer = (verified_answer + "\\n\\n" + policy_result).strip()
