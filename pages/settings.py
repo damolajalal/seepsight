@@ -269,6 +269,77 @@ if company_id and is_owner and uid:
                         except Exception as exc:
                             st.error(f"Memory rejection failed: {type(exc).__name__}.")
 
+if company_id and is_owner and uid:
+    st.divider()
+    st.markdown("### Agent action approval requests")
+    st.write(
+        "Review requests for external or write actions. Approving a request records "
+        "the decision only; it does not execute the action. Execution remains a separate "
+        "step with fresh permission and authority checks."
+    )
+    try:
+        verified_membership = firestore_db.verify_company_access(company_id)
+        if verified_membership.get("role") != "owner":
+            st.info("Only the verified company owner can review agent action requests.")
+        else:
+            approval_requests = firestore_db.get_company_agent_approval_requests(
+                company_id, limit=50
+            )
+            pending_requests = [
+                item for item in approval_requests
+                if item.get("status") == "pending"
+            ]
+            if not pending_requests:
+                st.caption("There are no pending agent action requests.")
+            for approval_request in pending_requests:
+                request_id = str(approval_request.get("request_id") or "").strip()
+                if not request_id:
+                    continue
+                with st.container(border=True):
+                    st.write(approval_request.get("summary") or "Action summary not recorded.")
+                    st.caption(
+                        f"Tool: {approval_request.get('tool_name', 'not recorded')} · "
+                        f"Requester: {approval_request.get('requester_uid', 'not recorded')}"
+                    )
+                    st.write(approval_request.get("objective") or "No objective recorded.")
+                    refs = approval_request.get("evidence_refs")
+                    if isinstance(refs, list) and refs:
+                        st.caption("Evidence references: " + ", ".join(str(ref) for ref in refs[:25]))
+                    note = st.text_input(
+                        "Owner review note (optional)",
+                        key=f"agent_approval_note_{request_id}",
+                        max_chars=1000,
+                    )
+                    approve_col, reject_col = st.columns(2)
+                    with approve_col:
+                        if st.button("Approve request", key=f"agent_approval_yes_{request_id}"):
+                            try:
+                                reviewed = firestore_db.review_agent_approval_request(
+                                    company_id, request_id, "approve", note
+                                )
+                                st.info(
+                                    f"Request marked {reviewed['status']}. "
+                                    "No external action was executed."
+                                )
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Approval review failed: {type(exc).__name__}.")
+                    with reject_col:
+                        if st.button("Reject request", key=f"agent_approval_no_{request_id}"):
+                            try:
+                                reviewed = firestore_db.review_agent_approval_request(
+                                    company_id, request_id, "reject", note
+                                )
+                                st.success(f"Request marked {reviewed['status']}.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Rejection failed: {type(exc).__name__}.")
+    except Exception as exc:
+        st.warning(
+            "Agent approval requests could not be verified or loaded. "
+            f"Reason: {type(exc).__name__}."
+        )
+
 if company_id and is_owner:
     st.divider()
     st.markdown("### Agent execution audit history")
