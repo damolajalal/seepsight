@@ -776,7 +776,7 @@ def answer_question(workspace, question, currency="NGN", finish=None):
                     row["Category"] = dimensions[category_col]
                 trend_rows.append(row)
             if not trend_rows:
-                message = "At least two distinct dated monthly purchase-price observations for the same product, unit and currency are needed to calculate a price trend."
+                message = "At least two dated purchase-price observations in distinct months for the same product, unit and currency are needed to calculate a price trend."
                 return (finish(message) if finish else {"answer": message, "table": None})
             trend_table = pd.DataFrame(trend_rows).sort_values(
                 "Change (%)", key=lambda values: values.abs(), ascending=False
