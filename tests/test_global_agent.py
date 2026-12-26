@@ -38,6 +38,37 @@ class GlobalAgentTests(unittest.TestCase):
 
 
 
+
+    def test_contract_renewal_monitor_uses_explicit_notice_settings(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "contracts": pd.DataFrame([{
+                    "contract_id": "C-1", "contract_end_date": "2026-07-15",
+                    "renewal_notice_days": 60,
+                }]),
+            },
+        }
+        with patch("seepsight.contract_renewal_alerts.pd.Timestamp.today") as today:
+            today.return_value.normalize.return_value = pd.Timestamp("2026-06-01")
+            result = global_agent._contract_renewal_context(
+                workspace, "Show contract renewal alerts"
+            )
+        self.assertIn("inside their explicitly configured renewal window", result)
+
+    def test_contract_renewal_monitor_does_not_use_demo_records(self):
+        workspace = {
+            "demo_mode": True,
+            "contracts": pd.DataFrame([{
+                "contract_id": "DEMO-1", "contract_end_date": "2026-07-15",
+                "renewal_notice_days": 60,
+            }]),
+        }
+        result = global_agent._contract_renewal_context(
+            workspace, "Show contracts due for renewal"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_contract_intelligence_uses_company_contract_register(self):
         workspace = {
             "demo_mode": False,
