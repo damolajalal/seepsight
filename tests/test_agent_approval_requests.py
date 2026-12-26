@@ -184,7 +184,10 @@ class AgentApprovalRequestTests(unittest.TestCase):
         reference.get.return_value = snapshot
         with patch.object(firestore_db, "_company_ref", return_value=company), patch.object(
             firestore_db, "get_firestore_client"
-        ) as client, patch("google.cloud.firestore.transactional", side_effect=lambda fn: fn):
+        ) as client, patch.object(
+            firestore_db.st, "session_state",
+            {"seepsight_auth": {"uid": "executor-1"}},
+        ), patch("google.cloud.firestore.transactional", side_effect=lambda fn: fn):
             client.return_value.transaction.return_value = MagicMock()
             with self.assertRaisesRegex(ValueError, "not approved"):
                 firestore_db.claim_agent_approval_request(
