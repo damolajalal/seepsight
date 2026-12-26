@@ -85,3 +85,12 @@ def test_plan_validation_rejects_write_tool_without_approval_gate():
     result = validate_investigation_plan(plan)
     assert result["valid"] is False
     assert any("bypasses its approval gate" in error for error in result["errors"])
+
+
+def test_page_context_selects_relevant_capability_for_underspecified_question():
+    findings = build_investigation_plan("What needs attention?", "Findings",
+                                        {"company_id": "C1"})
+    prices = build_investigation_plan("What needs attention?", "Price Trends",
+                                      {"company_id": "C1"})
+    assert findings["steps"][0]["capability"] == "findings_investigation"
+    assert prices["steps"][0]["capability"] == "price_intelligence"
