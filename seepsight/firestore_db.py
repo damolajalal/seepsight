@@ -612,7 +612,7 @@ def claim_agent_approval_request(company_id, request_id, tool_name):
     executor_uid = str(account.get("uid") or "").strip()
     if not executor_uid:
         raise PermissionError("A verified executor identity is required.")
-    from firebase_admin import firestore
+    from google.cloud import firestore
 
     reference = company.collection("agent_approval_requests").document(request_id)
     transaction = get_firestore_client().transaction()
@@ -660,7 +660,7 @@ def finish_agent_approval_request(company_id, request_id, status, external_refer
     external_reference = str(external_reference or "").strip()[:160]
     account = st.session_state.get("seepsight_auth") or {}
     executor_uid = str(account.get("uid") or "").strip()
-    from firebase_admin import firestore
+    from google.cloud import firestore
 
     reference = company.collection("agent_approval_requests").document(request_id)
     transaction = get_firestore_client().transaction()
@@ -718,7 +718,7 @@ def review_agent_approval_request(company_id, request_id, decision, review_note=
     review_note = str(review_note or "").strip()
     if len(review_note) > 1000:
         raise ValueError("review_note must not exceed 1000 characters.")
-    from firebase_admin import firestore
+    from google.cloud import firestore
 
     reference = company.collection("agent_approval_requests").document(request_id)
     transaction = get_firestore_client().transaction()
@@ -2055,7 +2055,7 @@ def save_analysis_workspace(company_id, analysis_id, summary, tables, dataset_gr
         "completed_at": datetime.now(timezone.utc),
     }, merge=True, retry=workspace_retry, timeout=workspace_timeout)
 
-    from firebase_admin import firestore
+    from google.cloud import firestore
     switch_transaction = client.transaction(max_attempts=3)
 
     @firestore.transactional
