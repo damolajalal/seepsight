@@ -65,4 +65,4 @@ def format_procurement_performance_report(result: dict) -> str:
                 f"mean {row['mean']}; range {row['minimum']}–{row['maximum']} "
                 f"({row['observations']} observations)."
             )
-    return "\\n".join(parts)
+    return "\n".join(parts)
