@@ -59,10 +59,6 @@ class CompanyAuditEventTests(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_recent_audit_events_are_bounded_and_company_scoped(self):
         company = MagicMock()
         query = company.collection.return_value.order_by.return_value.limit.return_value
@@ -90,3 +86,7 @@ if __name__ == "__main__":
             with self.subTest(limit=limit):
                 with self.assertRaises(ValueError):
                     firestore_db.get_company_audit_events("company-a", limit=limit)
+
+
+if __name__ == "__main__":
+    unittest.main()
