@@ -74,4 +74,4 @@ def format_savings_opportunity_tracker(result: dict) -> str:
             potential = "not recorded" if pd.isna(row["potential_value"]) else str(row["potential_value"])
             realised = "not recorded" if pd.isna(row["realised_value"]) else str(row["realised_value"])
             parts.append(f"- {row['currency']}: potential estimate {potential}; explicitly realised {realised}.")
-    return "\\n".join(parts)
+    return "\n".join(parts)
