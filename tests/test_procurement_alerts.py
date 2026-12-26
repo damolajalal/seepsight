@@ -1,0 +1,46 @@
+import pandas as pd
+
+from seepsight.procurement_alerts import build_procurement_alerts
+
+
+def test_alerts_only_explicit_high_findings_and_overdue_actions():
+    findings = pd.DataFrame([
+        {"finding_id":"F1","severity":"high","status":"open","title":"Price variance"},
+        {"finding_id":"F2","severity":"low","status":"open","title":"Minor issue"},
+        {"finding_id":"F3","severity":"critical","status":"closed","title":"Resolved"},
+    ])
+    actions = pd.DataFrame([
+        {"action_id":"A1","action":"Review invoice","status":"open","due_date":"2026-01-01"},
+        {"action_id":"A2","action":"Complete review","status":"completed","due_date":"2026-01-01"},
+    ])
+    result = build_procurement_alerts(findings, actions, as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 2
+    assert set(result["table"]["source_reference"]) == {"F1", "A1"}
+
+
+def test_missing_status_and_due_dates_do_not_create_alerts():
+    findings = pd.DataFrame([{"finding_id":"F1","severity":"high","status":None}])
+    actions = pd.DataFrame([{"action_id":"A1","action":"Review","status":"open","due_date":None}])
+    result = build_procurement_alerts(findings, actions, as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 0
+    assert result["metrics"]["withheld"] == 1
+
+
+def test_not_overdue_actions_do_not_alert():
+    actions = pd.DataFrame([{"action_id":"A1","action":"Review","status":"open","due_date":"2026-02-01"}])
+    result = build_procurement_alerts(pd.DataFrame(), actions, as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 0
+
+
+def test_empty_sources_do_not_invent_alerts():
+    result = build_procurement_alerts(pd.DataFrame(), pd.DataFrame(), as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 0
+    assert "0 recorded review alerts" in result["summary"]
+
+
+def test_alerts_are_review_prompts_not_loss_claims_or_notifications():
+    result = build_procurement_alerts(
+        pd.DataFrame([{"finding_id":"F1","severity":"high","status":"open"}]),
+        pd.DataFrame(), as_of_date="2026-01-15")
+    assert "not proof of loss" in result["summary"]
+    assert "No notifications" in result["summary"]
