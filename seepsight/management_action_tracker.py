@@ -1,0 +1,74 @@
+"""Read-only management action tracking from an explicit company action register."""
+from __future__ import annotations
+
+import pandas as pd
+
+
+REQUIRED = ("action_id", "action", "status")
+VALID_STATUSES = {"open", "in progress", "blocked", "completed", "cancelled"}
+
+
+def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
+    columns = ["action_id", "finding_id", "action", "owner", "due_date", "status",
+               "overdue", "days_overdue", "due_date_status"]
+    empty = pd.DataFrame(columns=columns)
+    if not isinstance(actions, pd.DataFrame) or actions.empty:
+        return {"summary": "No management action register is available; action progress cannot be assessed.",
+                "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
+                                             "blocked": 0, "completed": 0, "overdue": 0, "withheld": 0}}
+    missing = [field for field in REQUIRED if field not in actions.columns]
+    if missing:
+        return {"summary": "Management action tracking withheld: required fields are missing (" + ", ".join(missing) + ").",
+                "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
+                                             "blocked": 0, "completed": 0, "overdue": 0,
+                                             "withheld": int(len(actions))}}
+    frame = actions.copy()
+    frame["action_id"] = frame["action_id"].astype("string").str.strip()
+    frame["action"] = frame["action"].astype("string").str.strip()
+    frame["status"] = frame["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
+    valid = frame["action_id"].notna() & frame["action_id"].ne("")
+    valid &= frame["action"].notna() & frame["action"].ne("")
+    valid &= frame["status"].isin(VALID_STATUSES)
+    duplicate = frame["action_id"].duplicated(keep=False)
+    withheld = int((~valid).sum() + (valid & duplicate).sum())
+    frame = frame.loc[valid & ~duplicate].copy()
+    today = pd.Timestamp(as_of_date).normalize() if as_of_date is not None else pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
+    parsed_due = pd.to_datetime(frame["due_date"], errors="coerce") if "due_date" in frame.columns else pd.Series(pd.NaT, index=frame.index)
+    parsed_due = parsed_due.dt.tz_localize(None) if getattr(parsed_due.dt, "tz", None) is not None else parsed_due
+    parsed_due = parsed_due.dt.normalize()
+    closed = frame["status"].isin(["completed", "cancelled"])
+    has_due = parsed_due.notna()
+    overdue = has_due & (parsed_due < today) & ~closed
+    frame["finding_id"] = frame["finding_id"] if "finding_id" in frame.columns else None
+    frame["owner"] = frame["owner"] if "owner" in frame.columns else None
+    frame["due_date"] = parsed_due
+    frame["overdue"] = overdue.astype(bool)
+    frame["days_overdue"] = (today - parsed_due).dt.days.where(overdue)
+    frame["due_date_status"] = "No recorded due date"
+    frame.loc[has_due, "due_date_status"] = "Not overdue"
+    frame.loc[overdue, "due_date_status"] = "Overdue"
+    result = frame.reindex(columns=columns).sort_values(["overdue", "due_date"], ascending=[False, True], na_position="last")
+    counts = result["status"].value_counts().to_dict()
+    summary = (f"Management action register: {len(result)} valid actions; "
+               f"{int(counts.get('open', 0))} open, {int(counts.get('in progress', 0))} in progress, "
+               f"{int(counts.get('blocked', 0))} blocked, {int(counts.get('completed', 0))} completed, "
+               f"{int(overdue.sum())} overdue; {withheld} rows withheld.")
+    summary += " Overdue uses only explicit due dates and excludes completed or cancelled actions. This tracker reports recorded status; it does not verify that actions were performed or create/assign tasks."
+    return {"summary": summary, "table": result, "metrics": {
+        "total": int(len(result)), "open": int(counts.get("open", 0)),
+        "in_progress": int(counts.get("in progress", 0)), "blocked": int(counts.get("blocked", 0)),
+        "completed": int(counts.get("completed", 0)), "cancelled": int(counts.get("cancelled", 0)),
+        "overdue": int(overdue.sum()), "withheld": withheld,
+    }}
+
+
+def format_management_action_tracker(result: dict) -> str:
+    parts = [str(result.get("summary") or "Management action tracker unavailable.")]
+    table = result.get("table")
+    if isinstance(table, pd.DataFrame) and not table.empty:
+        parts.append("Recorded actions (first 20):")
+        for _, row in table.head(20).iterrows():
+            owner = str(row["owner"]) if pd.notna(row["owner"]) else "Owner not recorded"
+            due = str(row["due_date"].date()) if pd.notna(row["due_date"]) else "No due date"
+            parts.append(f"- {row['action_id']} [{row['status']}]: {row['action']} — {owner}; {due}.")
+    return "\\n".join(parts)
