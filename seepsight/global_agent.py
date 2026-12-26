@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from seepsight import (
+    agent_orchestrator,
     ask_engine,
     action_recommendations,
     management_reports,
@@ -1196,9 +1197,17 @@ def _management_report_context(workspace, question):
 
 
 def _investigate(workspace, question, page_title):
-    """Run deterministic analysis first; use authorised AI reasoning only as a supplement."""
+    """Plan the investigation, run deterministic analysis, then optionally reason with authorised AI."""
+    plan = agent_orchestrator.build_investigation_plan(question, page_title, workspace)
+    plan_context = agent_orchestrator.format_plan_for_context(plan)
     verified = ask_engine.answer_question(workspace, question)
     verified_answer = str(verified.get("answer") or "")
+    if plan.get("requires_approval"):
+        verified_answer = (
+            verified_answer
+            + "\\n\\n**Approval required before action.** "
+            + "The agent can prepare this request, but it has not created, assigned, sent, approved or modified anything."
+        ).strip()
     management_report = _management_report_context(workspace, question)
     if management_report:
         verified_answer = management_report
@@ -1360,7 +1369,8 @@ def _investigate(workspace, question, page_title):
     try:
         retrieval_question = (
             f"Current Seepsight page: {page_title}. "
-            f"Prioritise evidence relevant to this page. User question: {question}"
+            f"Prioritise evidence relevant to this page. User question: {question} "
+            f"Investigation plan: {plan_context}"
         )
         context = hybrid_retrieval.retrieve_workspace_context(
             workspace,
@@ -1406,7 +1416,9 @@ def _investigate(workspace, question, page_title):
         page_context = _page_evidence_context(workspace, page_title)
         # Reserve space for page rows and deterministic results so a full
         # retrieval context cannot truncate the context that makes this page-aware.
-        bounded_context = _compose_agent_context(context, page_context, verified_answer)
+        bounded_context = _compose_agent_context(
+            context + "\\n\\n" + plan_context, page_context, verified_answer
+        )
         ai_result = nvidia_nim.answer_question(question, bounded_context)
         ai_text = str(ai_result.get("text") or "").strip()
         if not ai_text:
