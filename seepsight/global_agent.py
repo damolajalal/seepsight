@@ -1372,7 +1372,7 @@ def _investigate(workspace, question, page_title):
         else:
             boundary = (
                 "**Approval required before action.** "
-                + "The request is prepared for review only; it has not created, assigned, sent, approved or modified anything."
+                + "This is only a proposed action: no approval request has been submitted, and nothing has been created, assigned, sent, approved or modified."
             )
         verified_answer = (verified_answer + "\n\n" + boundary).strip()
     account = st.session_state.get("seepsight_auth")
