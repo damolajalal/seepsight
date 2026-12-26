@@ -397,7 +397,7 @@ hr {
     border-color: var(--sp-border);
 }
 
-/* Responsive layout */
+/* Tablet gutters; the narrower mobile rule below takes precedence. */
 @media (max-width: 900px) {
     .block-container {
         padding: 1.5rem 1.15rem 3rem;
@@ -405,25 +405,7 @@ hr {
 }
 @media (max-width: 768px) {
     .block-container {
-        padding: 1.2rem .9rem 2.5rem;
-    }
-    .sp-h1 {
-        font-size: 27px;
-    }
-    .sp-sub {
-        font-size: 13px;
-        margin-bottom: 21px;
-    }
-    .sp-card {
-        padding: 17px;
-        border-radius: 12px;
-    }
-    div[data-testid="stMetric"] {
-        padding: 14px;
-        min-height: 96px;
-    }
-    div[data-testid="stMetricValue"] {
-        font-size: 21px;
+        padding: 1.15rem .85rem 2.5rem;
     }
 }
 """
