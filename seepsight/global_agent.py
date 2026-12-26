@@ -26,6 +26,7 @@ from seepsight import (
     demand_forecasting,
     reorder_optimisation,
     receipt_quality,
+    decision_simulator,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -764,6 +765,25 @@ def _reorder_optimisation_context(workspace, question):
 
 
 
+
+def _decision_simulator_context(workspace, question):
+    """Compare explicit procurement scenarios without inventing decision inputs."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(procurement decision simulation|decision simulator|simulate procurement|compare procurement scenarios|what if scenario)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement decision simulation requires explicit company scenario inputs; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    scenarios = next((frame for frame in (
+        supplemental.get("decision_scenarios"), supplemental.get("procurement_scenarios"),
+        workspace.get("decision_scenarios"), workspace.get("procurement_scenarios"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if scenarios is None:
+        return "Decision simulation is inconclusive: provide an explicit scenario table with a Baseline and named alternatives, product ID, quantity, unit price, currency and unit. The agent will not invent scenario inputs."
+    result = decision_simulator.simulate_procurement_decisions(scenarios)
+    return decision_simulator.format_procurement_decisions(result)
+
 def _receipt_quality_context(workspace, question):
     """Review goods receipt inspection outcomes from active company records."""
     text = str(question or "").casefold()
@@ -963,6 +983,9 @@ def _investigate(workspace, question, page_title):
     reorder_result = _reorder_optimisation_context(workspace, question)
     if reorder_result:
         verified_answer = (verified_answer + "\n\n" + reorder_result).strip()
+    decision_simulation_result = _decision_simulator_context(workspace, question)
+    if decision_simulation_result:
+        verified_answer = (verified_answer + "\n\n" + decision_simulation_result).strip()
     receipt_quality_result = _receipt_quality_context(workspace, question)
     if receipt_quality_result:
         verified_answer = (verified_answer + "\n\n" + receipt_quality_result).strip()
