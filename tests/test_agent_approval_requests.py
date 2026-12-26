@@ -20,6 +20,7 @@ class AgentApprovalRequestTests(unittest.TestCase):
                     "objective": "Review the linked procurement findings",
                     "evidence_refs": ["F-1", "PO-1"],
                 },
+                {"company_id": "company-1", "demo_mode": False},
             )
         self.assertEqual(result["status"], "pending")
         doc = company.collection.return_value.document.return_value
@@ -30,6 +31,20 @@ class AgentApprovalRequestTests(unittest.TestCase):
         self.assertGreater(payload["expires_at"], payload["created_at"])
         audit.assert_called_once()
 
+    def test_create_agent_approval_request_rejects_demo_or_wrong_company_workspace(self):
+        request = {
+            "tool_name": "create_jira_follow_up",
+            "summary": "Create an investigation", "objective": "Review findings",
+        }
+        for workspace in (
+            {"company_id": "company-1", "demo_mode": True, "kind": "demo"},
+            {"company_id": "company-2", "demo_mode": False},
+        ):
+            with self.subTest(workspace=workspace), self.assertRaises(PermissionError):
+                firestore_db.create_agent_approval_request(
+                    "company-1", request, workspace
+                )
+
     def test_create_agent_approval_request_rejects_non_write_or_unknown_tools(self):
         for tool_name in ("investigate_finding", "run_arbitrary_code", ""):
             with self.subTest(tool_name=tool_name), patch.object(
@@ -39,6 +54,7 @@ class AgentApprovalRequestTests(unittest.TestCase):
                     firestore_db.create_agent_approval_request(
                         "company-1",
                         {"tool_name": tool_name, "summary": "Review", "objective": "Review"},
+                        {"company_id": "company-1", "demo_mode": False},
                     )
                 company_ref.assert_not_called()
 
@@ -47,6 +63,7 @@ class AgentApprovalRequestTests(unittest.TestCase):
             firestore_db.create_agent_approval_request(
                 "company-1",
                 {"tool_name": "create_jira_follow_up", "summary": "", "objective": "Review"},
+                {"company_id": "company-1", "demo_mode": False},
             )
         with self.assertRaises(ValueError):
             firestore_db.create_agent_approval_request(
@@ -55,6 +72,7 @@ class AgentApprovalRequestTests(unittest.TestCase):
                     "tool_name": "create_jira_follow_up", "summary": "Review",
                     "objective": "Review", "evidence_refs": [str(i) for i in range(26)],
                 },
+                {"company_id": "company-1", "demo_mode": False},
             )
 
     def test_get_company_agent_approval_requests_is_bounded_and_company_scoped(self):
