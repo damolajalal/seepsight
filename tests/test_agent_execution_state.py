@@ -15,8 +15,10 @@ def test_read_only_step_requires_permission_and_evidence_before_success():
     running = transition_agent_step(read_step(), "running", permission_status="success")
     assert running["ok"] and running["status"] == "running"
     missing_evidence = transition_agent_step(running["step"], "success")
-    assert not missing_evidence["ok"]
+    assert missing_evidence["ok"]
     assert missing_evidence["status"] == "insufficient_evidence"
+    assert missing_evidence["step"]["status"] == "insufficient_evidence"
+    assert missing_evidence["event"]["to_status"] == "insufficient_evidence"
     success = transition_agent_step(running["step"], "success", evidence_refs=["F-1", "PO-2"])
     assert success["ok"]
     assert success["event"]["evidence_refs"] == ["F-1", "PO-2"]
