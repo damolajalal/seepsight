@@ -499,6 +499,47 @@ class TemporalAnalyticsTests(unittest.TestCase):
         self.assertIn("+20.0%", result["answer"])
         self.assertEqual(result["table"].iloc[0]["Unit of measure"], "kg")
 
+    def test_price_volatility_requires_three_distinct_observed_months(self):
+        rows = pd.DataFrame([
+            {"product": "Rice", "category": "Grains", "po_month": "2025-01",
+             "unit_of_measure": "tonne", "currency": "NGN", "ordered_qty": 10,
+             "avg_po_unit_price": 100},
+            {"product": "Rice", "category": "Grains", "po_month": "2025-03",
+             "unit_of_measure": "tonne", "currency": "NGN", "ordered_qty": 10,
+             "avg_po_unit_price": 130},
+        ])
+        result = answer_question(
+            {"commodity_month": rows}, "Show rice price volatility", currency="NGN"
+        )
+        self.assertIn("at least three distinct observed months", result["answer"])
+        self.assertEqual(result["table"].iloc[0]["Volatility assessment"],
+                         "Insufficient: need at least 3 observed months")
+        self.assertTrue(pd.isna(result["table"].iloc[0]["Monthly price-change volatility (%)"]))
+
+    def test_price_volatility_is_separate_by_category_unit_and_currency(self):
+        rows = []
+        for product, category, unit, currency, prices in (
+            ("Rice", "Grains", "tonne", "NGN", [100, 120, 90]),
+            ("Rice", "Grains", "tonne", "USD", [1, 1.2, 0.9]),
+            ("Rice", "Seeds", "kg", "NGN", [5, 6, 4]),
+        ):
+            for month, price in zip(("2025-01", "2025-02", "2025-04"), prices):
+                rows.append({
+                    "product": product, "category": category, "unit_of_measure": unit,
+                    "currency": currency, "po_month": month, "ordered_qty": 10,
+                    "avg_po_unit_price": price,
+                })
+        result = answer_question(
+            {"commodity_month": pd.DataFrame(rows)},
+            "Show rice price volatility and trend", currency="NGN"
+        )
+        table = result["table"]
+        self.assertEqual(len(table), 3)
+        self.assertEqual(set(table["Currency"]), {"NGN", "USD"})
+        self.assertEqual(set(table["Category"]), {"Grains", "Seeds"})
+        self.assertTrue(table["Volatility assessment"].eq("Assessable").all())
+        self.assertTrue(table["Monthly price-change volatility (%)"].notna().all())
+
     def test_commodity_price_trend_requires_two_dated_observations(self):
         result = answer_question(
             {"commodity_month": pd.DataFrame([{
