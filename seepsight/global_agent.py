@@ -25,6 +25,7 @@ from seepsight import (
     stockout_risk,
     demand_forecasting,
     reorder_optimisation,
+    receipt_quality,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -762,6 +763,27 @@ def _reorder_optimisation_context(workspace, question):
 
 
 
+
+def _receipt_quality_context(workspace, question):
+    """Review goods receipt inspection outcomes from active company records."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(receipt quality|goods receipt quality|quality inspection|rejected receipts|poor quality receipts|damaged goods|inspection failures)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Goods receipt quality intelligence requires company receipt inspection records; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    receipts = next((frame for frame in (
+        supplemental.get("receipts"), supplemental.get("goods_receipts"),
+        workspace.get("receipts"), workspace.get("goods_receipts"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if receipts is None:
+        return "Goods receipt quality is inconclusive: no company receipt inspection table is available."
+    result = receipt_quality.analyse_receipt_quality(receipts)
+    return receipt_quality.format_receipt_quality(result)
+
+
+
 def _procurement_cycle_context(workspace, question):
     """Measure observed procurement stage durations without assuming SLA targets."""
     text = str(question or "").casefold()
@@ -941,6 +963,9 @@ def _investigate(workspace, question, page_title):
     reorder_result = _reorder_optimisation_context(workspace, question)
     if reorder_result:
         verified_answer = (verified_answer + "\n\n" + reorder_result).strip()
+    receipt_quality_result = _receipt_quality_context(workspace, question)
+    if receipt_quality_result:
+        verified_answer = (verified_answer + "\n\n" + receipt_quality_result).strip()
     cycle_time_result = _procurement_cycle_context(workspace, question)
     if cycle_time_result:
         verified_answer = (verified_answer + "\n\n" + cycle_time_result).strip()
