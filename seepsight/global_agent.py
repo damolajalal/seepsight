@@ -25,6 +25,7 @@ from seepsight import (
     investigation_assistant,
     hybrid_retrieval,
     procurement_memory,
+    semantic_retrieval,
     nvidia_authorization,
     nvidia_nim,
     workspace as workspace_module,
@@ -687,6 +688,20 @@ def _investigate(workspace, question, page_title):
             company_id=company_id,
         )
         context = str(context or "").strip()
+        semantic_note = ""
+        if context:
+            try:
+                # Semantic ranking runs only after the authenticated company,
+                # matching workspace, owner-consent and API-key gates above.
+                context = semantic_retrieval.semantic_rank_context(question, context)
+            except Exception:
+                # Keep lexical retrieval available when the embedding service
+                # is unavailable; deterministic Seepsight calculations remain
+                # authoritative and are always included below.
+                semantic_note = (
+                    "Semantic ranking was unavailable; the agent retained "
+                    "company-scoped keyword retrieval and verified calculations."
+                )
         # Memory is supplemental context only. It is loaded after the verified
         # company-owner authorisation gate and remains scoped to this dataset.
         try:
@@ -703,6 +718,8 @@ def _investigate(workspace, question, page_title):
             memory_context = ""
         if memory_context:
             context = context + "\n\n" + memory_context
+        if semantic_note:
+            context = context + "\n\n" + semantic_note
         if not context:
             return {**verified, "answer": verified_answer}
         page_context = _page_evidence_context(workspace, page_title)
