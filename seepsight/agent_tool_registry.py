@@ -50,6 +50,11 @@ TOOL_CATALOG = {
         "requires_company_workspace": True, "requires_approval": False,
         "description": "Assemble source-linked evidence without fabricating missing records.",
     },
+    "benchmark_procurement_performance": {
+        "capability": "internal_peer_benchmarking", "mode": "read_only",
+        "requires_company_workspace": True, "requires_approval": False,
+        "description": "Compare explicitly recorded internal peer metrics only when entity type, metric, unit and period match; never imply industry benchmarks.",
+    },
     "assess_intelligence_readiness": {
         "capability": "intelligence_readiness", "mode": "read_only",
         "requires_company_workspace": True, "requires_approval": False,
