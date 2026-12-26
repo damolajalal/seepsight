@@ -538,6 +538,120 @@ def get_company_audit_events(company_id, limit=100):
     return events
 
 
+
+def create_agent_approval_request(company_id, request):
+    """Create a bounded, company-scoped approval request; never execute its action."""
+    if not isinstance(request, dict):
+        raise TypeError("request must be a dictionary.")
+    from seepsight.agent_tool_registry import get_tool_spec
+
+    tool_name = str(request.get("tool_name") or "").strip()
+    spec = get_tool_spec(tool_name)
+    if not spec or not spec.get("requires_approval"):
+        raise ValueError("Only registered approval-gated tools can be requested.")
+    summary = str(request.get("summary") or "").strip()
+    if not summary or len(summary) > 1000:
+        raise ValueError("summary must contain 1 to 1000 characters.")
+    objective = str(request.get("objective") or "").strip()
+    if not objective or len(objective) > 1000:
+        raise ValueError("objective must contain 1 to 1000 characters.")
+    evidence_refs = request.get("evidence_refs") or []
+    if not isinstance(evidence_refs, list) or len(evidence_refs) > 25:
+        raise ValueError("evidence_refs must be a list of at most 25 items.")
+    evidence_refs = [str(item).strip()[:160] for item in evidence_refs if str(item).strip()]
+    company = _company_ref(company_id)
+    account = st.session_state.get("seepsight_auth") or {}
+    requester_uid = str(account.get("uid") or "").strip()
+    if not requester_uid:
+        raise PermissionError("A verified requester identity is required.")
+    request_id = uuid.uuid4().hex
+    now = datetime.now(timezone.utc)
+    payload = {
+        "request_id": request_id,
+        "tool_name": tool_name,
+        "summary": summary,
+        "objective": objective,
+        "evidence_refs": evidence_refs,
+        "status": "pending",
+        "requester_uid": requester_uid,
+        "created_at": now,
+        "expires_at": now.replace(microsecond=0) + __import__("datetime").timedelta(hours=24),
+        "reviewer_uid": None,
+        "reviewed_at": None,
+        "review_note": "",
+    }
+    company.collection("agent_approval_requests").document(request_id).create(payload)
+    _write_company_audit_event_to_ref(
+        company, company_id, "agent.approval_requested", "agent_approval_request",
+        request_id, {"tool_name": tool_name, "status": "pending"},
+    )
+    return {"request_id": request_id, "status": "pending"}
+
+
+def get_company_agent_approval_requests(company_id, limit=50):
+    """List recent approval requests for the currently verified company."""
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100.")
+    company = _company_ref(company_id)
+    query = company.collection("agent_approval_requests").order_by(
+        "created_at", direction="DESCENDING"
+    ).limit(limit)
+    requests = []
+    for snapshot in query.stream():
+        item = _denormalise_workspace_value(snapshot.to_dict() or {})
+        item.setdefault("request_id", snapshot.id)
+        requests.append(item)
+    return requests
+
+
+def review_agent_approval_request(company_id, request_id, decision, review_note=""):
+    """Owner-only, one-way review of a pending request; approval never runs an action."""
+    company = _company_owner_ref(company_id)
+    request_id = _validate_id(request_id, "request_id")
+    decision = str(decision or "").strip().lower()
+    if decision not in {"approve", "reject"}:
+        raise ValueError("decision must be approve or reject.")
+    review_note = str(review_note or "").strip()
+    if len(review_note) > 1000:
+        raise ValueError("review_note must not exceed 1000 characters.")
+    from firebase_admin import firestore
+
+    reference = company.collection("agent_approval_requests").document(request_id)
+    transaction = get_firestore_client().transaction()
+
+    @firestore.transactional
+    def _review(tx):
+        snapshot = reference.get(transaction=tx)
+        if not snapshot.exists:
+            raise LookupError("Approval request was not found.")
+        current = snapshot.to_dict() or {}
+        if current.get("status") != "pending":
+            raise ValueError("Only pending approval requests can be reviewed.")
+        now = datetime.now(timezone.utc)
+        expiry = current.get("expires_at")
+        if expiry and hasattr(expiry, "tzinfo") and expiry <= now:
+            tx.update(reference, {"status": "expired", "reviewed_at": now})
+            return {"request_id": request_id, "status": "expired"}
+        account = st.session_state.get("seepsight_auth") or {}
+        reviewer_uid = str(account.get("uid") or "").strip()
+        if not reviewer_uid:
+            raise PermissionError("A verified owner identity is required.")
+        status = "approved" if decision == "approve" else "rejected"
+        tx.update(reference, {
+            "status": status, "reviewer_uid": reviewer_uid,
+            "reviewed_at": now, "review_note": review_note,
+        })
+        return {"request_id": request_id, "status": status}
+
+    result = _review(transaction)
+    _write_company_audit_event_to_ref(
+        company, company_id, "agent.approval_reviewed", "agent_approval_request",
+        request_id, {"status": result["status"], "decision": decision},
+    )
+    return result
+
+
+
 # ============================================================
 # 4. COMPANY DATASET METADATA
 # ============================================================
