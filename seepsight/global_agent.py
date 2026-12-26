@@ -35,6 +35,7 @@ from seepsight import (
     supplier_quote_comparison,
     supplier_switch_simulator,
     price_increase_impact,
+    purchase_consolidation,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -464,6 +465,27 @@ def _supplier_quote_comparison_context(workspace, question):
     return supplier_quote_comparison.format_supplier_quote_comparison(result)
 
 
+
+
+def _purchase_consolidation_context(workspace, question):
+    """Compare explicit baseline and consolidated order-line scenarios."""
+    text = str(question or "").casefold()
+    if not re.search(r"\\b(purchase consolidation|consolidate purchases|consolidate orders|order consolidation|bulk buying scenario)\\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Purchase consolidation simulation requires explicit company scenario inputs; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Purchase consolidation simulation is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    orders = next((frame for frame in (
+        supplemental.get("purchase_consolidation_scenarios"),
+        workspace.get("purchase_consolidation_scenarios"),
+    ) if isinstance(frame, pd.DataFrame)), None)
+    if orders is None:
+        return "Purchase consolidation is inconclusive: provide product ID, scenario (baseline/consolidated), order ID, quantity, unit price, currency and unit. No discount or operational feasibility will be assumed."
+    result = purchase_consolidation.simulate_purchase_consolidation(orders)
+    return purchase_consolidation.format_purchase_consolidation(result)
 
 def _price_increase_impact_context(workspace, question):
     """Estimate the impact of explicit proposed price changes in company records."""
@@ -1068,6 +1090,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    purchase_consolidation_result = _purchase_consolidation_context(workspace, question)
+    if purchase_consolidation_result:
+        verified_answer = (verified_answer + "\\n\\n" + purchase_consolidation_result).strip()
     price_impact_result = _price_increase_impact_context(workspace, question)
     if price_impact_result:
         verified_answer = (verified_answer + "\n\n" + price_impact_result).strip()
