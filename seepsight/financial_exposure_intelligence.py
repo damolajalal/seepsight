@@ -72,4 +72,4 @@ def format_financial_exposure_intelligence(result: dict) -> str:
         parts.append("Recorded potential exposure by currency:")
         for _, row in table.iterrows():
             parts.append(f"- {row['currency']}: {row['potential_exposure']} across {row['findings_with_recorded_exposure']} findings.")
-    return "\\n".join(parts)
+    return "\n".join(parts)
