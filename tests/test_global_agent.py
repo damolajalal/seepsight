@@ -36,6 +36,52 @@ class GlobalAgentTests(unittest.TestCase):
         )
         self.assertIn("shared demo records are not used", result)
 
+
+    def test_policy_monitor_uses_explicit_company_policy_register(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "policies": pd.DataFrame([{
+                    "policy_id": "POL-1", "policy_name": "Approved suppliers",
+                    "field": "supplier_status", "operator": "eq", "value": "approved",
+                }]),
+                "orders": pd.DataFrame([
+                    {"po_id": "PO-1", "supplier_status": "suspended"},
+                ]),
+            },
+        }
+        result = global_agent._policy_monitor_context(
+            workspace, "Check procurement policy compliance"
+        )
+        self.assertIn("1 comparison(s) require review", result)
+        self.assertIn("not findings of misconduct", result)
+
+    def test_policy_monitor_does_not_infer_missing_company_policy(self):
+        workspace = {
+            "demo_mode": False,
+            "orders": pd.DataFrame([{"po_id": "PO-1", "amount": 5000000}]),
+        }
+        result = global_agent._policy_monitor_context(
+            workspace, "Check procurement policy compliance"
+        )
+        self.assertIn("cannot infer approval limits", result)
+
+    def test_policy_monitor_excludes_shared_demo_records(self):
+        workspace = {
+            "demo_mode": True,
+            "supplemental_tables": {
+                "policies": pd.DataFrame([{
+                    "policy_id": "POL-1", "field": "amount",
+                    "operator": "lte", "value": "1000",
+                }]),
+                "orders": pd.DataFrame([{"po_id": "PO-1", "amount": 5000}]),
+            },
+        }
+        result = global_agent._policy_monitor_context(
+            workspace, "Check procurement policy compliance"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_page_context_selects_only_relevant_workspace_tables(self):
         workspace = {
             "findings": pd.DataFrame([{"finding_type": "Defective goods"}]),
