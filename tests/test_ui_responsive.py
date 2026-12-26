@@ -33,3 +33,9 @@ def test_mobile_controls_and_content_use_compact_spacing_and_touch_targets():
     assert "min-height: 44px" in CSS
     assert "font-size: 16px !important" in CSS
     assert "width: min(88vw, 320px)" in CSS
+
+
+def test_later_responsive_rules_do_not_override_mobile_gutters():
+    assert "padding: 1.2rem .9rem 2.5rem" not in CSS
+    assert "padding: 1.15rem .85rem 2.5rem" in CSS
+    assert "padding: 1.5rem 1.15rem 3rem" in CSS
