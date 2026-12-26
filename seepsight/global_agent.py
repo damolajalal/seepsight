@@ -452,7 +452,7 @@ def _supplier_quote_comparison_context(workspace, question):
 
 def _supplier_risk_profile_context(workspace, question):
     text = str(question or "").casefold()
-    if not re.search(r"\\b(supplier risk profile|supplier risk assessment|supplier scorecard|supplier health profile|supplier risk overview)\\b", text):
+    if not re.search(r"\b(supplier risk profile|supplier risk assessment|supplier scorecard|supplier health profile|supplier risk overview)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Supplier risk profiles require company supplier-performance and purchase-order records; the shared demo is not used for this assessment."
@@ -570,7 +570,7 @@ def _requisition_intelligence_context(workspace, question):
 def _contract_intelligence_context(workspace, question):
     """Review contract register validity and traceable PO links on explicit intent."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(contract intelligence|contract register|contract coverage|contract validity|contract status|review contracts)\\b", text):
+    if not re.search(r"\b(contract intelligence|contract register|contract coverage|contract validity|contract status|review contracts)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Contract intelligence requires the active company contract register; shared demo records are not used for this assessment."
@@ -597,7 +597,7 @@ def _contract_intelligence_context(workspace, question):
 def _policy_monitor_context(workspace, question):
     """Evaluate configured company policy rules against company PO records."""
     text = str(question or "").casefold()
-    if not re.search(r"\\b(procurement policy|policy compliance|policy monitor|policy violation|policy breaches|check.*policy|compliance with.*policy)\\b", text):
+    if not re.search(r"\b(procurement policy|policy compliance|policy monitor|policy violation|policy breaches|check.*policy|compliance with.*policy)\b", text):
         return ""
     if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
         return "Procurement policy monitoring requires configured company policy and purchase records; shared demo records are not used."
