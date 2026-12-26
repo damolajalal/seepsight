@@ -40,6 +40,7 @@ from seepsight import (
     intelligence_readiness,
     procurement_performance_benchmark,
     audit_evidence_pack,
+    management_action_tracker,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -474,6 +475,27 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _management_action_tracker_context(workspace, question):
+    """Report action status from an explicit company-owned action register."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(management action tracker|track management actions|open management actions|overdue actions|action status report)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Management action tracking requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Management action tracking is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    candidates = [supplemental.get("management_actions") if isinstance(supplemental, dict) else None,
+                  workspace.get("management_actions")]
+    frame = next((item for item in candidates if isinstance(item, pd.DataFrame)), None)
+    if frame is None:
+        return "No company management_actions register is available. The tracker will not invent actions, owners or due dates."
+    result = management_action_tracker.track_management_actions(
+        frame, as_of_date=pd.Timestamp.now(tz="Africa/Lagos").date()
+    )
+    return management_action_tracker.format_management_action_tracker(result)
 
 def _audit_evidence_pack_context(workspace, question):
     """Assemble a source-linked evidence register from company findings."""
@@ -1160,6 +1182,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    management_action_tracker_result = _management_action_tracker_context(workspace, question)
+    if management_action_tracker_result:
+        verified_answer = (verified_answer + "\n\n" + management_action_tracker_result).strip()
     audit_evidence_pack_result = _audit_evidence_pack_context(workspace, question)
     if audit_evidence_pack_result:
         verified_answer = (verified_answer + "\n\n" + audit_evidence_pack_result).strip()
