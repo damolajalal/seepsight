@@ -184,6 +184,33 @@ class GlobalAgentTests(unittest.TestCase):
         result = global_agent._excess_stock_context(workspace, "Show overstock")
         self.assertIn("shared demo records are not used", result)
 
+    def test_stockout_risk_uses_company_stock_and_usage_records(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "inventory": pd.DataFrame([{
+                    "product_id": "P-1", "quantity_on_hand": 20,
+                    "snapshot_date": "2026-06-10", "lead_time_days": 10,
+                }]),
+                "stock_issues": pd.DataFrame([
+                    {"product_id": "P-1", "usage_date": "2026-06-01", "quantity_used": 5},
+                    {"product_id": "P-1", "usage_date": "2026-06-05", "quantity_used": 5},
+                ]),
+            },
+        }
+        result = global_agent._stockout_risk_context(
+            workspace, "Assess stockout risk"
+        )
+        self.assertIn("estimated cover no greater than their recorded replenishment lead time", result)
+
+    def test_stockout_risk_excludes_shared_demo_inventory(self):
+        workspace = {
+            "demo_mode": True,
+            "inventory": pd.DataFrame([{"product_id": "DEMO", "quantity_on_hand": 1}]),
+        }
+        result = global_agent._stockout_risk_context(workspace, "Will we run out of stock?")
+        self.assertIn("shared demo records are not used", result)
+
     def test_procurement_cycle_analysis_uses_company_tables(self):
         workspace = {
             "demo_mode": False,
