@@ -29,7 +29,7 @@ CAPABILITIES = (
      "Investigate matching findings and their linked source evidence."),
     ("intelligence_readiness", r"\b(intelligence readiness|data readiness score|procurement data readiness|readiness for procurement intelligence)\b",
      "Assess source-data readiness, identifier completeness and duplicate-key risk."),
-    ("performance_reporting", r"\b(report|performance|kpi|benchmark|maturity|readiness)\b",
+    ("performance_reporting", r"\b(report|performance|kpi|benchmark|maturity)\b",
      "Summarise recorded procurement performance and evidence coverage."),
     ("action_monitoring", r"\b(action tracker|overdue|open action|action status|alerts?)\b",
      "Review recorded action statuses, due dates and review alerts."),
