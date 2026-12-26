@@ -42,6 +42,7 @@ from seepsight import (
     audit_evidence_pack,
     management_action_tracker,
     investigation_history,
+    procurement_performance_report,
     supplier_alternative_coverage,
     supplier_duplicate_detection,
     finding_explanations,
@@ -478,6 +479,25 @@ def _supplier_quote_comparison_context(workspace, question):
 
 
 
+
+
+def _procurement_performance_report_context(workspace, question):
+    """Build a descriptive KPI report from the explicit company metric register."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(procurement performance report|performance summary report|procurement kpi report|procurement performance summary)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Procurement performance reporting requires company data; shared demo records are not used."
+    if not str(workspace.get("company_id") or "").strip():
+        return "Procurement performance reporting is unavailable because a company workspace could not be confirmed."
+    supplemental = workspace.get("supplemental_tables")
+    candidates = [supplemental.get("procurement_performance_metrics") if isinstance(supplemental, dict) else None,
+                  workspace.get("procurement_performance_metrics")]
+    frame = next((item for item in candidates if isinstance(item, pd.DataFrame)), None)
+    if frame is None:
+        return "No company procurement_performance_metrics register is available. The report will not infer KPI values from unrelated tables."
+    result = procurement_performance_report.build_procurement_performance_report(frame)
+    return procurement_performance_report.format_procurement_performance_report(result)
 
 def _investigation_history_context(workspace, question):
     """Read an explicit investigation event log without inferring missing events."""
@@ -1202,6 +1222,9 @@ def _investigate(workspace, question, page_title):
     alternative_coverage_result = _supplier_alternative_coverage_context(workspace, question)
     if alternative_coverage_result:
         verified_answer = (verified_answer + "\n\n" + alternative_coverage_result).strip()
+    performance_report_result = _procurement_performance_report_context(workspace, question)
+    if performance_report_result:
+        verified_answer = (verified_answer + "\n\n" + performance_report_result).strip()
     investigation_history_result = _investigation_history_context(workspace, question)
     if investigation_history_result:
         verified_answer = (verified_answer + "\n\n" + investigation_history_result).strip()
