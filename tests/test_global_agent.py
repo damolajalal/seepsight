@@ -97,6 +97,54 @@ class GlobalAgentTests(unittest.TestCase):
         )
         self.assertIn("shared demo records are not used", result)
 
+
+    def test_approval_limit_monitor_uses_company_matrix_and_po_values(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "approval_matrix": pd.DataFrame([{
+                    "approval_level": "Procurement", "max_amount": 1000, "currency": "USD",
+                }]),
+                "approvals": pd.DataFrame([{
+                    "po_id": "PO-1", "approval_level": "Procurement",
+                }]),
+                "orders": pd.DataFrame([{
+                    "po_id": "PO-1", "amount": 1500, "currency": "USD",
+                }]),
+            },
+        }
+        result = global_agent._approval_limit_context(
+            workspace, "Review approval limits and authority"
+        )
+        self.assertIn("1 exceed that configured limit", result)
+        self.assertIn("not proof of an unauthorised purchase", result)
+
+    def test_approval_limit_monitor_does_not_infer_missing_matrix(self):
+        workspace = {
+            "demo_mode": False,
+            "orders": pd.DataFrame([{
+                "po_id": "PO-1", "amount": 5000000, "currency": "NGN",
+            }]),
+        }
+        result = global_agent._approval_limit_context(
+            workspace, "Check approver limits"
+        )
+        self.assertIn("cannot infer approval limits", result)
+
+    def test_approval_limit_monitor_excludes_shared_demo_records(self):
+        workspace = {
+            "demo_mode": True,
+            "supplemental_tables": {
+                "approval_matrix": pd.DataFrame([{
+                    "approval_level": "Finance", "max_amount": 1000, "currency": "USD",
+                }]),
+            },
+        }
+        result = global_agent._approval_limit_context(
+            workspace, "Check approval authority"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_policy_monitor_uses_explicit_company_policy_register(self):
         workspace = {
             "demo_mode": False,
