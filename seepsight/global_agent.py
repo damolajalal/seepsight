@@ -568,7 +568,7 @@ def _requisition_intelligence_context(workspace, question):
 
 
 
-def _contract_renewal_context(workspace, question):
+def _contract_renewal_context(workspace, question, as_of=None):
     """Raise renewal-window alerts only from explicit contract notice settings."""
     text = str(question or "").casefold()
     if not re.search(r"\b(contract renewals?|renewal alerts?|renewal window|contracts? due for renewal)\b", text):
@@ -585,7 +585,7 @@ def _contract_renewal_context(workspace, question):
     ), None)
     if contracts is None:
         return "Contract renewal monitoring is inconclusive: no company contract register is available."
-    result = contract_renewal_alerts.monitor_contract_renewals(contracts)
+    result = contract_renewal_alerts.monitor_contract_renewals(contracts, as_of=as_of)
     return contract_renewal_alerts.format_renewal_alerts(result)
 
 
