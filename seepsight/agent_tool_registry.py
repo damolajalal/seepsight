@@ -83,7 +83,8 @@ TOOL_CATALOG = {
     "approve_payment": {
         "capability": "approval_gated_action", "mode": "write",
         "requires_company_workspace": True, "requires_approval": True,
-        "description": "Approve a payment only after explicit user approval and authority checks.",
+        "description": "Approve a payment only after explicit user approval and a verified company authority matrix.",
+        "requires_authority": True,
     },
 }
 
@@ -96,7 +97,8 @@ def get_tool_spec(tool_name: str) -> dict | None:
 def check_tool_permission(tool_name: str, workspace: dict | None,
                           authenticated_company_id: str = "",
                           authenticated_user_id: str = "",
-                          approval_granted: bool = False) -> dict:
+                          approval_granted: bool = False,
+                          authority_verified: bool = False) -> dict:
     """Check whether a tool may be invoked; this function never invokes it."""
     spec = get_tool_spec(tool_name)
     if spec is None:
@@ -115,5 +117,8 @@ def check_tool_permission(tool_name: str, workspace: dict | None,
     if spec["requires_approval"] and not approval_granted:
         return {"status": "needs_approval", "execution_permitted": False,
                 "reason": "Explicit user approval is required before this action."}
+    if spec.get("requires_authority") and not authority_verified:
+        return {"status": "not_authorised", "execution_permitted": False,
+                "reason": "A verified company authority matrix is required for this action."}
     return {"status": "success", "execution_permitted": True,
             "reason": "Permission preflight passed; this check did not execute the tool."}
