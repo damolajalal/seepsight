@@ -17,6 +17,7 @@ from seepsight import (
     policy_monitor,
     contract_intelligence,
     contract_renewal_alerts,
+    approval_limit_monitor,
     spend_categorisation,
     budget_guard,
     supplier_cashflow,
@@ -616,6 +617,39 @@ def _contract_intelligence_context(workspace, question):
     return contract_intelligence.format_contract_intelligence(result)
 
 
+def _approval_limit_context(workspace, question):
+    """Compare recorded approval steps with an explicit company authority matrix."""
+    text = str(question or "").casefold()
+    if not re.search(r"\b(approval limits?|approval authority|delegation of authority|approver limits?|over.?limit approvals?)\b", text):
+        return ""
+    if not isinstance(workspace, dict) or workspace.get("demo_mode") or str(workspace.get("kind", "")).casefold() == "demo":
+        return "Approval limit monitoring requires the active company approval matrix and company purchase records; shared demo records are not used."
+    supplemental = workspace.get("supplemental_tables")
+    supplemental = supplemental if isinstance(supplemental, dict) else {}
+    limits = next((
+        frame for frame in (
+            supplemental.get("approval_limits"), supplemental.get("approval_matrix"),
+            supplemental.get("delegation_of_authority"), workspace.get("approval_limits"),
+            workspace.get("approval_matrix"), workspace.get("delegation_of_authority"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    approvals = next((
+        frame for frame in (
+            supplemental.get("approvals"), workspace.get("approvals"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    orders = next((
+        frame for frame in (
+            workspace.get("purchase_orders"), workspace.get("orders"),
+            supplemental.get("purchase_orders"), supplemental.get("orders"),
+        ) if isinstance(frame, pd.DataFrame)
+    ), None)
+    if limits is None:
+        return "No configured company approval authority matrix is available. I cannot infer approval limits from purchase values or approval history."
+    result = approval_limit_monitor.monitor_approval_limits(approvals, orders, limits)
+    return approval_limit_monitor.format_approval_limit_monitor(result)
+
+
 def _policy_monitor_context(workspace, question):
     """Evaluate configured company policy rules against company PO records."""
     text = str(question or "").casefold()
@@ -725,6 +759,9 @@ def _investigate(workspace, question, page_title):
     contract_result = _contract_intelligence_context(workspace, question)
     if contract_result:
         verified_answer = (verified_answer + "\n\n" + contract_result).strip()
+    approval_limit_result = _approval_limit_context(workspace, question)
+    if approval_limit_result:
+        verified_answer = (verified_answer + "\n\n" + approval_limit_result).strip()
     policy_result = _policy_monitor_context(workspace, question)
     if policy_result:
         verified_answer = (verified_answer + "\n\n" + policy_result).strip()
