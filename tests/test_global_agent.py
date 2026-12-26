@@ -98,6 +98,36 @@ class GlobalAgentTests(unittest.TestCase):
         self.assertIn("shared demo records are not used", result)
 
 
+
+    def test_procurement_cycle_analysis_uses_company_tables(self):
+        workspace = {
+            "demo_mode": False,
+            "supplemental_tables": {
+                "requisitions": pd.DataFrame([{
+                    "requisition_id": "R-1", "requisition_date": "2026-01-01",
+                    "approved_date": "2026-01-03",
+                }]),
+            },
+        }
+        result = global_agent._procurement_cycle_context(
+            workspace, "Show procurement cycle time"
+        )
+        self.assertIn("1 valid durations", result)
+        self.assertIn("requisition_to_approval", result)
+
+    def test_procurement_cycle_analysis_excludes_demo_workspace(self):
+        workspace = {
+            "demo_mode": True,
+            "requisitions": pd.DataFrame([{
+                "requisition_id": "R-1", "requisition_date": "2026-01-01",
+                "approved_date": "2026-01-03",
+            }]),
+        }
+        result = global_agent._procurement_cycle_context(
+            workspace, "Show approval turnaround"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_approval_limit_monitor_uses_company_matrix_and_po_values(self):
         workspace = {
             "demo_mode": False,
