@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from seepsight import firestore_db, nvidia_authorization, ui, workspace
+from seepsight import firestore_db, nvidia_authorization, procurement_memory, ui, workspace
 
 ui.page_header(
     "Settings",
@@ -197,6 +197,77 @@ elif company_id:
         "Saved-data deletion is available only to the verified company owner. "
         "You can still clear your current session."
     )
+
+if company_id and is_owner and uid:
+    st.divider()
+    st.markdown("### Procurement knowledge memory review")
+    st.write(
+        "Review source-backed procurement knowledge proposals before they become "
+        "active context for the AI agent. Only confirmed memories are used by the agent."
+    )
+    try:
+        pending_memories = procurement_memory.get_pending_company_memory(company_id)
+    except Exception as exc:
+        pending_memories = None
+        st.warning(
+            "Pending procurement memory could not be loaded. "
+            f"Reason: {type(exc).__name__}."
+        )
+    if pending_memories == []:
+        st.caption("There are no procurement knowledge proposals awaiting review.")
+    elif pending_memories:
+        for memory in pending_memories:
+            memory_id = str(memory.get("memory_id") or "").strip()
+            if not memory_id:
+                continue
+            with st.container(border=True):
+                st.markdown(f"**{memory.get('category', 'Uncategorised')}**")
+                st.write(memory.get("statement") or "No statement recorded.")
+                if memory.get("evidence_summary"):
+                    st.caption(f"Evidence note: {memory['evidence_summary']}")
+                st.caption(
+                    "Source IDs: " + ", ".join(
+                        str(value) for value in memory.get("source_ids", [])[:30]
+                    )
+                )
+                st.caption(
+                    f"Confidence: {memory.get('confidence', 'not recorded')} · "
+                    f"Source type: {memory.get('source_type', 'not recorded')}"
+                )
+                review_note = st.text_input(
+                    "Review note (optional)",
+                    key=f"memory_review_note_{memory_id}",
+                    max_chars=1000,
+                )
+                confirm_col, reject_col = st.columns(2)
+                with confirm_col:
+                    if st.button(
+                        "Confirm memory",
+                        key=f"memory_confirm_{memory_id}",
+                        use_container_width=True,
+                    ):
+                        try:
+                            procurement_memory.review_company_memory(
+                                company_id, memory_id, uid, "confirm", review_note
+                            )
+                            st.success("Memory confirmed and made available to the agent.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Memory confirmation failed: {type(exc).__name__}.")
+                with reject_col:
+                    if st.button(
+                        "Reject proposal",
+                        key=f"memory_reject_{memory_id}",
+                        use_container_width=True,
+                    ):
+                        try:
+                            procurement_memory.review_company_memory(
+                                company_id, memory_id, uid, "reject", review_note
+                            )
+                            st.success("Memory proposal rejected.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Memory rejection failed: {type(exc).__name__}.")
 
 st.divider()
 st.markdown("### About")
