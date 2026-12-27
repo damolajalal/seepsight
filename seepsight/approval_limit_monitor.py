@@ -76,9 +76,15 @@ def monitor_approval_limits(approvals: pd.DataFrame, orders: pd.DataFrame,
         po_key = _norm(event.get("po_id"))
         authority = _norm(event.get(approval_col))
         po = po_values.get(po_key)
-        if not po or not authority or pd.isna(po.get("_amount")) or not po.get("_currency")
-                or float(po.get("_amount")) < 0 or float(po.get("_amount")) == float("inf")
-                or float(po.get("_amount")) == float("-inf"):
+        if (
+            not po
+            or not authority
+            or pd.isna(po.get("_amount"))
+            or not po.get("_currency")
+            or float(po.get("_amount")) < 0
+            or float(po.get("_amount")) == float("inf")
+            or float(po.get("_amount")) == float("-inf")
+        ):
             metrics["insufficient_evidence"] += 1
             continue
         matches = matrix[
