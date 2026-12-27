@@ -10,6 +10,41 @@ from seepsight.global_agent import _is_page_summary, _page_frames, _page_summary
 
 
 class GlobalAgentTests(unittest.TestCase):
+    def test_jira_action_proposal_builds_bounded_company_approval_request(self):
+        workspace = {
+            "company_id": "company-1",
+            "demo_mode": False,
+            "findings": pd.DataFrame([{"finding_id": "F-101"}]),
+            "evidence": pd.DataFrame([
+                {"finding_id": "F-101", "po_id": "PO-9"},
+                {"finding_id": "F-102", "po_id": "PO-10"},
+            ]),
+        }
+        request = global_agent._approval_request_for_question(
+            workspace, "Create a Jira investigation for these findings", "Findings"
+        )
+        self.assertIsNotNone(request)
+        self.assertEqual(request["tool_name"], "create_jira_follow_up")
+        self.assertIn("Create a Jira investigation", request["objective"])
+        self.assertIn("finding_id=F-101", request["evidence_refs"])
+        self.assertLessEqual(len(request["evidence_refs"]), 25)
+
+    def test_approval_request_is_not_created_for_demo_or_read_only_question(self):
+        demo = {
+            "company_id": "company-1", "demo_mode": True,
+            "findings": pd.DataFrame([{"finding_id": "F-1"}]),
+        }
+        self.assertIsNone(global_agent._approval_request_for_question(
+            demo, "Create a Jira investigation", "Findings"
+        ))
+        company = {
+            "company_id": "company-1", "demo_mode": False,
+            "findings": pd.DataFrame([{"finding_id": "F-1"}]),
+        }
+        self.assertIsNone(global_agent._approval_request_for_question(
+            company, "Which findings need attention?", "Findings"
+        ))
+
     def test_requisition_intelligence_runs_only_for_company_requisition_questions(self):
         workspace = {
             "demo_mode": False,
