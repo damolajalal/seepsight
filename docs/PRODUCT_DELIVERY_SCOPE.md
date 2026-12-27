@@ -15,32 +15,32 @@ Seepsight must help an organisation understand what happened in procurement, why
 
 ## Detector expansion: target of approximately 20
 
-The current engine's `DETECTORS` readiness contract lists **14 detector/readiness entries**, not twenty: short delivery, invoice price above PO price, slow approvals, late delivery, overdue order awaiting receipt confirmation, supplier performance decline, defective goods, procurement compliance exception, missing delivery date, missing defect information, invalid delivery date sequence, delivery status inconsistency, statistical unit-price outlier, and unusual order quantity.
+The current engine's `DETECTORS` readiness contract lists **14 detector/readiness entries** (the six core transaction detectors plus data-quality/statistical readiness entries), not twenty: short delivery, invoice price above PO price, slow approvals, late delivery, overdue order awaiting receipt confirmation, supplier performance decline, defective goods, procurement compliance exception, missing delivery date, missing defect information, invalid delivery date sequence, delivery status inconsistency, statistical unit-price outlier, and unusual order quantity.
 
-A readiness-contract entry is not proof that a detector will run for every upload or that its complete business rule is accepted. Runtime availability depends on the mapped fields and source evidence. The following is the agreed expansion inventory; each item must be implemented with its own rule, evidence, prerequisites, missing-data behaviour, and regression tests before it is called active.
+The 14-entry readiness registry is separate from multi-table controls implemented in `seepsight/control_detectors.py` and invoked by the engine when source tables are supplied. The table below distinguishes implemented controls from partial or unverified coverage. Runtime availability always depends on mapped fields and source evidence. A function's presence alone is not proof that it runs for every upload or that its business rule is fully accepted.
 
-| # | Detector | Minimum evidence / source |
-|---|---|---|
-| 1 | Short delivery | PO ordered quantity and confirmed receipt quantity |
-| 2 | Invoice price above PO price | PO unit price, invoice unit price and invoice quantity |
-| 3 | Slow approvals | Approval requested and completed timestamps; company SLA |
-| 4 | Late delivery | Promised and actual receipt dates |
-| 5 | Overdue order awaiting receipt confirmation | Promised date and explicit absence of receipt confirmation |
-| 6 | Supplier performance deterioration | Sufficient dated supplier delivery / fill-rate history |
-| 7 | Duplicate supplier invoices | Invoice number or stable invoice ID, supplier and amount |
-| 8 | Duplicate purchase orders | Stable PO ID and duplicate-aware source records |
-| 9 | Split purchase orders around approval limits | Related requisitions/POs, requester, supplier, dates and approval thresholds |
-| 10 | Unapproved or inactive supplier used | Supplier master status and PO supplier identity |
-| 11 | Purchase outside contract validity | PO date and contract start/end dates |
-| 12 | Contract price violation | Contract unit price, PO/invoice price, comparable unit and currency |
-| 13 | Invoice quantity overbilling | Invoice quantity and accepted/received quantity; distinct from simple late receipt |
-| 14 | Payment-to-invoice discrepancy | Payment transactions, invoice amount, currency and references |
-| 15 | Payment without a matched PO/invoice | Payment, invoice and PO identifiers with reconciliation status |
-| 16 | Budget overrun | Approved budget by period/category/cost centre and actual commitments/spend |
-| 17 | Purchase without required approval | Requisition/PO approval history and applicable policy |
-| 18 | Poor-quality or rejected goods | Inspection/quality status, accepted/rejected quantities and reason |
-| 19 | Supplier concentration exposure | Supplier-level spend and total comparable spend over a defined period |
-| 20 | Inventory below reorder / stockout risk | Dated stock-on-hand, reorder point, receipts/issues and lead time |
+| # | Detector | Minimum evidence / source | Code status on this branch |
+|---|---|---|---|
+| 1 | Short delivery | PO ordered quantity and confirmed receipt quantity | Core detector; dataset readiness gated |
+| 2 | Invoice price above PO price | PO unit price, invoice unit price and invoice quantity | Core detector; dataset readiness gated |
+| 3 | Slow approvals | Approval requested and completed timestamps; company SLA | Core detector; dataset readiness gated |
+| 4 | Late delivery | Promised and actual receipt dates | Core detector; dataset readiness gated |
+| 5 | Overdue order awaiting receipt confirmation | Promised date and explicit absence of receipt confirmation | Core detector; dataset readiness gated |
+| 6 | Supplier performance deterioration | Sufficient dated supplier delivery / fill-rate history | Core detector; dataset readiness gated |
+| 7 | Duplicate supplier invoices | Invoice number or stable invoice ID, supplier and amount | Implemented multi-table control |
+| 8 | Duplicate purchase orders | Stable PO ID and duplicate-aware source records | Implemented multi-table control |
+| 9 | Split purchase orders around approval limits | Related requisitions/POs, requester, supplier, dates and approval thresholds | Not yet established as implemented |
+| 10 | Unapproved or inactive supplier used | Supplier master status and PO supplier identity | Implemented multi-table control (explicit supplier status) |
+| 11 | Purchase outside contract validity | PO date and contract start/end dates | Implemented multi-table control |
+| 12 | Contract price violation | Contract unit price, PO/invoice price, comparable unit and currency | Implemented multi-table control |
+| 13 | Invoice quantity overbilling | Invoice quantity and accepted/received quantity; distinct from simple late receipt | Implemented multi-table control |
+| 14 | Payment-to-invoice discrepancy | Payment transactions, invoice amount, currency and references | Implemented reconciliation controls: duplicate payment, overage and unmatched invoice; not one generic discrepancy rule |
+| 15 | Payment without a matched PO/invoice | Payment, invoice and PO identifiers with reconciliation status | Implemented for unmatched invoice; PO matching is not established here |
+| 16 | Budget overrun | Approved budget by period/category/cost centre and actual commitments/spend | Implemented commitment-over-budget control |
+| 17 | Purchase without required approval | Requisition/PO approval history and applicable policy | Partial: rejected-requisition control exists; generic approval-policy enforcement not established |
+| 18 | Poor-quality or rejected goods | Inspection/quality status, accepted/rejected quantities and reason | Implemented multi-table control |
+| 19 | Supplier concentration exposure | Supplier-level spend and total comparable spend over a defined period | Supplier intelligence exists; not verified as this distinct detector |
+| 20 | Inventory below reorder / stockout risk | Dated stock-on-hand, reorder point, receipts/issues and lead time | Implemented reorder-risk control |
 
 Additional useful signals (including unusual purchasing/payment patterns, repeated returns/disputes and amendment-control breaches) should be added where they can be tested as distinct controls. They must not be silently counted as implemented detectors.
 
