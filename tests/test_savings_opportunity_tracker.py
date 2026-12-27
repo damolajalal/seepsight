@@ -58,3 +58,16 @@ def test_non_finite_monetary_values_are_withheld_from_currency_totals():
     values = result["value_summary"].iloc[0]
     assert pd.isna(values["potential_value"])
     assert pd.isna(values["realised_value"])
+
+
+
+def test_repeated_source_indexes_do_not_break_savings_totals():
+    frame = pd.DataFrame([
+        {"opportunity_id": "O1", "title": "First", "status": "identified",
+         "currency": "NGN", "potential_value": 100},
+        {"opportunity_id": "O2", "title": "Second", "status": "approved",
+         "currency": "NGN", "potential_value": 250},
+    ], index=[6, 6])
+    result = track_savings_opportunities(frame)
+    assert result["metrics"]["total"] == 2
+    assert result["value_summary"].iloc[0]["potential_value"] == 350
