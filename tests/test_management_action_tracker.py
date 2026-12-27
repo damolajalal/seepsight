@@ -105,7 +105,7 @@ def test_invalid_due_date_is_distinguished_from_missing_due_date():
 def test_empty_and_missing_registers_keep_a_consistent_metric_schema():
     expected = {
         "total", "open", "in_progress", "blocked", "completed", "cancelled",
-        "overdue", "withheld", "invalid_due_dates",
+        "overdue", "withheld", "invalid_due_dates", "invalid_as_of_date",
     }
     empty = track_management_actions(pd.DataFrame())
     missing = track_management_actions(pd.DataFrame([{"action_id": "A1"}]))
