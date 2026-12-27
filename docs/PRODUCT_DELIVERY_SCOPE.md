@@ -15,7 +15,9 @@ Seepsight must help an organisation understand what happened in procurement, why
 
 ## Detector expansion: target of approximately 20
 
-The current engine's `DETECTORS` readiness contract lists six checks (not twenty): short delivery, invoice price above PO price, slow approvals, late delivery, overdue order awaiting receipt confirmation, and supplier performance decline. Some checks are closely related and must remain separately explainable. The following is the agreed expansion inventory; each item must be implemented with its own rule, evidence, prerequisites, and regression tests before it is called active.
+The current engine's `DETECTORS` readiness contract lists **14 detector/readiness entries**, not twenty: short delivery, invoice price above PO price, slow approvals, late delivery, overdue order awaiting receipt confirmation, supplier performance decline, defective goods, procurement compliance exception, missing delivery date, missing defect information, invalid delivery date sequence, delivery status inconsistency, statistical unit-price outlier, and unusual order quantity.
+
+A readiness-contract entry is not proof that a detector will run for every upload or that its complete business rule is accepted. Runtime availability depends on the mapped fields and source evidence. The following is the agreed expansion inventory; each item must be implemented with its own rule, evidence, prerequisites, missing-data behaviour, and regression tests before it is called active.
 
 | # | Detector | Minimum evidence / source |
 |---|---|---|
@@ -91,6 +93,6 @@ This is a distinct module, not a reason to force market datasets through procure
 ## Delivery status at this revision
 
 - Implemented in the development/release work: unit-aware historical commodity purchase-price analysis; conservative seasonal pattern handling; evidence-grounded severity-first action plans; case target dates and resolution outcomes.
-- Current engine readiness contract: six detector entries listed above, not twenty.
+- Current engine readiness contract: **14 entries**. This is not a claim that all 14 are active for every dataset or that all twenty expansion targets are complete.
 - Not yet established as complete: full twenty-detector implementation; external regional market benchmark feeds; complete end-to-end production verification of all integrations and tenant workflows.
 - The release PR must remain separate from development work until its review/merge is explicitly authorised.
