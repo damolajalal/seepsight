@@ -1,6 +1,8 @@
 """Descriptive procurement performance reports from explicit KPI observations."""
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -36,12 +38,19 @@ def build_procurement_performance_report(metrics: pd.DataFrame, period=None) -> 
         return {"summary": "No valid observations match the requested reporting period; no KPI values were inferred.",
                 "table": empty, "metrics": {"metric_groups": 0, "observations": 0, "withheld": withheld}}
     group_columns = ["period", "metric_name", "unit"]
+    def stable_mean(values):
+        recorded = [float(value) for value in values]
+        scale = max((abs(value) for value in recorded), default=0.0)
+        if scale == 0:
+            return 0.0
+        return scale * (math.fsum(value / scale for value in recorded) / len(recorded))
+
     rows = []
     for keys, group in frame.groupby(group_columns, sort=True, dropna=False):
         rows.append({"period": keys[0], "metric_name": keys[1], "unit": keys[2],
                      "observations": int(len(group)),
                      "entities": int(group["entity_id"].nunique()) if "entity_id" in group.columns else None,
-                     "mean": round(float(group["metric_value"].mean()), 3),
+                     "mean": round(stable_mean(group["metric_value"]), 3),
                      "median": round(float(group["metric_value"].median()), 3),
                      "minimum": float(group["metric_value"].min()),
                      "maximum": float(group["metric_value"].max()),
