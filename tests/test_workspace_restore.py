@@ -81,6 +81,9 @@ class WorkspaceRestoreTests(unittest.TestCase):
             ), patch.object(
                 workspace.firestore_db, "get_latest_analysis_workspace",
                 return_value=saved,
+            ), patch.object(
+                workspace.firestore_db, "get_company_analysis_workspaces",
+                return_value=[],
             ):
                 self.assertIsNone(workspace.restore_latest("company-1"))
 
