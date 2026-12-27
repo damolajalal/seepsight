@@ -460,6 +460,77 @@ def detect_invoice_payment_overages(payments: pd.DataFrame, invoices: pd.DataFra
     return pd.DataFrame(rows, columns=columns)
 
 
+
+def detect_payments_without_matching_purchase_order(
+    payments: pd.DataFrame, orders: pd.DataFrame
+) -> pd.DataFrame:
+    """Flag confirmed payment records without a comparable purchase-order match.
+
+    Requires a PO register. Supplier and currency are included in the match
+    when supplied by both ledgers; if present on only one side, matching is
+    withheld rather than creating a false unmatched-payment result.
+    """
+    columns = [
+        "control", "source_row", "payment_id", "payment_reference",
+        "po_id", "supplier_id", "currency", "payment_amount", "evidence",
+    ]
+    if payments.empty or orders.empty or "po_id" not in payments.columns or "po_id" not in orders.columns:
+        return pd.DataFrame(columns=columns)
+
+    p = _confirmed_payment_rows(payments)
+    o = orders.copy()
+    context = []
+    p_cols, o_cols = set(p.columns), set(o.columns)
+    supplier_fields = {"supplier_id", "supplier"}
+    p_supplier, o_supplier = p_cols & supplier_fields, o_cols & supplier_fields
+    if "supplier_id" in p_supplier and "supplier_id" in o_supplier:
+        context.append("supplier_id")
+    elif "supplier" in p_supplier and "supplier" in o_supplier:
+        context.append("supplier")
+    elif p_supplier or o_supplier:
+        return pd.DataFrame(columns=columns)
+    if ("currency" in p_cols) != ("currency" in o_cols):
+        return pd.DataFrame(columns=columns)
+    if "currency" in p_cols:
+        context.append("currency")
+
+    def normalised(series):
+        return series.astype("string").str.strip().str.casefold()
+
+    keys = ["po_id"] + context
+    p_keys, o_keys = [], []
+    for column in keys:
+        key = f"_{column}_key"
+        p[key] = normalised(p[column])
+        o[key] = normalised(o[column])
+        p_keys.append(key)
+        o_keys.append(key)
+    valid_orders = o[o_keys].notna().all(axis=1)
+    for key in o_keys:
+        valid_orders &= o[key].ne("")
+    known = set(map(tuple, o.loc[valid_orders, o_keys].drop_duplicates().itertuples(index=False, name=None)))
+
+    rows = []
+    for idx, row in p.iterrows():
+        values = [row.get(key) for key in p_keys]
+        missing = any(pd.isna(value) or not str(value).strip() for value in values)
+        unmatched = missing or tuple(values) not in known
+        if not unmatched:
+            continue
+        rows.append({
+            "control": "Payment without matching purchase order",
+            "source_row": int(idx) if str(idx).lstrip("-").isdigit() else str(idx),
+            "payment_id": str(row.get("payment_id", "")),
+            "payment_reference": str(row.get("payment_reference", row.get("bank_reference", ""))),
+            "po_id": str(row.get("po_id", "")),
+            "supplier_id": str(row.get("supplier_id", row.get("supplier", ""))),
+            "currency": str(row.get("currency", "")),
+            "payment_amount": pd.to_numeric(pd.Series([row.get("payment_amount")]), errors="coerce").iloc[0],
+            "evidence": "Confirmed payment record has no PO identifier or no PO matches its normalized identifier and available supplier/currency context. Verify ledger completeness and payment authorization before escalation.",
+        })
+    return pd.DataFrame(rows, columns=columns)
+
+
 def detect_payments_without_matching_invoice(payments: pd.DataFrame,
                                              invoices: pd.DataFrame) -> pd.DataFrame:
     """Flag active payments with no matching invoice in comparable context.
