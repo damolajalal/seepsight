@@ -15,7 +15,7 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     if not isinstance(actions, pd.DataFrame) or actions.empty:
         return {"summary": "No management action register is available; action progress cannot be assessed.",
                 "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
-                                             "blocked": 0, "completed": 0, "overdue": 0, "withheld": 0}}
+                                             "blocked": 0, "completed": 0, "overdue": 0, "withheld": 0, "invalid_due_dates": 0}}
     missing = [field for field in REQUIRED if field not in actions.columns]
     if missing:
         return {"summary": "Management action tracking withheld: required fields are missing (" + ", ".join(missing) + ").",
@@ -41,9 +41,13 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
         if today.tzinfo is not None:
             today = today.tz_convert("Africa/Lagos").tz_localize(None)
         today = today.normalize()
-    parsed_due = pd.to_datetime(frame["due_date"], errors="coerce", utc=True) if "due_date" in frame.columns else pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns, UTC]")
+    raw_due = frame["due_date"].copy() if "due_date" in frame.columns else pd.Series(pd.NA, index=frame.index)
+    raw_due_text = raw_due.astype("string").str.strip()
+    missing_due = raw_due.isna() | raw_due_text.eq("").fillna(False)
+    parsed_due = pd.to_datetime(raw_due, errors="coerce", utc=True)
     # Compare calendar dates in the app's operating timezone; mixed-offset inputs stay parseable.
     parsed_due = parsed_due.dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
+    invalid_due = ~missing_due & parsed_due.isna()
     closed = frame["status"].isin(["completed", "cancelled"])
     has_due = parsed_due.notna()
     overdue = has_due & (parsed_due < today) & ~closed
@@ -53,6 +57,7 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     frame["overdue"] = overdue.astype(bool)
     frame["days_overdue"] = (today - parsed_due).dt.days.where(overdue)
     frame["due_date_status"] = "No recorded due date"
+    frame.loc[invalid_due, "due_date_status"] = "Invalid recorded due date"
     frame.loc[has_due, "due_date_status"] = "Not overdue"
     frame.loc[overdue, "due_date_status"] = "Overdue"
     result = frame.reindex(columns=columns).sort_values(["overdue", "due_date"], ascending=[False, True], na_position="last")
@@ -61,12 +66,14 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
                f"{int(counts.get('open', 0))} open, {int(counts.get('in progress', 0))} in progress, "
                f"{int(counts.get('blocked', 0))} blocked, {int(counts.get('completed', 0))} completed, "
                f"{int(overdue.sum())} overdue; {withheld} rows withheld.")
-    summary += " Overdue uses only explicit due dates and excludes completed or cancelled actions. This tracker reports recorded status; it does not verify that actions were performed or create/assign tasks."
+    invalid_due_count = int(invalid_due.sum())
+    summary += f" {invalid_due_count} non-empty due-date values could not be parsed and were not used to assess overdue status. Overdue uses only explicit valid due dates and excludes completed or cancelled actions. This tracker reports recorded status; it does not verify that actions were performed or create/assign tasks."
     return {"summary": summary, "table": result, "metrics": {
         "total": int(len(result)), "open": int(counts.get("open", 0)),
         "in_progress": int(counts.get("in progress", 0)), "blocked": int(counts.get("blocked", 0)),
         "completed": int(counts.get("completed", 0)), "cancelled": int(counts.get("cancelled", 0)),
         "overdue": int(overdue.sum()), "withheld": withheld,
+        "invalid_due_dates": invalid_due_count,
     }}
 
 
@@ -77,6 +84,6 @@ def format_management_action_tracker(result: dict) -> str:
         parts.append("Recorded actions (first 20):")
         for _, row in table.head(20).iterrows():
             owner = str(row["owner"]) if pd.notna(row["owner"]) else "Owner not recorded"
-            due = str(row["due_date"].date()) if pd.notna(row["due_date"]) else "No due date"
+            due = str(row["due_date"].date()) if pd.notna(row["due_date"]) else str(row["due_date_status"])
             parts.append(f"- {row['action_id']} [{row['status']}]: {row['action']} — {owner}; {due}.")
     return "\n".join(parts)
