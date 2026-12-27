@@ -90,32 +90,36 @@ def detect_purchase_splitting(
     candidates=[]
     for key, rows in buckets.items():
         rows.sort(key=lambda x:(x["date"],x["po_id"]))
-        for start in range(len(rows)):
-            cluster=[r for r in rows[start:] if (r["date"]-rows[start]["date"]).days <= window_days]
-            if len(cluster)<minimum_orders:
-                continue
-            ids=[r["po_id"] for r in cluster]
-            if len(set(ids)) != len(ids):
-                continue
-            # A candidate requires each order below threshold and a combined
-            # amount that crosses it; no amount aggregation across currencies.
-            total=sum((r["amount"] for r in cluster),Decimal("0"))
-            threshold=cluster[0]["threshold"]
-            if total < threshold:
-                continue
-            candidates.append({
-                "supplier_id":key[0],"supplier":cluster[0]["supplier"],"currency":key[1],
-                "period_start":cluster[0]["date"].date().isoformat(),
-                "period_end":cluster[-1]["date"].date().isoformat(),
-                "order_count":len(cluster),"po_ids":ids,
-                "amounts":[format(r["amount"],"f") for r in cluster],
-                "approval_threshold":format(threshold,"f"),
-                "aggregate_amount":format(total,"f"),
-                "evidence":"Each listed PO is below the recorded approval threshold; combined comparable value meets or exceeds that threshold.",
-                "review_reason":"Related purchases from the same supplier fall within the review window and collectively cross the explicit approval threshold.",
-            })
-            # Avoid generating overlapping suffix clusters from the same set.
-            break
+        start = 0
+        while start < len(rows):
+            cluster = [
+                row for row in rows[start:]
+                if (row["date"] - rows[start]["date"]).days <= window_days
+            ]
+            ids = [row["po_id"] for row in cluster]
+            # A repeated PO identifier makes the candidate ambiguous. Do not
+            # count duplicate source rows as separate purchasing decisions.
+            if len(cluster) >= minimum_orders and len(set(ids)) == len(ids):
+                total = sum((row["amount"] for row in cluster), Decimal("0"))
+                threshold = cluster[0]["threshold"]
+                if total >= threshold:
+                    candidates.append({
+                        "supplier_id": key[0], "supplier": cluster[0]["supplier"],
+                        "currency": key[1],
+                        "period_start": cluster[0]["date"].date().isoformat(),
+                        "period_end": cluster[-1]["date"].date().isoformat(),
+                        "order_count": len(cluster), "po_ids": ids,
+                        "amounts": [format(row["amount"], "f") for row in cluster],
+                        "approval_threshold": format(threshold, "f"),
+                        "aggregate_amount": format(total, "f"),
+                        "evidence": "Each listed PO is below the recorded approval threshold; combined comparable value meets or exceeds that threshold.",
+                        "review_reason": "Related purchases from the same supplier fall within the review window and collectively cross the explicit approval threshold.",
+                    })
+                    # Consume this non-overlapping cluster, then look for a
+                    # separate cluster later in the same supplier/context bucket.
+                    start += len(cluster)
+                    continue
+            start += 1
     frame=pd.DataFrame(candidates,columns=empty.columns)
     return {"status":"success" if not frame.empty else ("insufficient_data" if unresolved else "no_supported_exceptions"),
             "candidates":frame,"candidate_count":len(frame),"insufficient_reasons":unresolved,
