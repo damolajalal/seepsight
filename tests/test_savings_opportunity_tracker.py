@@ -91,3 +91,18 @@ def test_invalid_and_unlabelled_monetary_fields_are_counted_as_withheld():
     assert pd.isna(result["value_summary"].iloc[0]["potential_value"])
     assert pd.isna(result["value_summary"].iloc[0]["realised_value"])
     assert "4" in result["summary"]
+
+
+def test_finite_opportunity_values_whose_currency_total_overflows_are_withheld():
+    frame = pd.DataFrame([
+        {"opportunity_id": "O1", "title": "First", "status": "identified",
+         "currency": "NGN", "potential_value": 1e308, "realised_value": 1e308},
+        {"opportunity_id": "O2", "title": "Second", "status": "approved",
+         "currency": "NGN", "potential_value": 1e308},
+    ])
+    result = track_savings_opportunities(frame)
+    values = result["value_summary"].iloc[0]
+    assert pd.isna(values["potential_value"])
+    assert values["realised_value"] == 1e308
+    assert result["metrics"]["value_fields_withheld"] == 2
+    assert "overflowing aggregate monetary fields" in result["summary"]
