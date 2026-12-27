@@ -101,6 +101,27 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertEqual(int(outliers.iloc[0]["affected_orders"]), 1)
         self.assertEqual(outliers.iloc[0]["po_ids"], ["PO-Q5"])
 
+    def test_zero_dispersion_peer_group_still_flags_a_distinct_positive_value(self):
+        ledger = pd.DataFrame([
+            {"po_id": f"PO-Z{i}", "supplier": "Supplier A", "product": "Diesel",
+             "po_unit_price": price, "ordered_qty": 10, "po_total": price * 10}
+            for i, price in enumerate([100, 100, 100, 100, 100, 900])
+        ])
+        findings = engine.detect(ledger)
+        outliers = findings[findings["finding_type"] == "Statistical unit-price outlier"]
+        self.assertEqual(int(outliers.iloc[0]["affected_orders"]), 1)
+        self.assertEqual(outliers.iloc[0]["po_ids"], ["PO-Z5"])
+        self.assertIn("zero-dispersion", outliers.iloc[0]["evidence"])
+
+    def test_nonpositive_values_are_not_used_as_statistical_peer_candidates(self):
+        ledger = pd.DataFrame([
+            {"po_id": f"PO-N{i}", "supplier": "Supplier A", "product": "Diesel",
+             "po_unit_price": price, "ordered_qty": 10, "po_total": price * 10}
+            for i, price in enumerate([100, 100, 100, 100, 100, -900])
+        ])
+        findings = engine.detect(ledger)
+        self.assertNotIn("Statistical unit-price outlier", set(findings["finding_type"]))
+
     def test_statistical_outlier_skips_small_peer_samples(self):
         ledger = pd.DataFrame([
             {"po_id": f"PO-S{i}", "supplier": "Supplier A", "product": "Steel",
