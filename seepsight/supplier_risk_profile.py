@@ -33,23 +33,49 @@ def analyse_supplier_risk_profile(orders=None, supplier_month=None):
                 "limitations": ["No composite risk score is calculated."]}
 
     profiles = {}
-    def entry(name):
-        key = str(name).strip().casefold()
-        if not key:
+
+    def entry(name, supplier_id=None):
+        display = str(name).strip() if name is not None and pd.notna(name) else ""
+        identifier = str(supplier_id).strip() if supplier_id is not None and pd.notna(supplier_id) else ""
+        key = "id:" + identifier.casefold() if identifier else "name:" + display.casefold()
+        if not display and not identifier:
             return None
         if key not in profiles:
-            profiles[key] = {"Supplier": str(name).strip()}
+            profiles[key] = {
+                "Supplier": display or identifier,
+                "Supplier ID": identifier or None,
+            }
+        elif display and not profiles[key].get("Supplier"):
+            profiles[key]["Supplier"] = display
         return profiles[key]
 
     history_supplier = next((c for c in ("supplier", "supplier_name", "vendor") if c in history.columns), None)
+    history_id = "supplier_id" if "supplier_id" in history.columns else None
     period_col = next((c for c in ("po_month", "month", "period", "date") if c in history.columns), None)
-    if history_supplier and period_col and not history.empty:
+    if period_col and (history_supplier or history_id) and not history.empty:
         frame = history.copy()
-        frame["_supplier_key"] = frame[history_supplier].astype("string").str.strip()
+        frame["_supplier_name"] = (
+            frame[history_supplier].astype("string").str.strip()
+            if history_supplier else pd.Series("", index=frame.index, dtype="string")
+        )
+        frame["_supplier_id"] = (
+            frame[history_id].astype("string").str.strip()
+            if history_id else pd.Series("", index=frame.index, dtype="string")
+        )
         frame["_period"] = pd.to_datetime(frame[period_col], errors="coerce").dt.to_period("M")
-        frame = frame[frame["_supplier_key"].notna() & frame["_supplier_key"].ne("") & frame["_period"].notna()].copy()
-        for name, group in frame.groupby("_supplier_key", sort=True):
-            row = entry(name)
+        valid_identity = (
+            (frame["_supplier_id"].notna() & frame["_supplier_id"].ne(""))
+            | (frame["_supplier_name"].notna() & frame["_supplier_name"].ne(""))
+        )
+        frame = frame[valid_identity & frame["_period"].notna()].copy()
+        frame["_profile_key"] = frame["_supplier_id"].where(
+            frame["_supplier_id"].notna() & frame["_supplier_id"].ne(""),
+            frame["_supplier_name"],
+        )
+        for _, group in frame.groupby("_profile_key", sort=True):
+            name = next((v for v in group["_supplier_name"] if pd.notna(v) and str(v).strip()), "")
+            identifier = next((v for v in group["_supplier_id"] if pd.notna(v) and str(v).strip()), "")
+            row = entry(name, identifier)
             if row is None:
                 continue
             row["Observed months"] = int(group["_period"].nunique())
@@ -82,12 +108,11 @@ def analyse_supplier_risk_profile(orders=None, supplier_month=None):
     if concentration and concentration.get("status") == "success":
         shares = concentration["supplier_shares"]
         for _, item in shares.iterrows():
-            row = entry(item["supplier"])
+            row = entry(item["supplier"], supplier_id=item["supplier_id"])
             if row is not None:
                 row[f"Spend share ({item['currency']})"] = float(item["spend_share"])
                 row[f"POs ({item['currency']})"] = int(item["po_count"])
                 row[f"Recorded spend ({item['currency']})"] = float(item["recorded_spend"])
-                row["Supplier ID"] = str(item["supplier_id"])
 
     result = pd.DataFrame(list(profiles.values()))
     if result.empty:
