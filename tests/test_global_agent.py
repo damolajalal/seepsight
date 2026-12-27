@@ -45,6 +45,33 @@ class GlobalAgentTests(unittest.TestCase):
             company, "Which findings need attention?", "Findings"
         ))
 
+    def test_financial_exposure_intelligence_uses_company_findings(self):
+        workspace = {
+            "company_id": "company-1",
+            "demo_mode": False,
+            "findings": pd.DataFrame([
+                {"finding_id": "F-1", "potential_exposure": 250, "currency": "NGN"},
+            ]),
+        }
+        result = global_agent._financial_exposure_intelligence_context(
+            workspace, "Show financial exposure intelligence"
+        )
+        self.assertIn("250", result)
+        self.assertIn("not confirmed loss", result)
+
+    def test_financial_exposure_intelligence_excludes_demo_workspace(self):
+        workspace = {
+            "company_id": "company-1",
+            "demo_mode": True,
+            "findings": pd.DataFrame([
+                {"finding_id": "F-1", "potential_exposure": 250, "currency": "NGN"},
+            ]),
+        }
+        result = global_agent._financial_exposure_intelligence_context(
+            workspace, "Show financial exposure intelligence"
+        )
+        self.assertIn("shared demo records are not used", result)
+
     def test_requisition_intelligence_runs_only_for_company_requisition_questions(self):
         workspace = {
             "demo_mode": False,
