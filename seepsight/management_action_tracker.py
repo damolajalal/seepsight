@@ -22,7 +22,9 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
                 "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
                                              "blocked": 0, "completed": 0, "overdue": 0,
                                              "withheld": int(len(actions))}}
-    frame = actions.copy()
+    # Normalise to a positional index; imported/concatenated tables may
+    # contain repeated labels that make boolean row selection ambiguous.
+    frame = actions.copy().reset_index(drop=True)
     frame["action_id"] = frame["action_id"].astype("string").str.strip()
     frame["action"] = frame["action"].astype("string").str.strip()
     frame["status"] = frame["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
@@ -32,7 +34,13 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     duplicate = frame["action_id"].duplicated(keep=False)
     withheld = int((~valid).sum() + (valid & duplicate).sum())
     frame = frame.loc[valid & ~duplicate].copy()
-    today = pd.Timestamp(as_of_date).normalize() if as_of_date is not None else pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
+    if as_of_date is None:
+        today = pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
+    else:
+        today = pd.Timestamp(as_of_date)
+        if today.tzinfo is not None:
+            today = today.tz_convert("Africa/Lagos").tz_localize(None)
+        today = today.normalize()
     parsed_due = pd.to_datetime(frame["due_date"], errors="coerce", utc=True) if "due_date" in frame.columns else pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns, UTC]")
     # Compare calendar dates in the app's operating timezone; mixed-offset inputs stay parseable.
     parsed_due = parsed_due.dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
