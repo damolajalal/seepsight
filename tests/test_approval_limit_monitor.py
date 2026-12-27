@@ -96,3 +96,15 @@ class ApprovalLimitMonitorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_exact_duplicate_authority_rows_are_deduplicated(self):
+        approvals = pd.DataFrame([{"po_id": "PO-1", "approval_level": "Finance"}])
+        orders = pd.DataFrame([{"po_id": "PO-1", "amount": 1200, "currency": "USD"}])
+        limits = pd.DataFrame([
+            {"approval_level": "Finance", "max_amount": 1000, "currency": "USD"},
+            {"approval_level": "Finance", "max_amount": 1000, "currency": "USD"},
+        ])
+        result = monitor_approval_limits(approvals, orders, limits)
+        self.assertEqual(result["metrics"]["evaluated"], 1)
+        self.assertEqual(result["metrics"]["over_limit"], 1)
