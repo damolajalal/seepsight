@@ -372,3 +372,47 @@ def test_failed_approval_finalization_keeps_consumed_request_fail_closed():
         "co-1", "approval-finalize-error", "failed"
     )
 
+
+
+def test_successful_external_action_surfaces_failed_approval_record_finalization():
+    from datetime import datetime, timedelta, timezone
+
+    calls = []
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-finalize-after-success", "status": "approved",
+            "tool_name": "create_jira_follow_up", "reviewer_uid": "owner-1",
+            "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+        },
+    ), patch(
+        "seepsight.firestore_db.claim_agent_approval_request",
+        return_value={"request_id": "approval-finalize-after-success", "status": "executing"},
+    ) as claim, patch(
+        "seepsight.firestore_db.finish_agent_approval_request",
+        side_effect=RuntimeError("database unavailable"),
+    ) as finish, patch(
+        "seepsight.firestore_db.write_company_audit_event",
+        return_value="event-3",
+    ):
+        result = execute_agent_step(
+            action_step(), {"workspace": workspace()},
+            {"create_jira_follow_up": lambda ctx: calls.append("created") or {
+                "status": "success", "external_reference": "PROC-101"
+            }},
+            approval_request_id="approval-finalize-after-success", **auth(),
+        )
+
+    assert result["status"] == "success"
+    assert result["executed"] is True
+    assert result["approval_finalization_status"] == "finalization_pending"
+    assert "could not be finalised" in result["warning"]
+    assert result["result"]["external_reference"] == "PROC-101"
+    assert calls == ["created"]
+    claim.assert_called_once_with(
+        "co-1", "approval-finalize-after-success", "create_jira_follow_up"
+    )
+    finish.assert_called_once_with(
+        "co-1", "approval-finalize-after-success", "completed",
+        external_reference="PROC-101",
+    )
