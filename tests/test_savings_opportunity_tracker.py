@@ -45,3 +45,16 @@ def test_empty_register_does_not_invent_opportunities():
     result = track_savings_opportunities(pd.DataFrame())
     assert result["metrics"]["total"] == 0
     assert "no opportunity" in result["summary"]
+
+
+def test_non_finite_monetary_values_are_withheld_from_currency_totals():
+    frame = pd.DataFrame([
+        {"opportunity_id":"O1","title":"Potential","status":"identified","currency":"NGN","potential_value":float("inf")},
+        {"opportunity_id":"O2","title":"Realised","status":"realised","currency":"NGN","realised_value":float("-inf")},
+    ])
+    result = track_savings_opportunities(frame)
+    assert pd.isna(result["table"].set_index("opportunity_id").loc["O1", "potential_value"])
+    assert pd.isna(result["table"].set_index("opportunity_id").loc["O2", "realised_value"])
+    values = result["value_summary"].iloc[0]
+    assert pd.isna(values["potential_value"])
+    assert pd.isna(values["realised_value"])
