@@ -28,7 +28,7 @@ def test_explicit_authority_matrix_produces_review_finding_for_over_limit_po():
     assert matches.iloc[0]["po_id"] == "PO-100"
     assert matches.iloc[0]["review_amount"] == 1250.0
     assert matches.iloc[0]["leakage"] == 0.0
-    assert "not proof" not in matches.iloc[0]["evidence"].casefold()
+    assert "not proof of unauthorised purchasing" in matches.iloc[0]["evidence"].casefold()
 
 
 def test_ambiguous_authority_matrix_does_not_create_finding():
