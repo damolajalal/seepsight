@@ -1,7 +1,8 @@
 # Seepsight Master Implementation Plan
 
-**Canonical branch:** `main`  
-**Synchronized development branch:** `feature/company-auth` (currently identical to `main`). 
+**Release branch:** `main` (public/judges branch)  
+**Development branch:** `feature/company-auth` (active optimisation branch; it may intentionally diverge from `main`).  
+**Promotion rule:** Changes stay on `feature/company-auth` until reviewed and explicitly approved for selective promotion; do not assume the branches are identical. 
 **Purpose:** Deliver Seepsight as a secure, multi-company procurement intelligence platform. This plan records intended outcomes, implementation dependencies, verification evidence, and known gaps. A requirement is not complete merely because a page or module exists.
 
 ## Product outcome
