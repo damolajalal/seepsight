@@ -57,3 +57,27 @@ def test_mixed_timezone_due_dates_use_lagos_calendar_date():
     by_id = result["table"].set_index("action_id")
     assert bool(by_id.loc["A1", "overdue"]) is False
     assert bool(by_id.loc["A2", "overdue"]) is True
+
+
+
+def test_timezone_aware_as_of_date_uses_lagos_calendar_date():
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Review", "status": "open",
+         "due_date": "2026-01-14T23:30:00-02:00"},
+    ])
+    result = track_management_actions(
+        actions, as_of_date="2026-01-15T00:30:00+02:00"
+    )
+    assert result["metrics"]["overdue"] == 0
+
+
+def test_repeated_source_indexes_do_not_break_action_tracking():
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Review one", "status": "open",
+         "due_date": "2026-01-01"},
+        {"action_id": "A2", "action": "Review two", "status": "blocked",
+         "due_date": "2026-01-02"},
+    ], index=[4, 4])
+    result = track_management_actions(actions, as_of_date="2026-01-15")
+    assert set(result["table"]["action_id"]) == {"A1", "A2"}
+    assert result["metrics"]["overdue"] == 2
