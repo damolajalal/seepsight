@@ -56,3 +56,18 @@ def test_repeated_source_indexes_do_not_break_performance_grouping():
     result = build_procurement_performance_report(frame)
     assert result["metrics"]["observations"] == 4
     assert result["metrics"]["metric_groups"] == 2
+
+
+def test_large_finite_metric_values_keep_a_finite_mean():
+    frame = pd.DataFrame([
+        {"metric_name": "unit_cost", "metric_value": 1e308, "unit": "NGN",
+         "period": "2026-Q1"},
+        {"metric_name": "unit_cost", "metric_value": 1e308, "unit": "NGN",
+         "period": "2026-Q1"},
+    ])
+    result = build_procurement_performance_report(frame)
+    row = result["table"].iloc[0]
+    assert row["mean"] == 1e308
+    assert row["median"] == 1e308
+    assert row["minimum"] == 1e308
+    assert row["maximum"] == 1e308
