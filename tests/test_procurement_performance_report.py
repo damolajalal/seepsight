@@ -47,3 +47,12 @@ def test_missing_metrics_do_not_create_reported_performance():
 def test_report_does_not_claim_benchmark_or_effectiveness():
     result = build_procurement_performance_report(sample())
     assert "not targets, industry benchmarks" in result["summary"]
+
+
+
+def test_repeated_source_indexes_do_not_break_performance_grouping():
+    frame = sample()
+    frame.index = [5, 5, 8, 8]
+    result = build_procurement_performance_report(frame)
+    assert result["metrics"]["observations"] == 4
+    assert result["metrics"]["metric_groups"] == 2
