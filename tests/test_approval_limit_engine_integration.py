@@ -54,3 +54,15 @@ def test_currency_mismatch_does_not_create_approval_limit_finding():
     }]))
     findings, _ = _multi_table_control_findings(tables, {"orders": tables["orders"]}, {})
     assert findings[findings["finding_type"] == "Approval limit exceeded - review required"].empty
+
+
+def test_repeated_inline_authority_rows_are_deduplicated():
+    from seepsight.engine import _extract_inline_procurement_tables
+
+    wide = pd.DataFrame([
+        {"po_id": "PO-1", "approval_event_id": "EV-1", "approval_stage": "Finance", "approval_level": "Finance", "max_amount": 1000, "currency": "USD"},
+        {"po_id": "PO-2", "approval_event_id": "EV-2", "approval_stage": "Finance", "approval_level": "Finance", "max_amount": 1000, "currency": "USD"},
+    ])
+    tables = _extract_inline_procurement_tables(wide)
+    assert "approval_limits" in tables
+    assert len(tables["approval_limits"]) == 1
