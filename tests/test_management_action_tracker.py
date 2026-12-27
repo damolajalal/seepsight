@@ -113,3 +113,26 @@ def test_empty_and_missing_registers_keep_a_consistent_metric_schema():
     assert set(missing["metrics"]) == expected
     assert empty["metrics"]["cancelled"] == 0
     assert missing["metrics"]["invalid_due_dates"] == 0
+
+
+def test_invalid_as_of_date_does_not_use_system_date_or_mark_actions_overdue():
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Review", "status": "open",
+         "due_date": "2020-01-01"},
+    ])
+    result = track_management_actions(actions, as_of_date="not-a-date")
+    row = result["table"].iloc[0]
+    assert result["metrics"]["overdue"] == 0
+    assert result["metrics"]["invalid_as_of_date"] == 1
+    assert bool(row["overdue"]) is False
+    assert row["due_date_status"] == "Unable to assess: invalid as-of date"
+    assert pd.isna(row["days_overdue"])
+    assert "no current date was substituted" in result["summary"]
+
+
+def test_invalid_as_of_date_metric_is_present_for_empty_and_missing_registers():
+    empty = track_management_actions(pd.DataFrame())
+    missing = track_management_actions(pd.DataFrame([{"action_id": "A1"}]))
+    assert empty["metrics"]["invalid_as_of_date"] == 0
+    assert missing["metrics"]["invalid_as_of_date"] == 0
+
