@@ -29,7 +29,7 @@ The 14-entry readiness registry is separate from multi-table controls implemente
 | 6 | Supplier performance deterioration | Sufficient dated supplier delivery / fill-rate history | Core detector; dataset readiness gated |
 | 7 | Duplicate supplier invoices | Invoice number or stable invoice ID, supplier and amount | Implemented multi-table control |
 | 8 | Duplicate purchase orders | Stable PO ID and duplicate-aware source records | Implemented multi-table control |
-| 9 | Split purchase orders around approval limits | Related requisitions/POs, requester, supplier, dates and approval thresholds | Not yet established as implemented |
+| 9 | Split purchase orders around approval limits | Related POs, supplier IDs, dates, product/category, department, approval stage and explicit authority limits | Partial: evidence-gated review is integrated using a company-supplied authority matrix; it groups same-supplier, same-currency, same-threshold, same-product/category and same-department POs within a configurable window (7 days by default), where each PO is at least 80% of but below its limit and the cluster crosses that limit. It is a review candidate, not proof of deliberate splitting; requester/requisition-level corroboration remains a follow-up |
 | 10 | Unapproved or inactive supplier used | Supplier master status and PO supplier identity | Implemented multi-table control (explicit supplier status) |
 | 11 | Purchase outside contract validity | PO date and contract start/end dates | Implemented multi-table control |
 | 12 | Contract price violation | Contract unit price, PO/invoice price, comparable unit and currency | Implemented multi-table control |
