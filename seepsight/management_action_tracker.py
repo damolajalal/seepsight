@@ -33,9 +33,9 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     withheld = int((~valid).sum() + (valid & duplicate).sum())
     frame = frame.loc[valid & ~duplicate].copy()
     today = pd.Timestamp(as_of_date).normalize() if as_of_date is not None else pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
-    parsed_due = pd.to_datetime(frame["due_date"], errors="coerce") if "due_date" in frame.columns else pd.Series(pd.NaT, index=frame.index)
-    parsed_due = parsed_due.dt.tz_localize(None) if getattr(parsed_due.dt, "tz", None) is not None else parsed_due
-    parsed_due = parsed_due.dt.normalize()
+    parsed_due = pd.to_datetime(frame["due_date"], errors="coerce", utc=True) if "due_date" in frame.columns else pd.Series(pd.NaT, index=frame.index, dtype="datetime64[ns, UTC]")
+    # Compare calendar dates in the app's operating timezone; mixed-offset inputs stay parseable.
+    parsed_due = parsed_due.dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
     closed = frame["status"].isin(["completed", "cancelled"])
     has_due = parsed_due.notna()
     overdue = has_due & (parsed_due < today) & ~closed
