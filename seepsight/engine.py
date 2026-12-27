@@ -3606,11 +3606,12 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             split_orders["_currency_key"] = split_orders["currency"].astype("string").str.strip().str.upper()
             split_orders["approval_threshold"] = split_orders.apply(lambda row: limit_lookup.get((row["_approval_stage"], row["_currency_key"])), axis=1)
             split_orders = split_orders[split_orders["approval_threshold"].notna()].copy()
-            product_field = next((field for field in ("category", "product_id", "product") if field in split_orders.columns), None)
-            if product_field:
-                product_present = split_orders[product_field].notna() & split_orders[product_field].astype("string").str.strip().ne("")
-                department_present = split_orders["department"].notna() & split_orders["department"].astype("string").str.strip().ne("")
-                split_orders = split_orders[product_present & department_present].copy()
+            product_present = pd.Series(False, index=split_orders.index)
+            for product_field in ("category", "product_id", "product"):
+                if product_field in split_orders.columns:
+                    product_present = product_present | (split_orders[product_field].notna() & split_orders[product_field].astype("string").str.strip().ne(""))
+            department_present = split_orders["department"].notna() & split_orders["department"].astype("string").str.strip().ne("")
+            split_orders = split_orders[product_present & department_present].copy()
             if not split_orders.empty:
                 split_result = detect_purchase_splitting(
                     split_orders,
