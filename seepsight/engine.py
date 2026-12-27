@@ -3150,6 +3150,13 @@ def _supplemental_control_readiness(typed_tables):
             and has("approval_limits", "approval_level", "max_amount", "currency"),
             "needs PO totals and currency, approval events with an explicitly mapped stage/level, and a company-supplied authority matrix with limits by level and currency",
         ),
+        "Possible split purchasing around approval limits": (
+            has("orders", "po_id", "po_date", "supplier_id", "po_total_amount", "currency", "department")
+            and any_field("orders", "category", "product_id", "product")
+            and has("approvals", "po_id", "approval_stage")
+            and has("approval_limits", "approval_level", "max_amount", "currency"),
+            "needs dated PO totals, exact supplier IDs, comparable currency, department and product/category context, mapped approval stages and a company-supplied authority matrix",
+        ),
     }
     return {
         name: "ready" if ready else f"skipped - {reason}"
@@ -3569,7 +3576,59 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         else:
             warnings.append("Repeated-return control skipped: supplier IDs could not be mapped from the returns or purchase-order dataset.")
 
-    # Evaluate only against an explicitly supplied authority matrix.
+    # Detect possible split purchasing only when each PO maps to one explicit
+    # approval stage and that stage maps to one authority limit in the same currency.
+    if not approvals.empty and not approval_limits.empty:
+        required_order_fields = {"po_id", "po_date", "supplier_id", "po_total_amount", "currency", "department"}
+        has_product_context = bool(set(orders.columns).intersection({"category", "product_id", "product"}))
+        if required_order_fields <= set(orders.columns) and has_product_context and {"po_id", "approval_stage"} <= set(approvals.columns) and {"approval_level", "max_amount", "currency"} <= set(approval_limits.columns):
+            from seepsight.purchase_splitting import detect_purchase_splitting
+            event_rows = approvals[["po_id", "approval_stage"]].copy()
+            event_rows["_po_key"] = _id_key(event_rows["po_id"])
+            event_rows["_stage_key"] = event_rows["approval_stage"].astype("string").str.strip().str.casefold()
+            stage_counts = event_rows[event_rows["_po_key"].notna() & event_rows["_stage_key"].notna() & event_rows["_stage_key"].ne("")].groupby("_po_key")["_stage_key"].nunique()
+            unique_stages = event_rows.dropna(subset=["_po_key"]).groupby("_po_key")["_stage_key"].agg(lambda values: sorted(set(v for v in values if v and v != "<NA>")))
+            matrix = approval_limits.copy()
+            matrix["_stage_key"] = matrix["approval_level"].astype("string").str.strip().str.casefold()
+            matrix["_currency_key"] = matrix["currency"].astype("string").str.strip().str.upper()
+            matrix["_limit_value"] = pd.to_numeric(matrix["max_amount"], errors="coerce")
+            matrix = matrix[matrix["_limit_value"].notna() & matrix["_limit_value"].ge(0) & matrix["_limit_value"].lt(float("inf"))]
+            matrix_counts = matrix.groupby(["_stage_key", "_currency_key"]).size()
+            limit_lookup = {}
+            for _, authority_row in matrix.iterrows():
+                key = (authority_row["_stage_key"], authority_row["_currency_key"])
+                if matrix_counts.get(key, 0) == 1:
+                    limit_lookup[key] = float(authority_row["_limit_value"])
+            split_orders = orders.copy()
+            split_orders["_po_key"] = _id_key(split_orders["po_id"])
+            split_orders["_stage_key"] = split_orders["_po_key"].map(lambda key: unique_stages.get(key, []) if key else [])
+            split_orders["_approval_stage"] = split_orders["_stage_key"].map(lambda values: values[0] if len(values) == 1 else "")
+            split_orders["_currency_key"] = split_orders["currency"].astype("string").str.strip().str.upper()
+            split_orders["approval_threshold"] = split_orders.apply(lambda row: limit_lookup.get((row["_approval_stage"], row["_currency_key"])), axis=1)
+            split_orders = split_orders[split_orders["approval_threshold"].notna()].copy()
+            if not split_orders.empty:
+                split_result = detect_purchase_splitting(
+                    split_orders,
+                    window_days=int(config.get("split_purchase_window_days", 7)),
+                    proximity_ratio=config.get("split_purchase_proximity_ratio", 0.8),
+                )
+                for candidate in split_result["candidates"].itertuples():
+                    ids = list(candidate.po_ids)
+                    aggregate = float(candidate.aggregate_amount)
+                    rows.append({
+                        "finding_type": "Possible split purchasing around approval limit - review required",
+                        "entity": str(candidate.supplier), "severity": "Medium",
+                        "affected_orders": int(candidate.order_count), "leakage": 0.0,
+                        "orders_held": 0.0, "review_amount": aggregate, "estimated_savings": 0.0,
+                        "first_seen": candidate.period_start, "last_seen": candidate.period_end,
+                        "po_id": None, "po_ids": ids, "supplier_count": 1,
+                        "supplier_names": [str(candidate.supplier)],
+                        "evidence": "POs " + ", ".join(ids) + " each fall below the uniquely matched approval threshold; combined order value " + str(aggregate) + " " + str(candidate.currency) + " meets or exceeds " + str(candidate.approval_threshold) + " " + str(candidate.currency) + ". This is a review candidate, not proof of deliberate splitting or control evasion.",
+                    })
+        else:
+            warnings.append("Split-purchasing review skipped: it requires dated PO totals, supplier IDs, currency, department and product/category context, approval stages and a company-supplied authority matrix.")
+
+    # Evaluate approval-limit exceptions against the same explicit authority matrix.
     if not approvals.empty and not approval_limits.empty:
         from seepsight.approval_limit_monitor import monitor_approval_limits
         if {"approval_stage", "po_id"} <= set(approvals.columns) and {"approval_level", "max_amount", "currency"} <= set(approval_limits.columns) and {"po_id", "po_total_amount", "currency"} <= set(orders.columns):
