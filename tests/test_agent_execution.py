@@ -332,3 +332,43 @@ def test_consumed_approval_is_finalized_when_step_cannot_enter_running_state():
         "co-1", "approval-transition-failure", "failed"
     )
 
+def test_failed_approval_finalization_keeps_consumed_request_fail_closed():
+    from datetime import datetime, timedelta, timezone
+
+    calls = []
+    invalid_terminal_step = {**action_step(), "status": "success"}
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-finalize-error", "status": "approved",
+            "tool_name": "create_jira_follow_up", "reviewer_uid": "owner-1",
+            "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+        },
+    ), patch(
+        "seepsight.firestore_db.claim_agent_approval_request",
+        return_value={"request_id": "approval-finalize-error", "status": "executing"},
+    ) as claim, patch(
+        "seepsight.firestore_db.finish_agent_approval_request",
+        side_effect=RuntimeError("database unavailable"),
+    ) as finish, patch(
+        "seepsight.firestore_db.write_company_audit_event",
+        return_value="event-2",
+    ):
+        result = execute_agent_step(
+            invalid_terminal_step, {"workspace": workspace()},
+            {"create_jira_follow_up": lambda ctx: calls.append("called") or {
+                "status": "success", "external_reference": "PROC-FAIL"
+            }},
+            approval_request_id="approval-finalize-error", **auth(),
+        )
+
+    assert result["status"] == "failed"
+    assert result["executed"] is False
+    assert calls == []
+    claim.assert_called_once_with(
+        "co-1", "approval-finalize-error", "create_jira_follow_up"
+    )
+    finish.assert_called_once_with(
+        "co-1", "approval-finalize-error", "failed"
+    )
+
