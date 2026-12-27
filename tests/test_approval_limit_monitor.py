@@ -65,5 +65,34 @@ class ApprovalLimitMonitorTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["over_limit"], 0)
 
 
+    def test_negative_or_non_finite_amounts_and_limits_are_not_evaluated(self):
+        approvals = pd.DataFrame([
+            {"po_id": "PO-NEG", "approval_level": "Finance"},
+            {"po_id": "PO-INF", "approval_level": "Finance"},
+        ])
+        orders = pd.DataFrame([
+            {"po_id": "PO-NEG", "amount": -100, "currency": "USD"},
+            {"po_id": "PO-INF", "amount": float("inf"), "currency": "USD"},
+        ])
+        limits = pd.DataFrame([
+            {"approval_level": "Finance", "max_amount": -1, "currency": "USD"},
+        ])
+        result = monitor_approval_limits(approvals, orders, limits)
+        self.assertEqual(result["metrics"]["evaluated"], 0)
+        self.assertEqual(result["metrics"]["over_limit"], 0)
+        self.assertEqual(result["metrics"]["insufficient_evidence"], 2)
+
+    def test_non_finite_authority_limit_is_not_used(self):
+        approvals = pd.DataFrame([{"po_id": "PO-1", "approval_level": "Finance"}])
+        orders = pd.DataFrame([{"po_id": "PO-1", "amount": 1200, "currency": "USD"}])
+        limits = pd.DataFrame([
+            {"approval_level": "Finance", "max_amount": float("inf"), "currency": "USD"},
+        ])
+        result = monitor_approval_limits(approvals, orders, limits)
+        self.assertEqual(result["metrics"]["evaluated"], 0)
+        self.assertEqual(result["metrics"]["over_limit"], 0)
+        self.assertEqual(result["metrics"]["insufficient_evidence"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
