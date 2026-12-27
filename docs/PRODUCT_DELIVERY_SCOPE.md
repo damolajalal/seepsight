@@ -39,7 +39,7 @@ The 14-entry readiness registry is separate from multi-table controls implemente
 | 16 | Budget overrun | Approved budget by period/category/cost centre and actual commitments/spend | Implemented commitment-over-budget control |
 | 17 | Purchase without required approval | Requisition/PO approval history and applicable policy | Partial: rejected-requisition control exists; generic approval-policy enforcement not established |
 | 18 | Poor-quality or rejected goods | Inspection/quality status, accepted/rejected quantities and reason | Implemented multi-table control |
-| 19 | Supplier concentration exposure | Supplier-level spend and total comparable spend over a defined period | Supplier intelligence exists; not verified as this distinct detector |
+| 19 | Supplier concentration exposure | Supplier-level spend and total comparable spend over a defined period | Implemented as a separate currency-isolated supplier-dependency analysis (spend share, top-three share, HHI and effective supplier count); not emitted as a standalone risk finding/detector |
 | 20 | Inventory below reorder / stockout risk | Dated stock-on-hand, reorder point, receipts/issues and lead time | Implemented reorder-risk control |
 
 Additional useful signals (including unusual purchasing/payment patterns, repeated returns/disputes and amendment-control breaches) should be added where they can be tested as distinct controls. They must not be silently counted as implemented detectors.
