@@ -65,7 +65,7 @@ def test_row_level_legacy_fallback_when_preferred_field_is_blank():
 
 def test_repeated_source_indexes_do_not_break_exposure_aggregation():
     findings = pd.DataFrame([
-        {"finding_id": "F1", "potential_exposure": 100, "currency": "NGN"},
+        {"finding_id": "F1", "potential_exposure": None, "leakage": 100, "currency": "NGN"},
         {"finding_id": "F2", "potential_exposure": 50, "currency": "NGN"},
     ], index=[2, 2])
     result = analyse_financial_exposure(findings)
