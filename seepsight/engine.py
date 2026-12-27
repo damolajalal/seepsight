@@ -1065,9 +1065,10 @@ def detect(led, config=None):
                     rows[-1]["severity"] = severity
             else:
                 peer_values = numeric.loc[peer_rows.index]
+                valid_peer_values = peer_values[peer_values.notna() & peer_values.gt(0)]
                 if iqr > 0:
                     lower, upper = q1 - iqr_multiplier * iqr, q3 + iqr_multiplier * iqr
-                    candidates = peer_values[(peer_values < lower) | (peer_values > upper)]
+                    candidates = valid_peer_values[(valid_peer_values < lower) | (valid_peer_values > upper)]
                     evidence_method = (
                         f"outside the peer IQR fences [{lower:,.4g}, {upper:,.4g}]"
                     )
@@ -1075,9 +1076,7 @@ def detect(led, config=None):
                     # When at least 75% of peers share the same value, both
                     # MAD and IQR can be zero. Retain the majority baseline
                     # and screen only distinct positive observations.
-                    candidates = peer_values[
-                        peer_values.notna() & peer_values.gt(0) & peer_values.ne(median)
-                    ]
+                    candidates = valid_peer_values[valid_peer_values.ne(median)]
                     evidence_method = "differs from a zero-dispersion peer baseline"
                 for idx, raw_value in candidates.items():
                     value = safe_amount(raw_value)
