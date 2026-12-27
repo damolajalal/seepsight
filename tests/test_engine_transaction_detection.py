@@ -420,5 +420,72 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
 
 
+
+    def test_quotation_comparison_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-QUOTE-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+            }]),
+            "quotations": pd.DataFrame([
+                {
+                    "quote_id": "Q-LOW", "requisition_id": "REQ-QUOTE-001",
+                    "supplier_id": "SUP-A", "product_id": "ITEM-1",
+                    "quote_date": "2026-02-01", "quote_unit_price": 100,
+                    "currency": "NGN", "unit_of_measure": "kg",
+                },
+                {
+                    "quote_id": "Q-HIGH", "requisition_id": "REQ-QUOTE-001",
+                    "supplier_id": "SUP-B", "product_id": "ITEM-1",
+                    "quote_date": "2026-02-02", "quote_unit_price": 125,
+                    "currency": "NGN", "unit_of_measure": "kg",
+                },
+            ]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        comparison = findings[
+            findings["finding_type"] == "Supplier quotation comparison"
+        ]
+        self.assertEqual(len(comparison), 1)
+        self.assertIn("25", comparison.iloc[0]["evidence"])
+        self.assertIn("NGN", comparison.iloc[0]["evidence"])
+        self.assertEqual(float(comparison.iloc[0]["leakage"]), 0.0)
+        self.assertEqual(
+            result["quality"]["detectors"]["Supplier quotation comparisons"],
+            "ready",
+        )
+
+    def test_unapproved_price_amendment_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-AMEND-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+            }]),
+            "price_amendments": pd.DataFrame([{
+                "amendment_id": "AMEND-001", "po_id": "PO-AMEND-001",
+                "supplier_id": "SUP-A", "product_id": "ITEM-1",
+                "original_unit_price": 100, "amended_unit_price": 115,
+                "effective_date": "2026-03-02", "approval_status": "Pending",
+                "currency": "NGN",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        amendment = findings[
+            findings["finding_type"] == "Unapproved price amendment"
+        ]
+        self.assertEqual(len(amendment), 1)
+        row = amendment.iloc[0]
+        self.assertEqual(row["po_id"], "PO-AMEND-001")
+        self.assertEqual(row["severity"], "High")
+        self.assertEqual(float(row["leakage"]), 0.0)
+        self.assertIn("Pending", row["evidence"])
+        self.assertIn("difference 15 per unit", row["evidence"])
+        self.assertEqual(
+            result["quality"]["detectors"]["Unapproved price amendments"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
