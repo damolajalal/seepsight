@@ -572,5 +572,32 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ready",
         )
 
+
+    def test_rejected_requisition_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-REQ-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+                "requisition_id": "REQ-001",
+            }]),
+            "requisitions": pd.DataFrame([{
+                "requisition_id": "REQ-001", "requisition_status": "Rejected",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        rejected = findings[
+            findings["finding_type"] == "Purchase against rejected requisition"
+        ]
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected.iloc[0]["po_id"], "PO-REQ-001")
+        self.assertIn("REQ-001", rejected.iloc[0]["evidence"])
+        self.assertIn("rejected", rejected.iloc[0]["evidence"].lower())
+        self.assertEqual(float(rejected.iloc[0]["leakage"]), 0.0)
+        self.assertEqual(
+            result["quality"]["detectors"]["Purchases against rejected requisitions"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
