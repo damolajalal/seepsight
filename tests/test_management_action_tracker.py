@@ -81,3 +81,22 @@ def test_repeated_source_indexes_do_not_break_action_tracking():
     result = track_management_actions(actions, as_of_date="2026-01-15")
     assert set(result["table"]["action_id"]) == {"A1", "A2"}
     assert result["metrics"]["overdue"] == 2
+
+
+def test_invalid_due_date_is_distinguished_from_missing_due_date():
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Malformed date", "status": "open",
+         "due_date": "not-a-date"},
+        {"action_id": "A2", "action": "No date", "status": "open",
+         "due_date": None},
+        {"action_id": "A3", "action": "Blank date", "status": "open",
+         "due_date": "   "},
+    ])
+    result = track_management_actions(actions, as_of_date="2026-01-15")
+    by_id = result["table"].set_index("action_id")
+    assert by_id.loc["A1", "due_date_status"] == "Invalid recorded due date"
+    assert by_id.loc["A2", "due_date_status"] == "No recorded due date"
+    assert by_id.loc["A3", "due_date_status"] == "No recorded due date"
+    assert result["metrics"]["invalid_due_dates"] == 1
+    assert result["metrics"]["overdue"] == 0
+    assert "1 non-empty due-date values could not be parsed" in result["summary"]
