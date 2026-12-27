@@ -18,7 +18,9 @@ def build_investigation_history(history: pd.DataFrame, investigation_id=None,
     if missing:
         return {"summary": "Investigation history withheld: required event fields are missing (" + ", ".join(missing) + ").",
                 "table": empty, "metrics": {"investigations": 0, "events": 0, "withheld": len(history)}}
-    frame = history.copy()
+    # Source exports may carry repeated index labels after concatenation;
+    # normalise to positional rows before applying validation masks.
+    frame = history.copy().reset_index(drop=True)
     for field in ("investigation_id", "finding_id", "event"):
         frame[field] = frame[field].astype("string").str.strip()
     frame["event_at"] = pd.to_datetime(frame["event_at"], errors="coerce", utc=True)
