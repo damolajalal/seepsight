@@ -119,3 +119,31 @@ def test_blank_action_text_is_withheld_from_overdue_alerts():
     result = build_procurement_alerts(pd.DataFrame(), actions, as_of_date="2026-01-15")
     assert result["metrics"]["alerts"] == 0
     assert result["metrics"]["withheld"] == 1
+
+def test_invalid_as_of_date_does_not_crash_or_create_false_overdue_alerts():
+    findings = pd.DataFrame([{
+        "finding_id": "F1", "severity": "high", "status": "open",
+        "title": "Recorded finding",
+    }])
+    actions = pd.DataFrame([{
+        "action_id": "A1", "action": "Review overdue action",
+        "status": "open", "due_date": "2020-01-01",
+    }])
+    result = build_procurement_alerts(
+        findings, actions, as_of_date="not-a-date"
+    )
+    assert result["metrics"]["finding_alerts"] == 1
+    assert result["metrics"]["overdue_action_alerts"] == 0
+    assert result["metrics"]["invalid_as_of_date"] == 1
+    assert result["metrics"]["unassessed_actions"] == 1
+    assert set(result["table"]["source_reference"]) == {"F1"}
+    assert "no current date was substituted" in result["summary"]
+
+
+def test_alert_metrics_include_date_assessment_fields_for_empty_sources():
+    result = build_procurement_alerts(
+        pd.DataFrame(), pd.DataFrame(), as_of_date="not-a-date"
+    )
+    assert result["metrics"]["invalid_as_of_date"] == 0
+    assert result["metrics"]["unassessed_actions"] == 0
+
