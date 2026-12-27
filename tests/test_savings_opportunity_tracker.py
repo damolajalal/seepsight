@@ -71,3 +71,21 @@ def test_repeated_source_indexes_do_not_break_savings_totals():
     result = track_savings_opportunities(frame)
     assert result["metrics"]["total"] == 2
     assert result["value_summary"].iloc[0]["potential_value"] == 350
+
+
+
+def test_invalid_and_unlabelled_monetary_fields_are_counted_as_withheld():
+    frame = pd.DataFrame([
+        {"opportunity_id": "O1", "title": "Bad text", "status": "identified",
+         "currency": "NGN", "potential_value": "not-a-number"},
+        {"opportunity_id": "O2", "title": "Negative", "status": "approved",
+         "currency": "NGN", "potential_value": -25},
+        {"opportunity_id": "O3", "title": "No currency", "status": "identified",
+         "potential_value": 100, "realised_value": 20},
+    ])
+    result = track_savings_opportunities(frame)
+    assert result["metrics"]["total"] == 3
+    assert result["metrics"]["withheld"] == 0
+    assert result["metrics"]["value_fields_withheld"] == 4
+    assert result["value_summary"].empty
+    assert "4" in result["summary"]
