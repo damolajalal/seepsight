@@ -72,8 +72,8 @@ def detect_purchase_splitting(
             continue
         if amount < threshold * proximity_ratio:
             continue
-        category = _text(row.get("category") or row.get("commodity") or row.get("product_id") or row.get("product")).casefold()
-        department = _text(row.get("department") or row.get("cost_centre") or row.get("cost_center")).casefold()
+        category = next((_text(row.get(c)) for c in ("category", "commodity", "product_id", "product") if _text(row.get(c))), "").casefold()
+        department = next((_text(row.get(c)) for c in ("department", "cost_centre", "cost_center") if _text(row.get(c))), "").casefold()
         work.append({
             "po_id":po_id,"supplier_id":sid,"supplier":_text(row.get("supplier")) or sid,
             "currency":currency,"date":date.normalize(),"amount":amount,"threshold":threshold,
