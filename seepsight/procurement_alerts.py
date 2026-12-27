@@ -45,7 +45,8 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
                 if severity in HIGH_SEVERITIES and status in ACTIVE_FINDING_STATUSES:
                     alerts.append({"alert_type": "Finding requires review",
                                     "source_reference": finding_id, "priority": severity,
-                                    "message": _first_nonblank_text(row.get("title"), row.get("finding_type"),\n                                                                    fallback="Recorded high-severity finding"),
+                                    "message": _first_nonblank_text(row.get("title"), row.get("finding_type"),
+                                                                    fallback="Recorded high-severity finding"),
                                     "source_status": status, "due_date": None,
                                     "currency": None, "recorded_value": None})
         else:
