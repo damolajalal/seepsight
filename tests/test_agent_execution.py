@@ -233,3 +233,59 @@ def test_demo_execution_does_not_write_company_audit_event():
         )
     assert result["status"] == "success"
     audit.assert_not_called()
+
+
+def test_expired_persisted_approval_cannot_reach_write_handler_or_claim():
+    from datetime import datetime, timedelta, timezone
+
+    calls = []
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-expired", "status": "approved",
+            "tool_name": "create_jira_follow_up", "reviewer_uid": "owner-1",
+            "expires_at": datetime.now(timezone.utc) - timedelta(minutes=1),
+        },
+    ), patch(
+        "seepsight.firestore_db.claim_agent_approval_request"
+    ) as claim:
+        result = execute_agent_step(
+            action_step(), {"workspace": workspace()},
+            {"create_jira_follow_up": lambda ctx: calls.append("called") or {
+                "status": "success", "external_reference": "PROC-99"
+            }},
+            approval_request_id="approval-expired", **auth(),
+        )
+    assert result["status"] == "needs_approval"
+    assert not result["executed"]
+    assert calls == []
+    claim.assert_not_called()
+
+
+def test_replayed_or_unclaimable_approval_cannot_reach_write_handler():
+    from datetime import datetime, timedelta, timezone
+
+    calls = []
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-used", "status": "approved",
+            "tool_name": "create_jira_follow_up", "reviewer_uid": "owner-1",
+            "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+        },
+    ), patch(
+        "seepsight.firestore_db.claim_agent_approval_request",
+        return_value={"request_id": "approval-used", "status": "completed"},
+    ) as claim:
+        result = execute_agent_step(
+            action_step(), {"workspace": workspace()},
+            {"create_jira_follow_up": lambda ctx: calls.append("called") or {
+                "status": "success", "external_reference": "PROC-100"
+            }},
+            approval_request_id="approval-used", **auth(),
+        )
+    assert result["status"] == "needs_approval"
+    assert not result["executed"]
+    assert calls == []
+    claim.assert_called_once_with("co-1", "approval-used", "create_jira_follow_up")
+
