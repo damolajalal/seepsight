@@ -32,6 +32,26 @@ class SupplierRiskProfileTests(unittest.TestCase):
         assert "Risk score" not in result["profiles"].columns
 
 
+    def test_same_display_name_with_different_supplier_ids_stays_separate(self):
+        orders = pd.DataFrame([
+            {"po_id": "P1", "supplier_id": "ID-1", "supplier": "Shared Name", "currency": "NGN", "po_total_amount": 700},
+            {"po_id": "P2", "supplier_id": "ID-2", "supplier": "Shared Name", "currency": "NGN", "po_total_amount": 300},
+        ])
+        history = pd.DataFrame([
+            {"supplier_id": "ID-1", "supplier": "Shared Name", "po_month": f"2026-{m:02d}",
+             "orders": 10, "late_rate": 0.05}
+            for m in range(1, 7)
+        ] + [
+            {"supplier_id": "ID-2", "supplier": "Shared Name", "po_month": f"2026-{m:02d}",
+             "orders": 10, "late_rate": 0.30}
+            for m in range(1, 7)
+        ])
+        result = analyse_supplier_risk_profile(orders, history)
+        profiles = result["profiles"]
+        self.assertEqual(len(profiles), 2)
+        self.assertEqual(set(profiles["Supplier ID"]), {"ID-1", "ID-2"})
+        self.assertEqual(set(profiles["Spend share (NGN)"]), {0.7, 0.3})
+
     def test_missing_history_is_not_reported_as_zero_or_safe(self):
         result = analyse_supplier_risk_profile(_orders(), pd.DataFrame())
         assert result["status"] == "success"
