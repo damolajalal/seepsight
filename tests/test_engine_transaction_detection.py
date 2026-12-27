@@ -247,7 +247,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
 
 
 
-    def test_onboarding_reports_readiness_for_all_thirty_two_controls(self):
+    def test_onboarding_reports_readiness_for_all_thirty_three_controls(self):
         orders = pd.DataFrame([{
             "po_id": "PO-READINESS-001",
             "supplier": "Example Supplier",
@@ -261,7 +261,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         )
         statuses = result["quality"]["detectors"]
 
-        self.assertEqual(len(statuses), 32)
+        self.assertEqual(len(statuses), 33)
         self.assertIn("Short delivery", statuses)
         self.assertIn("Invoice quantity exceeds accepted receipt", statuses)
         self.assertTrue(
@@ -302,11 +302,13 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "price_amendments": pd.DataFrame(columns=[
                 "approval_status", "amended_unit_price",
             ]),
+            "approvals": pd.DataFrame(columns=["po_id", "approval_stage"]),
+            "approval_limits": pd.DataFrame(columns=["approval_level", "max_amount", "currency"]),
         }
 
         readiness = engine._supplemental_control_readiness(tables)
 
-        self.assertEqual(len(readiness), 18)
+        self.assertEqual(len(readiness), 19)
         self.assertTrue(all(value == "ready" for value in readiness.values()))
 
     def test_negotiated_savings_integrates_with_unambiguous_like_for_like_contract(self):
