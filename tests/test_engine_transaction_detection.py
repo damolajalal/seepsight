@@ -487,5 +487,62 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ready",
         )
 
+
+    def test_payment_overage_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-PAY-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+            }]),
+            "invoices": pd.DataFrame([{
+                "invoice_id": "INV-PAY-001", "supplier_id": "SUP-A",
+                "invoice_amount": 1000, "currency": "NGN",
+            }]),
+            "payments": pd.DataFrame([{
+                "payment_id": "PAY-001", "invoice_id": "INV-PAY-001",
+                "supplier_id": "SUP-A", "payment_amount": 1250,
+                "payment_status": "paid", "currency": "NGN",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        overage = findings[findings["finding_type"] == "Payments exceed invoice amount"]
+        self.assertEqual(len(overage), 1)
+        row = overage.iloc[0]
+        self.assertEqual(float(row["leakage"]), 250.0)
+        self.assertEqual(row["severity"], "High")
+        self.assertIn("invoice amount 1000 NGN", row["evidence"])
+        self.assertIn("difference 250", row["evidence"])
+        self.assertEqual(
+            result["quality"]["detectors"]["Payments exceed invoice amount"],
+            "ready",
+        )
+
+    def test_inventory_reorder_risk_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-STOCK-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+            }]),
+            "inventory": pd.DataFrame([{
+                "inventory_id": "STOCK-001", "product_id": "ITEM-1",
+                "sku": "SKU-1", "warehouse": "Main",
+                "stock_on_hand": 5, "reorder_level": 8,
+                "as_of_date": "2026-03-10",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        stock = findings[
+            findings["finding_type"] == "Inventory at or below reorder level"
+        ]
+        self.assertEqual(len(stock), 1)
+        self.assertIn("stock 5, reorder level 8", stock.iloc[0]["evidence"])
+        self.assertEqual(float(stock.iloc[0]["leakage"]), 0.0)
+        self.assertEqual(
+            result["quality"]["detectors"]["Inventory at or below reorder level"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
