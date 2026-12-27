@@ -25,7 +25,9 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
                 "table": empty, "value_summary": pd.DataFrame(columns=["currency", "potential_value", "realised_value", "opportunities"]),
                 "metrics": {"total": 0, "identified": 0, "under_review": 0, "approved": 0,
                             "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": len(opportunities)}}
-    frame = opportunities.copy()
+    # Source exports can contain repeated index labels; normalise before
+    # validation masks and currency aggregation.
+    frame = opportunities.copy().reset_index(drop=True)
     for field in ("opportunity_id", "title"):
         frame[field] = frame[field].astype("string").str.strip()
     frame["status"] = frame["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
