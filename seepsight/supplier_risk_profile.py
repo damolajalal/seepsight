@@ -108,7 +108,7 @@ def analyse_supplier_risk_profile(orders=None, supplier_month=None):
     if concentration and concentration.get("status") == "success":
         shares = concentration["supplier_shares"]
         for _, item in shares.iterrows():
-            row = entry(item["supplier"], supplier_id=item["supplier_id"])
+            row = entry(item["supplier"], supplier_id=(item["supplier_id"] if history_id else None))
             if row is not None:
                 row[f"Spend share ({item['currency']})"] = float(item["spend_share"])
                 row[f"POs ({item['currency']})"] = int(item["po_count"])
