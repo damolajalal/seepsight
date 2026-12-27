@@ -181,7 +181,10 @@ def execute_agent_step(
                 # A failed finalisation must not make the consumed approval
                 # replayable; it remains executing and therefore fail-closed.
                 pass
-        status = started.get("status") or "failed"
+        transition_status = started.get("status")
+        status = (transition_status if transition_status in {
+            "needs_approval", "not_authorised", "insufficient_evidence"
+        } else "failed")
         _record_execution_audit(
             context, tool_name, status, approval_granted=approval_granted
         )
