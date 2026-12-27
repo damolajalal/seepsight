@@ -662,5 +662,35 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ready",
         )
 
+    def test_payment_without_matching_purchase_order_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-VALID-001", "supplier_id": "SUP-1",
+                "currency": "NGN", "po_total_amount": 1000,
+                "po_date": "2026-04-10",
+            }]),
+            "payments": pd.DataFrame([{
+                "payment_id": "PAY-UNMATCHED-001", "po_id": "PO-MISSING-001",
+                "supplier_id": "SUP-1", "currency": "NGN",
+                "payment_amount": 450, "payment_status": "Paid",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        unmatched = findings[
+            findings["finding_type"] == "Payment without matching purchase order"
+        ]
+        self.assertEqual(len(unmatched), 1)
+        row = unmatched.iloc[0]
+        self.assertEqual(row["entity"], "SUP-1")
+        self.assertEqual(float(row["review_amount"]), 450.0)
+        self.assertEqual(float(row["leakage"]), 0.0)
+        self.assertIn("PAY-UNMATCHED-001", row["evidence"])
+        self.assertIn("PO-MISSING-001", row["evidence"])
+        self.assertEqual(
+            result["quality"]["detectors"]["Payment without matching purchase order"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
