@@ -100,3 +100,16 @@ def test_invalid_due_date_is_distinguished_from_missing_due_date():
     assert result["metrics"]["invalid_due_dates"] == 1
     assert result["metrics"]["overdue"] == 0
     assert "1 non-empty due-date values could not be parsed" in result["summary"]
+
+
+def test_empty_and_missing_registers_keep_a_consistent_metric_schema():
+    expected = {
+        "total", "open", "in_progress", "blocked", "completed", "cancelled",
+        "overdue", "withheld", "invalid_due_dates",
+    }
+    empty = track_management_actions(pd.DataFrame())
+    missing = track_management_actions(pd.DataFrame([{"action_id": "A1"}]))
+    assert set(empty["metrics"]) == expected
+    assert set(missing["metrics"]) == expected
+    assert empty["metrics"]["cancelled"] == 0
+    assert missing["metrics"]["invalid_due_dates"] == 0
