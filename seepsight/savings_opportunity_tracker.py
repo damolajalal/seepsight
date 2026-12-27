@@ -1,6 +1,8 @@
 """Track explicitly recorded procurement savings opportunities without treating estimates as realised savings."""
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 
@@ -36,7 +38,7 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
         frame[field] = pd.to_numeric(frame[field], errors="coerce") if field in frame.columns else pd.NA
         # Reject infinities as well as negative values before any currency aggregation.
         numeric = pd.to_numeric(frame[field], errors="coerce")
-        finite = numeric.map(lambda value: pd.notna(value) and __import__("math").isfinite(float(value)))
+        finite = numeric.map(lambda value: pd.notna(value) and math.isfinite(float(value)))
         frame.loc[~finite | (numeric < 0), field] = pd.NA
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper() if "currency" in frame.columns else pd.NA
     # Monetary values without an explicit currency are withheld rather than silently grouped.
