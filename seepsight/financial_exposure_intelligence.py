@@ -27,7 +27,9 @@ def analyse_financial_exposure(findings: pd.DataFrame) -> dict:
                 "table": empty, "metrics": {"findings": int(findings["finding_id"].nunique()),
                                              "valued_findings": 0, "unvalued_findings": int(len(findings)),
                                              "withheld": int(len(findings))}}
-    frame = findings.copy()
+    # Concatenated source tables may reuse index labels; normalise before
+    # combining amount aliases and applying row-level validation masks.
+    frame = findings.copy().reset_index(drop=True)
     frame["finding_id"] = frame["finding_id"].astype("string").str.strip()
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper()
     raw_amount = frame[amount_fields[0]].copy()
