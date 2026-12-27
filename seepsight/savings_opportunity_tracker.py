@@ -36,15 +36,19 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
     duplicate = frame["opportunity_id"].duplicated(keep=False)
     withheld = int((~valid).sum() + (valid & duplicate).sum())
     frame = frame.loc[valid & ~duplicate].copy()
+    value_fields_withheld = 0
     for field in ("potential_value", "realised_value"):
-        frame[field] = pd.to_numeric(frame[field], errors="coerce") if field in frame.columns else pd.NA
-        # Reject infinities as well as negative values before any currency aggregation.
-        numeric = pd.to_numeric(frame[field], errors="coerce")
-        finite = numeric.map(lambda value: pd.notna(value) and math.isfinite(float(value)))
-        frame.loc[~finite | (numeric < 0), field] = pd.NA
+        raw = frame[field].copy() if field in frame.columns else pd.Series(pd.NA, index=frame.index)
+        numeric = pd.to_numeric(raw, errors="coerce")
+        finite = numeric.map(lambda value: pd.isna(value) or math.isfinite(float(value)))
+        invalid = raw.notna() & (numeric.isna() | ~finite | (numeric < 0))
+        value_fields_withheld += int(invalid.sum())
+        frame[field] = numeric.mask(invalid)
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper() if "currency" in frame.columns else pd.NA
     # Monetary values without an explicit currency are withheld rather than silently grouped.
     no_currency = frame["currency"].isna() | frame["currency"].eq("")
+    missing_currency_values = no_currency[:,] if False else no_currency
+    value_fields_withheld += int((frame[["potential_value", "realised_value"]].notna().any(axis=1) & no_currency).sum())
     frame.loc[no_currency, ["potential_value", "realised_value"]] = pd.NA
     frame["owner"] = frame["owner"] if "owner" in frame.columns else None
     frame["target_date"] = frame["target_date"] if "target_date" in frame.columns else None
@@ -63,13 +67,13 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
                f"{int(counts.get('identified', 0))} identified, {int(counts.get('under review', 0))} under review, "
                f"{int(counts.get('approved', 0))} approved, {int(counts.get('in progress', 0))} in progress, "
                f"{int(counts.get('realised', 0))} marked realised; {withheld} rows withheld.")
-    summary += " Potential values are estimates, not confirmed savings. Realised values are shown only when explicitly recorded, grouped by currency with no FX conversion."
+    summary += " Potential values are estimates, not confirmed savings. Realised values are shown only when explicitly recorded, grouped by currency with no FX conversion. Invalid, negative, non-finite or currency-unlabelled monetary fields were withheld: " + str(value_fields_withheld) + "."
     return {"summary": summary, "table": result, "value_summary": value_summary,
             "metrics": {"total": int(len(result)), "identified": int(counts.get("identified", 0)),
                         "under_review": int(counts.get("under review", 0)), "approved": int(counts.get("approved", 0)),
                         "in_progress": int(counts.get("in progress", 0)), "realised": int(counts.get("realised", 0)),
                         "rejected": int(counts.get("rejected", 0)), "on_hold": int(counts.get("on hold", 0)),
-                        "withheld": withheld}}
+                        "withheld": withheld, "value_fields_withheld": value_fields_withheld}}
 
 
 def format_savings_opportunity_tracker(result: dict) -> str:
