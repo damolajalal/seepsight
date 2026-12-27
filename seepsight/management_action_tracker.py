@@ -15,13 +15,13 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     if not isinstance(actions, pd.DataFrame) or actions.empty:
         return {"summary": "No management action register is available; action progress cannot be assessed.",
                 "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
-                                             "blocked": 0, "completed": 0, "cancelled": 0, "overdue": 0, "withheld": 0, "invalid_due_dates": 0}}
+                                             "blocked": 0, "completed": 0, "cancelled": 0, "overdue": 0, "withheld": 0, "invalid_due_dates": 0, "invalid_as_of_date": 0}}
     missing = [field for field in REQUIRED if field not in actions.columns]
     if missing:
         return {"summary": "Management action tracking withheld: required fields are missing (" + ", ".join(missing) + ").",
                 "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
                                              "blocked": 0, "completed": 0, "cancelled": 0, "overdue": 0,
-                                             "withheld": int(len(actions)), "invalid_due_dates": 0}}
+                                             "withheld": int(len(actions)), "invalid_due_dates": 0, "invalid_as_of_date": 0}}
     # Normalise to a positional index; imported/concatenated tables may
     # contain repeated labels that make boolean row selection ambiguous.
     frame = actions.copy().reset_index(drop=True)
