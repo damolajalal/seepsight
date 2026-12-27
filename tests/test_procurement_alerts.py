@@ -67,3 +67,34 @@ def test_mixed_timezone_action_due_dates_use_lagos_calendar_date():
     ])
     result = build_procurement_alerts(pd.DataFrame(), actions, as_of_date="2026-01-15")
     assert set(result["table"]["source_reference"]) == {"A2"}
+
+
+
+def test_timezone_aware_as_of_date_uses_lagos_calendar_date():
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Review", "status": "open",
+         "due_date": "2026-01-14T23:30:00-02:00"},
+    ])
+    result = build_procurement_alerts(
+        pd.DataFrame(), actions, as_of_date="2026-01-15T00:30:00+02:00"
+    )
+    # The supplied instant is 2026-01-14 in Lagos, so the action is not overdue.
+    assert result["metrics"]["alerts"] == 0
+
+
+def test_repeated_source_indexes_do_not_break_alert_row_mapping():
+    findings = pd.DataFrame([
+        {"finding_id": "F1", "severity": "high", "status": "open"},
+        {"finding_id": "F2", "severity": "critical", "status": "active"},
+    ], index=[7, 7])
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Review one", "status": "open",
+         "due_date": "2026-01-01"},
+        {"action_id": "A2", "action": "Review two", "status": "blocked",
+         "due_date": "2026-01-02"},
+    ], index=[3, 3])
+    result = build_procurement_alerts(
+        findings, actions, as_of_date="2026-01-15"
+    )
+    assert set(result["table"]["source_reference"]) == {"F1", "F2", "A1", "A2"}
+    assert result["metrics"]["alerts"] == 4
