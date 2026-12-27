@@ -3104,6 +3104,17 @@ def _supplemental_control_readiness(typed_tables):
             and payment_invoice_context_compatible,
             "needs invoice/payment IDs and amounts, with matching supplier and currency context whenever either source provides those fields",
         ),
+        "Payment without matching purchase order": (
+            has("payments", "po_id") and has("orders", "po_id")
+            and (
+                not payments.intersection({"supplier_id", "supplier"})
+                and not orders.intersection({"supplier_id", "supplier"})
+                or "supplier_id" in payments and "supplier_id" in orders
+                or "supplier" in payments and "supplier" in orders
+            )
+            and (("currency" in payments) == ("currency" in orders)),
+            "needs payment and PO identifiers, with comparable supplier and currency context whenever supplied",
+        ),
         "Payment without matching invoice": (
             has("payments", "invoice_id") and has("invoices", "invoice_id")
             and payment_invoice_context_compatible,
@@ -3140,6 +3151,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
         detect_unapproved_supplier_purchases,
         detect_inventory_reorder_risks, detect_duplicate_payments,
         detect_invoice_payment_overages, detect_payments_without_matching_invoice,
+        detect_payments_without_matching_purchase_order,
         detect_repeated_supplier_returns,
         detect_rejected_or_poor_quality_receipts,
         detect_purchases_against_rejected_requisitions,
@@ -3548,6 +3560,16 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             add("Duplicate payment reference", item.supplier_id or "Unlinked supplier",
                 item.evidence + f"; reference {item.payment_reference} appears in {item.record_count} matching transaction rows.",
                 first_seen=None)
+        unmatched_po = detect_payments_without_matching_purchase_order(payments, orders)
+        for item in unmatched_po.itertuples():
+            add(
+                "Payment without matching purchase order",
+                _supplier_label(item.supplier_id) if item.supplier_id else "Unlinked supplier",
+                item.evidence + f"; payment {item.payment_id or item.payment_reference}, PO reference {item.po_id or 'missing'}, amount {item.payment_amount if pd.notna(item.payment_amount) else 'unknown'} {item.currency}.",
+                first_seen=None,
+                review_amount=float(item.payment_amount) if pd.notna(item.payment_amount) else 0.0,
+                severity="Medium",
+            )
         if invoices.empty:
             warnings.append("Payment-to-invoice reconciliation skipped: an invoices dataset is required.")
         else:
