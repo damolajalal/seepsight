@@ -17,7 +17,9 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
     if isinstance(findings, pd.DataFrame) and not findings.empty:
         required = {"finding_id", "severity", "status"}
         if required.issubset(findings.columns):
-            source = findings.copy()
+            # Reset arbitrary source indexes so duplicate labels cannot make
+            # row-level lookups return multiple records during alert creation.
+            source = findings.copy().reset_index(drop=True)
             ids = source["finding_id"].astype("string").str.strip()
             severity_values = source["severity"].astype("string").str.strip().str.casefold()
             status_values = source["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
@@ -41,18 +43,27 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
     if isinstance(actions, pd.DataFrame) and not actions.empty:
         required = {"action_id", "action", "status", "due_date"}
         if required.issubset(actions.columns):
-            today = pd.Timestamp(as_of_date).normalize() if as_of_date is not None else pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
-            due = pd.to_datetime(actions["due_date"], errors="coerce", utc=True).dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
-            statuses = actions["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
-            ids = actions["action_id"].astype("string").str.strip()
-            base_valid = ids.notna() & ids.ne("") & actions["action"].notna() & due.notna()
+            if as_of_date is None:
+                today = pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
+            else:
+                today = pd.Timestamp(as_of_date)
+                if today.tzinfo is not None:
+                    today = today.tz_convert("Africa/Lagos").tz_localize(None)
+                today = today.normalize()
+            # As with findings, use a positional index independent of source
+            # labels; concatenated exports can legitimately repeat index values.
+            action_source = actions.copy().reset_index(drop=True)
+            due = pd.to_datetime(action_source["due_date"], errors="coerce", utc=True).dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
+            statuses = action_source["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
+            ids = action_source["action_id"].astype("string").str.strip()
+            base_valid = ids.notna() & ids.ne("") & action_source["action"].notna() & due.notna()
             base_valid &= statuses.isin({"open", "in progress", "blocked"})
             duplicate_ids = ids.duplicated(keep=False) & ids.notna() & ids.ne("")
             valid = base_valid & ~duplicate_ids
             overdue = valid & (due < today)
             withheld += int((~base_valid).sum() + (base_valid & duplicate_ids).sum())
-            for index in actions.index[overdue]:
-                row = actions.loc[index]
+            for index in action_source.index[overdue]:
+                row = action_source.loc[index]
                 alerts.append({"alert_type": "Management action overdue",
                                 "source_reference": str(row["action_id"]).strip(),
                                 "priority": "high" if statuses.loc[index] == "blocked" else "medium",
