@@ -57,18 +57,34 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
     result = frame.reindex(columns=columns)
     value_rows = []
     valued = result[result["currency"].notna() & result["currency"].ne("")]
+    aggregate_overflow_fields = 0
     for currency, group in valued.groupby("currency"):
-        value_rows.append({"currency": currency,
-                           "potential_value": float(group["potential_value"].sum(min_count=1)) if group["potential_value"].notna().any() else None,
-                           "realised_value": float(group["realised_value"].sum(min_count=1)) if group["realised_value"].notna().any() else None,
-                           "opportunities": int(len(group))})
+        totals = {}
+        for field in ("potential_value", "realised_value"):
+            amounts = group[field].dropna().astype(float).tolist()
+            if not amounts:
+                totals[field] = None
+                continue
+            try:
+                total = math.fsum(amounts)
+            except OverflowError:
+                total = math.inf
+            if not math.isfinite(total):
+                # Individually finite opportunity values can still overflow
+                # when combined. Withhold the affected currency/field total.
+                aggregate_overflow_fields += len(amounts)
+                totals[field] = None
+            else:
+                totals[field] = total
+        value_rows.append({"currency": currency, **totals, "opportunities": int(len(group))})
     value_summary = pd.DataFrame(value_rows, columns=["currency", "potential_value", "realised_value", "opportunities"])
+    value_fields_withheld += aggregate_overflow_fields
     counts = result["status"].value_counts().to_dict()
     summary = (f"Savings opportunity register: {len(result)} valid opportunities; "
                f"{int(counts.get('identified', 0))} identified, {int(counts.get('under review', 0))} under review, "
                f"{int(counts.get('approved', 0))} approved, {int(counts.get('in progress', 0))} in progress, "
                f"{int(counts.get('realised', 0))} marked realised; {withheld} rows withheld.")
-    summary += " Potential values are estimates, not confirmed savings. Realised values are shown only when explicitly recorded, grouped by currency with no FX conversion. Invalid, negative, non-finite or currency-unlabelled monetary fields were withheld: " + str(value_fields_withheld) + "."
+    summary += " Potential values are estimates, not confirmed savings. Realised values are shown only when explicitly recorded, grouped by currency with no FX conversion. Invalid, negative, non-finite, currency-unlabelled or overflowing aggregate monetary fields were withheld: " + str(value_fields_withheld) + "."
     return {"summary": summary, "table": result, "value_summary": value_summary,
             "metrics": {"total": int(len(result)), "identified": int(counts.get("identified", 0)),
                         "under_review": int(counts.get("under review", 0)), "approved": int(counts.get("approved", 0)),
