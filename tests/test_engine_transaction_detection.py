@@ -544,5 +544,33 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ready",
         )
 
+
+    def test_rejected_receipt_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-QUALITY-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+            }]),
+            "receipts": pd.DataFrame([{
+                "receipt_id": "RCPT-QUALITY-001", "po_id": "PO-QUALITY-001",
+                "supplier_id": "SUP-A", "quality_status": "Rejected",
+                "rejected_qty": 4, "accepted_qty": 6,
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        rejected = findings[
+            findings["finding_type"] == "Rejected or poor-quality receipt"
+        ]
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual(rejected.iloc[0]["po_id"], "PO-QUALITY-001")
+        self.assertIn("Rejected", rejected.iloc[0]["evidence"])
+        self.assertIn("rejected quantity 4", rejected.iloc[0]["evidence"])
+        self.assertEqual(float(rejected.iloc[0]["leakage"]), 0.0)
+        self.assertEqual(
+            result["quality"]["detectors"]["Rejected or poor-quality receipts"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
