@@ -34,13 +34,22 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     duplicate = frame["action_id"].duplicated(keep=False)
     withheld = int((~valid).sum() + (valid & duplicate).sum())
     frame = frame.loc[valid & ~duplicate].copy()
+    invalid_as_of_date = False
     if as_of_date is None:
         today = pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
     else:
-        today = pd.Timestamp(as_of_date)
-        if today.tzinfo is not None:
-            today = today.tz_convert("Africa/Lagos").tz_localize(None)
-        today = today.normalize()
+        try:
+            today = pd.Timestamp(as_of_date)
+            if pd.isna(today):
+                raise ValueError("Missing as-of date")
+            if today.tzinfo is not None:
+                today = today.tz_convert("Africa/Lagos").tz_localize(None)
+            today = today.normalize()
+        except (TypeError, ValueError, OverflowError):
+            # Never substitute the machine date when a caller supplied an
+            # invalid date; that could create false overdue classifications.
+            today = None
+            invalid_as_of_date = True
     raw_due = frame["due_date"].copy() if "due_date" in frame.columns else pd.Series(pd.NA, index=frame.index)
     raw_due_text = raw_due.astype("string").str.strip()
     missing_due = raw_due.isna() | raw_due_text.eq("").fillna(False)
@@ -50,15 +59,20 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     invalid_due = ~missing_due & parsed_due.isna()
     closed = frame["status"].isin(["completed", "cancelled"])
     has_due = parsed_due.notna()
-    overdue = has_due & (parsed_due < today) & ~closed
+    overdue = (has_due & (parsed_due < today) & ~closed
+               if today is not None else pd.Series(False, index=frame.index))
     frame["finding_id"] = frame["finding_id"] if "finding_id" in frame.columns else None
     frame["owner"] = frame["owner"] if "owner" in frame.columns else None
     frame["due_date"] = parsed_due
     frame["overdue"] = overdue.astype(bool)
-    frame["days_overdue"] = (today - parsed_due).dt.days.where(overdue)
+    frame["days_overdue"] = ((today - parsed_due).dt.days.where(overdue)
+                             if today is not None else pd.Series(pd.NA, index=frame.index))
     frame["due_date_status"] = "No recorded due date"
     frame.loc[invalid_due, "due_date_status"] = "Invalid recorded due date"
-    frame.loc[has_due, "due_date_status"] = "Not overdue"
+    if invalid_as_of_date:
+        frame.loc[has_due, "due_date_status"] = "Unable to assess: invalid as-of date"
+    else:
+        frame.loc[has_due, "due_date_status"] = "Not overdue"
     frame.loc[overdue, "due_date_status"] = "Overdue"
     result = frame.reindex(columns=columns).sort_values(["overdue", "due_date"], ascending=[False, True], na_position="last")
     counts = result["status"].value_counts().to_dict()
@@ -67,13 +81,17 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
                f"{int(counts.get('blocked', 0))} blocked, {int(counts.get('completed', 0))} completed, "
                f"{int(overdue.sum())} overdue; {withheld} rows withheld.")
     invalid_due_count = int(invalid_due.sum())
-    summary += f" {invalid_due_count} non-empty due-date values could not be parsed and were not used to assess overdue status. Overdue uses only explicit valid due dates and excludes completed or cancelled actions. This tracker reports recorded status; it does not verify that actions were performed or create/assign tasks."
+    summary += f" {invalid_due_count} non-empty due-date values could not be parsed and were not used to assess overdue status. Overdue uses only explicit valid due dates and excludes completed or cancelled actions. "
+    if invalid_as_of_date:
+        summary += "The supplied as-of date was invalid, so overdue status was not assessed; no current date was substituted. "
+    summary += "This tracker reports recorded status; it does not verify that actions were performed or create/assign tasks."
     return {"summary": summary, "table": result, "metrics": {
         "total": int(len(result)), "open": int(counts.get("open", 0)),
         "in_progress": int(counts.get("in progress", 0)), "blocked": int(counts.get("blocked", 0)),
         "completed": int(counts.get("completed", 0)), "cancelled": int(counts.get("cancelled", 0)),
         "overdue": int(overdue.sum()), "withheld": withheld,
         "invalid_due_dates": invalid_due_count,
+        "invalid_as_of_date": int(invalid_as_of_date),
     }}
 
 
