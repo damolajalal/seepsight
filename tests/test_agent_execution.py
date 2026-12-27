@@ -289,3 +289,46 @@ def test_replayed_or_unclaimable_approval_cannot_reach_write_handler():
     assert calls == []
     claim.assert_called_once_with("co-1", "approval-used", "create_jira_follow_up")
 
+def test_consumed_approval_is_finalized_when_step_cannot_enter_running_state():
+    from datetime import datetime, timedelta, timezone
+
+    calls = []
+    invalid_terminal_step = {
+        **action_step(), "status": "success"
+    }
+    with patch(
+        "seepsight.firestore_db.get_company_agent_approval_request",
+        return_value={
+            "request_id": "approval-transition-failure", "status": "approved",
+            "tool_name": "create_jira_follow_up", "reviewer_uid": "owner-1",
+            "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
+        },
+    ), patch(
+        "seepsight.firestore_db.claim_agent_approval_request",
+        return_value={"request_id": "approval-transition-failure", "status": "executing"},
+    ) as claim, patch(
+        "seepsight.firestore_db.finish_agent_approval_request",
+        return_value={"status": "failed"},
+    ) as finish, patch(
+        "seepsight.firestore_db.write_company_audit_event",
+        return_value="event-1",
+    ):
+        result = execute_agent_step(
+            invalid_terminal_step, {"workspace": workspace()},
+            {"create_jira_follow_up": lambda ctx: calls.append("called") or {
+                "status": "success", "external_reference": "PROC-FAIL"
+            }},
+            approval_request_id="approval-transition-failure", **auth(),
+        )
+
+    assert result["status"] == "failed"
+    assert result["executed"] is False
+    assert not result["transition"]["ok"]
+    assert calls == []
+    claim.assert_called_once_with(
+        "co-1", "approval-transition-failure", "create_jira_follow_up"
+    )
+    finish.assert_called_once_with(
+        "co-1", "approval-transition-failure", "failed"
+    )
+
