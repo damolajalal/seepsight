@@ -56,7 +56,7 @@ def monitor_approval_limits(approvals: pd.DataFrame, orders: pd.DataFrame,
             "metrics": {**metrics, "insufficient_evidence": len(approvals)},
         }
 
-    matrix = limits.copy()
+    matrix = limits.copy().drop_duplicates().reset_index(drop=True)
     matrix["_authority"] = matrix[level_col].map(_norm)
     matrix["_currency"] = matrix["currency"].map(_norm)
     matrix["_limit"] = pd.to_numeric(matrix["max_amount"], errors="coerce")
