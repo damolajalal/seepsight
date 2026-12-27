@@ -3140,6 +3140,12 @@ def _supplemental_control_readiness(typed_tables):
             and has("budgets", "budget_amount", "period_start", "period_end", "budget_status", "currency"),
             "needs dated PO commitments, comparable currency and approved dated budgets",
         ),
+        "Approval limit monitoring": (
+            has("orders", "po_id", "po_total_amount", "currency")
+            and has("approvals", "po_id", "approval_stage")
+            and has("approval_limits", "approval_level", "max_amount", "currency"),
+            "needs PO totals and currency, approval events with an explicitly mapped stage/level, and a company-supplied authority matrix with limits by level and currency",
+        ),
     }
     return {
         name: "ready" if ready else f"skipped - {reason}"
@@ -3175,6 +3181,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
     budgets = typed_tables.get("budgets", pd.DataFrame()).copy()
     price_amendments = typed_tables.get("price_amendments", pd.DataFrame()).copy()
     quotations = typed_tables.get("quotations", pd.DataFrame()).copy()
+    approvals = typed_tables.get("approvals", pd.DataFrame()).copy()
+    approval_limits = typed_tables.get("approval_limits", pd.DataFrame()).copy()
 
     def add(control, entity, evidence, po_id=None, first_seen=None,
             leakage=0.0, orders_held=0.0, review_amount=0.0, severity="Low",
@@ -3556,6 +3564,19 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
                     first_seen=None)
         else:
             warnings.append("Repeated-return control skipped: supplier IDs could not be mapped from the returns or purchase-order dataset.")
+
+    # Evaluate only against an explicitly supplied authority matrix.
+    if not approvals.empty and not approval_limits.empty:
+        from seepsight.approval_limit_monitor import monitor_approval_limits
+        if {"approval_stage", "po_id"} <= set(approvals.columns) and {"approval_level", "max_amount", "currency"} <= set(approval_limits.columns) and {"po_id", "po_total_amount", "currency"} <= set(orders.columns):
+            approval_events = approvals.rename(columns={"approval_stage": "approval_level"})
+            authority_orders = orders[["po_id", "po_total_amount", "currency"]].rename(columns={"po_total_amount": "amount"})
+            authority_result = monitor_approval_limits(approval_events, authority_orders, approval_limits)
+            for item in authority_result["table"].itertuples():
+                evidence = str(item.evidence) + " PO " + str(item.po_id) + ": recorded amount " + str(item.amount) + " " + str(item.currency) + "; configured limit " + str(item.configured_limit) + " " + str(item.currency) + ". Verify delegation, exception approvals and source records."
+                add("Approval limit exceeded - review required", item.approval_level, evidence, po_id=str(item.po_id), review_amount=float(item.amount), severity="High")
+        else:
+            warnings.append("Approval-limit monitoring skipped: it requires PO ID, PO total and currency; approval PO ID and explicitly mapped approval stage/level; and an authority matrix with approval level, maximum amount and currency.")
 
     payments = typed_tables.get("payments", pd.DataFrame()).copy()
     if not payments.empty:
