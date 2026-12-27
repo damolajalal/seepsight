@@ -633,5 +633,34 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ready",
         )
 
+    def test_purchase_commitments_over_budget_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-BUDGET-001", "supplier": "Supplier A",
+                "po_date": "2026-04-15", "ordered_qty": 10,
+                "po_unit_price": 100, "currency": "NGN",
+            }]),
+            "budgets": pd.DataFrame([{
+                "budget_id": "BUDGET-001", "budget_amount": 800,
+                "period_start": "2026-04-01", "period_end": "2026-04-30",
+                "budget_status": "Approved", "currency": "NGN",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        overrun = findings[
+            findings["finding_type"] == "Purchase commitments exceed approved budget"
+        ]
+        self.assertEqual(len(overrun), 1)
+        row = overrun.iloc[0]
+        self.assertEqual(float(row["review_amount"]), 200.0)
+        self.assertEqual(float(row["leakage"]), 0.0)
+        self.assertEqual(row["severity"], "Medium")
+        self.assertIn("committed value, not paid expenditure", row["evidence"])
+        self.assertEqual(
+            result["quality"]["detectors"]["Purchase commitments exceed approved budget"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
