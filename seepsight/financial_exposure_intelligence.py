@@ -5,6 +5,8 @@ loss, payable value, or a realised financial outcome.
 """
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 
@@ -53,17 +55,30 @@ def analyse_financial_exposure(findings: pd.DataFrame) -> dict:
     valued_frame = frame.loc[valued]
     unvalued_count = int(frame["_amount"].isna().sum())
     rows = []
+    valued_findings = 0
     for currency, group in valued_frame.groupby("currency"):
-        rows.append({"currency": currency, "potential_exposure": float(group["_amount"].sum()),
-                     "findings_with_recorded_exposure": int(group["finding_id"].nunique()),
+        total = float(group["_amount"].sum())
+        if not math.isfinite(total):
+            # Individually finite values can still overflow when aggregated.
+            # Withhold the whole currency group rather than publish infinity.
+            group_size = int(len(group))
+            withheld += group_size
+            rows.append({"currency": currency, "potential_exposure": None,
+                         "findings_with_recorded_exposure": 0,
+                         "findings_without_recorded_exposure": 0, "withheld_rows": group_size})
+            continue
+        group_count = int(group["finding_id"].nunique())
+        valued_findings += group_count
+        rows.append({"currency": currency, "potential_exposure": total,
+                     "findings_with_recorded_exposure": group_count,
                      "findings_without_recorded_exposure": 0, "withheld_rows": 0})
     result = pd.DataFrame(rows, columns=columns)
     summary = (f"Potential exposure analysis: {int(len(frame))} uniquely identified findings; "
-               f"{int(valued.sum())} have a recorded amount and currency, {unvalued_count} do not; "
+               f"{valued_findings} have a recorded amount and currency, {unvalued_count} do not; "
                f"{withheld} rows were withheld.")
-    summary += " Amounts are potential exposure for review, not confirmed loss. Values are grouped by recorded currency without FX conversion; findings without a recorded amount are not treated as zero exposure."
+    summary += " Amounts are potential exposure for review, not confirmed loss. Values are grouped by recorded currency without FX conversion; findings without a recorded amount are not treated as zero exposure. Currency groups whose aggregate exceeds the finite numeric range are withheld."
     return {"summary": summary, "table": result,
-            "metrics": {"findings": int(len(frame)), "valued_findings": int(valued.sum()),
+            "metrics": {"findings": int(len(frame)), "valued_findings": valued_findings,
                         "unvalued_findings": unvalued_count, "withheld": withheld}}
 
 
