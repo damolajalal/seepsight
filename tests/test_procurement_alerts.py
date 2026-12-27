@@ -98,3 +98,24 @@ def test_repeated_source_indexes_do_not_break_alert_row_mapping():
     )
     assert set(result["table"]["source_reference"]) == {"F1", "F2", "A1", "A2"}
     assert result["metrics"]["alerts"] == 4
+
+
+
+def test_missing_finding_labels_fall_back_without_crashing():
+    findings = pd.DataFrame([{
+        "finding_id": "F1", "severity": "high", "status": "open",
+        "title": pd.NA, "finding_type": "Price variance",
+    }])
+    result = build_procurement_alerts(findings, pd.DataFrame(), as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 1
+    assert result["table"].iloc[0]["message"] == "Price variance"
+
+
+def test_blank_action_text_is_withheld_from_overdue_alerts():
+    actions = pd.DataFrame([{
+        "action_id": "A1", "action": "   ", "status": "open",
+        "due_date": "2026-01-01",
+    }])
+    result = build_procurement_alerts(pd.DataFrame(), actions, as_of_date="2026-01-15")
+    assert result["metrics"]["alerts"] == 0
+    assert result["metrics"]["withheld"] == 1
