@@ -709,3 +709,44 @@ def test_supplier_quote_comparison_skips_duplicate_supplier_quotes_without_dates
         {"requisition_id": "REQ-3", "product_id": "SUGAR", "supplier": "Beta", "quote_unit_price": 120, "currency": "NGN"},
     ])
     assert compare_supplier_quotations(quotes).empty
+
+
+from seepsight.control_detectors import detect_payments_without_matching_purchase_order
+
+
+def test_payments_without_matching_purchase_order_respects_supplier_currency_and_status():
+    payments = pd.DataFrame([
+        {"payment_id": "PAY-1", "po_id": "PO-1", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 100, "payment_status": "Paid"},
+        {"payment_id": "PAY-2", "po_id": "PO-X", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 50, "payment_status": "Paid"},
+        {"payment_id": "PAY-3", "po_id": "PO-1", "supplier_id": "S2", "currency": "NGN",
+         "payment_amount": 25, "payment_status": "Paid"},
+        {"payment_id": "PAY-4", "po_id": "PO-X", "supplier_id": "S1", "currency": "NGN",
+         "payment_amount": 90, "payment_status": "Reversed"},
+    ])
+    orders = pd.DataFrame([
+        {"po_id": "PO-1", "supplier_id": "S1", "currency": "NGN"},
+    ])
+    findings = detect_payments_without_matching_purchase_order(payments, orders)
+    assert set(findings["payment_id"]) == {"PAY-2", "PAY-3"}
+
+
+def test_payment_to_purchase_order_reconciliation_withholds_incomparable_context():
+    payments = pd.DataFrame([
+        {"payment_id": "PAY-1", "po_id": "PO-1", "supplier_id": "S1",
+         "currency": "NGN", "payment_amount": 100},
+    ])
+    orders = pd.DataFrame([
+        {"po_id": "PO-1", "supplier_id": "S1"},
+    ])
+    assert detect_payments_without_matching_purchase_order(payments, orders).empty
+
+
+def test_payment_to_purchase_order_reconciliation_requires_po_register():
+    payments = pd.DataFrame([
+        {"payment_id": "PAY-1", "po_id": "PO-X", "payment_amount": 100},
+    ])
+    assert detect_payments_without_matching_purchase_order(
+        payments, pd.DataFrame()
+    ).empty
