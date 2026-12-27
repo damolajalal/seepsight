@@ -57,6 +57,7 @@ from seepsight import (
     semantic_retrieval,
     nvidia_authorization,
     nvidia_nim,
+    firestore_db,
     workspace as workspace_module,
 )
 
@@ -1476,6 +1477,64 @@ def _investigate(workspace, question, page_title):
         }
 
 
+
+def _approval_request_for_question(workspace, question, page_title):
+    """Build one explicit, bounded approval request; never execute its action."""
+    if not isinstance(workspace, dict):
+        return None
+    if workspace.get("demo_mode") or str(workspace.get("kind") or "").casefold() == "demo":
+        return None
+    company_id = str(workspace.get("company_id") or "").strip()
+    if not company_id:
+        return None
+    plan = agent_orchestrator.build_investigation_plan(
+        question, page_title, workspace
+    )
+    validation = agent_orchestrator.validate_investigation_plan(plan)
+    if not validation.get("valid"):
+        return None
+    action_steps = [
+        step for step in plan.get("steps", [])
+        if step.get("execution") == "approval_required"
+    ]
+    if len(action_steps) != 1:
+        return None
+    step = action_steps[0]
+    spec = agent_tool_registry.get_tool_spec(step.get("tool_name"))
+    if not spec or not spec.get("requires_approval"):
+        return None
+
+    evidence_refs = []
+    evidence = _page_frames(workspace, page_title).get("evidence")
+    if isinstance(evidence, pd.DataFrame) and not evidence.empty:
+        id_columns = [
+            column for column in (
+                "finding_id", "po_id", "order_id", "invoice_id",
+                "receipt_id", "supplier_id",
+            ) if column in evidence.columns
+        ]
+        if id_columns:
+            for _, row in evidence[id_columns].drop_duplicates().head(25).iterrows():
+                for column in id_columns:
+                    value = row.get(column)
+                    if pd.notna(value) and str(value).strip():
+                        reference = f"{column}={str(value).strip()}"[:160]
+                        if reference not in evidence_refs:
+                            evidence_refs.append(reference)
+                        break
+    objective = str(question or "").strip()[:1000]
+    return {
+        "tool_name": str(step["tool_name"]),
+        "summary": (
+            f"Requested action: {step['tool_name']}. "
+            f"Page: {str(page_title or 'Unknown')[:120]}. "
+            f"Objective: {objective}"
+        )[:1000],
+        "objective": objective,
+        "evidence_refs": evidence_refs[:25],
+    }
+
+
 def render(workspace, page_title):
     """Render the persistent quick-investigation agent above the selected page."""
     if not isinstance(workspace, dict):
@@ -1525,6 +1584,9 @@ def render(workspace, page_title):
             "answer": result.get("answer", "No answer was returned."),
             "table": result.get("table"),
             "page_title": page_title,
+            "approval_request": _approval_request_for_question(
+                workspace, clean_question, page_title
+            ),
         }
 
     saved = st.session_state.get(answer_key)
@@ -1536,3 +1598,51 @@ def render(workspace, page_title):
             table = saved.get("table")
             if isinstance(table, pd.DataFrame) and not table.empty:
                 st.dataframe(table, hide_index=True, use_container_width=True)
+
+            approval_request = saved.get("approval_request")
+            account = st.session_state.get("seepsight_auth") or {}
+            requester_uid = str(account.get("uid") or "").strip()
+            is_company_workspace = (
+                bool(workspace.get("company_id"))
+                and not workspace.get("demo_mode")
+                and str(workspace.get("kind") or "").casefold() != "demo"
+            )
+            if approval_request and is_company_workspace and requester_uid:
+                st.divider()
+                st.markdown("**Proposed action — owner review required**")
+                st.write(approval_request.get("summary", ""))
+                st.caption(
+                    "Submitting this request records it for the verified company owner. "
+                    "It does not create a Jira issue, send a message, modify a record or execute the action."
+                )
+                request_id = str(saved.get("approval_request_id") or "").strip()
+                if request_id:
+                    st.success(
+                        f"Approval request submitted: {request_id} "
+                        f"({saved.get('approval_request_status', 'pending')})."
+                    )
+                elif st.button(
+                    "Request owner approval",
+                    key=f"{state_key}_request_approval",
+                    type="secondary",
+                    use_container_width=True,
+                ):
+                    try:
+                        created = firestore_db.create_agent_approval_request(
+                            str(workspace.get("company_id")),
+                            approval_request,
+                            workspace,
+                        )
+                        saved["approval_request_id"] = str(created.get("request_id") or "")
+                        saved["approval_request_status"] = str(created.get("status") or "pending")
+                        st.session_state[answer_key] = saved
+                        st.success(
+                            "Approval request submitted for owner review. "
+                            "No external action was executed."
+                        )
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(
+                            "Approval request was not submitted. "
+                            f"Reason: {type(exc).__name__}."
+                        )
