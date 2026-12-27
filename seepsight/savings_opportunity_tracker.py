@@ -49,7 +49,7 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper() if "currency" in frame.columns else pd.NA
     # Monetary values without an explicit currency are withheld rather than silently grouped.
     no_currency = frame["currency"].isna() | frame["currency"].eq("")
-    value_fields_withheld += int((frame[["potential_value", "realised_value"]].notna().any(axis=1) & no_currency).sum())
+    value_fields_withheld += int(frame.loc[no_currency, ["potential_value", "realised_value"]].notna().sum().sum())
     frame.loc[no_currency, ["potential_value", "realised_value"]] = pd.NA
     frame["owner"] = frame["owner"] if "owner" in frame.columns else None
     frame["target_date"] = frame["target_date"] if "target_date" in frame.columns else None
