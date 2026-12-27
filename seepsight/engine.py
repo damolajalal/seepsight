@@ -2134,6 +2134,10 @@ def _extract_inline_procurement_tables(order_frame):
              "approval_requested_at", "approval_completed_at", "approver_id",
              "approver_name", "approval_status"],
         ),
+        "approval_limits": (
+            ["approval_level", "max_amount", "currency"],
+            ["approval_level", "max_amount"],
+        ),
         "contracts": (
             ["contract_id", "supplier_id", "supplier", "product_id", "product",
              "contract_title", "contract_category", "contract_start_date",
