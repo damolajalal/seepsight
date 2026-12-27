@@ -599,5 +599,39 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ready",
         )
 
+
+    def test_payment_without_matching_invoice_flows_into_onboarding_findings(self):
+        result = engine.onboard_tables({
+            "orders": pd.DataFrame([{
+                "po_id": "PO-UNMATCHED-001", "supplier": "Supplier A",
+                "po_date": "2026-03-01", "ordered_qty": 10, "po_unit_price": 100,
+            }]),
+            "invoices": pd.DataFrame([{
+                "invoice_id": "INV-EXISTS-001", "supplier_id": "SUP-A",
+                "invoice_amount": 1000, "currency": "NGN",
+            }]),
+            "payments": pd.DataFrame([{
+                "payment_id": "PAY-UNMATCHED-001", "invoice_id": "INV-MISSING-001",
+                "supplier_id": "SUP-A", "payment_amount": 450,
+                "payment_status": "paid", "currency": "NGN",
+            }]),
+        }, verbose=False, with_ml=False)
+
+        findings = result["findings"]
+        unmatched = findings[
+            findings["finding_type"] == "Payment without matching invoice"
+        ]
+        self.assertEqual(len(unmatched), 1)
+        row = unmatched.iloc[0]
+        self.assertIn("PAY-UNMATCHED-001", row["evidence"])
+        self.assertIn("INV-MISSING-001", row["evidence"])
+        self.assertEqual(float(row["review_amount"]), 450.0)
+        self.assertEqual(float(row["leakage"]), 0.0)
+        self.assertEqual(row["severity"], "Medium")
+        self.assertEqual(
+            result["quality"]["detectors"]["Payment without matching invoice"],
+            "ready",
+        )
+
 if __name__ == "__main__":
     unittest.main()
