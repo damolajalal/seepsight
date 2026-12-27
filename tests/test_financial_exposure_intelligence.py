@@ -87,17 +87,3 @@ def test_finite_rows_whose_currency_total_overflows_are_withheld():
     assert result["metrics"]["valued_findings"] == 0
     assert result["metrics"]["withheld"] == 2
     assert "exceeds the finite numeric range" in result["summary"]
-
-
-def test_currency_total_overflow_is_withheld_instead_of_reported_as_infinity():
-    findings = pd.DataFrame([
-        {"finding_id": "F1", "potential_exposure": 1e308, "currency": "NGN"},
-        {"finding_id": "F2", "potential_exposure": 1e308, "currency": "NGN"},
-    ])
-    result = analyse_financial_exposure(findings)
-    row = result["table"].iloc[0]
-    assert pd.isna(row["potential_exposure"])
-    assert row["withheld_rows"] == 2
-    assert result["metrics"]["valued_findings"] == 0
-    assert result["metrics"]["withheld"] == 2
-    assert "aggregate exceeds the finite numeric range" in result["summary"]
