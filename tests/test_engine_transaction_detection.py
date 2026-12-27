@@ -452,7 +452,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertIn("NGN", comparison.iloc[0]["evidence"])
         self.assertEqual(float(comparison.iloc[0]["leakage"]), 0.0)
         self.assertEqual(
-            result["quality"]["detectors"]["Supplier quotation comparisons"],
+            result["quality"]["detectors"]["Supplier quotation comparison"],
             "ready",
         )
 
