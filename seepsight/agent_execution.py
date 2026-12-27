@@ -166,7 +166,26 @@ def execute_agent_step(
         approval_granted=approval_granted,
     )
     if not started.get("ok"):
-        return {"status": started.get("status"), "executed": False,
+        # A persisted approval has already been atomically consumed above.
+        # Do not leave it permanently in "executing" if the supplied step
+        # cannot enter its running state.
+        if spec.get("requires_approval"):
+            try:
+                from seepsight import firestore_db
+                firestore_db.finish_agent_approval_request(
+                    str(context["workspace"]["company_id"]),
+                    approval_request_id,
+                    "failed",
+                )
+            except Exception:
+                # A failed finalisation must not make the consumed approval
+                # replayable; it remains executing and therefore fail-closed.
+                pass
+        status = started.get("status") or "failed"
+        _record_execution_audit(
+            context, tool_name, status, approval_granted=approval_granted
+        )
+        return {"status": status, "executed": False,
                 "permission": permission, "transition": started,
                 "error": started.get("error")}
     safe_context = dict(context)
