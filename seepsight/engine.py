@@ -108,6 +108,8 @@ CONTRACT = {
                                          "completedat", "completed", "completiontimestamp", "completedtimestamp", "approvaltimestamp", "approvaldatetime", "decisiondate", "decisionat", "decisiontimestamp", "approvedtimestamp", "approveddatetime", "eventcompletedat", "datecompleted", "dateapproved", "closedon", "whenapprovalwasgiven", "approvalgiven"]),
     # Extended procurement entities. These fields are optional in a flat order export;
     # they become available when their dedicated datasets are supplied.
+    "approval_level": dict(kind="text", required=False, desc="Explicit approval authority level or role", names=["approvallevel", "authoritylevel", "approvalrole", "approverrole", "delegationlevel", "authorisationlevel", "authorizationlevel"]),
+    "max_amount": dict(kind="number", required=False, desc="Maximum amount authorised for this approval level", names=["maxamount", "maximumamount", "approvalmax", "approvalthreshold", "authoritylimit", "delegationlimit", "maxapprovalamount"]),
     "supplier_id": dict(kind="text", required=False, desc="Stable supplier/vendor identifier",
                          names=["supplierid", "vendorid", "suppliercode", "vendorcode", "suppliernumber",
                                 "vendornumber", "supplierno", "vendono", "supplierref", "vendorref",
@@ -331,6 +333,7 @@ TABLE_FIELDS = {
     "price_amendments": ["amendment_id", "po_id", "contract_id", "supplier_id", "product_id", "original_unit_price", "amended_unit_price", "effective_date", "amendment_approval_date", "amendment_approved_by", "approval_status", "amendment_reason", "currency"],
     "budgets": ["budget_id", "period_start", "period_end", "budget_amount", "budget_status", "currency", "department", "category", "branch_id"],
     "market_prices": ["product", "product_id", "market_price_date", "market_price", "unit_of_measure", "currency", "market_region", "market_source", "market_source_url", "quality_grade"],
+    "approval_limits": ["approval_level", "max_amount", "currency"],
 }
 
 # A wide export may contain columns from several procurement entities. Use the
@@ -363,6 +366,7 @@ DATASET_REGISTRY = {
                  "signals": ["invoice", "bill", "billedqty", "invoicedate"]},
     "approvals": {"label": "Approvals", "required": ["po_id"], "mapping_required": ["po_id", "approval_requested_at", "approval_completed_at"],
                   "signals": ["approval", "approver", "signoff", "approvedon"]},
+    "approval_limits": {"label": "Approval authority matrix", "required": ["approval_level", "max_amount", "currency"], "signals": ["approvalmatrix", "authoritymatrix", "delegationofauthority", "approvallevel", "authoritylimit"]},
     "suppliers": {"label": "Supplier master", "required": ["supplier"],
                   "signals": ["supplier", "vendor", "payee", "suppliercode"]},
     "products": {"label": "Products / items", "required": ["product"],
