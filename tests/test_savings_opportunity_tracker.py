@@ -87,5 +87,7 @@ def test_invalid_and_unlabelled_monetary_fields_are_counted_as_withheld():
     assert result["metrics"]["total"] == 3
     assert result["metrics"]["withheld"] == 0
     assert result["metrics"]["value_fields_withheld"] == 4
-    assert result["value_summary"].empty
+    assert result["value_summary"].iloc[0]["currency"] == "NGN"
+    assert pd.isna(result["value_summary"].iloc[0]["potential_value"])
+    assert pd.isna(result["value_summary"].iloc[0]["realised_value"])
     assert "4" in result["summary"]
