@@ -77,6 +77,39 @@ class TransactionLevelDetectionTests(unittest.TestCase):
         self.assertEqual(set(late_evidence["po_id"]), {"PO-SMALL-001", "PO-SMALL-002"})
         self.assertEqual(set(late_evidence["supplier"]), {"Example Supplier", "Another Supplier"})
 
+    def test_engine_handles_one_hundred_thousand_comparable_purchase_orders(self):
+        count = 100_000
+        ledger = pd.DataFrame({
+            "po_id": [f"PO-{i}" for i in range(count)],
+            "supplier": ["Supplier A"] * count,
+            "product": ["Standard item"] * count,
+            "po_unit_price": [100.0] * count,
+            "ordered_qty": [10.0] * count,
+            "po_total": [1000.0] * count,
+        })
+        findings = engine.detect(ledger)
+        self.assertNotIn("Statistical unit-price outlier", set(findings.get("finding_type", [])))
+        self.assertNotIn("Unusual order quantity", set(findings.get("finding_type", [])))
+
+    def test_evidence_builder_handles_fifty_thousand_source_rows(self):
+        count = 50_000
+        ledger = pd.DataFrame({
+            "po_id": [f"PO-{i}" for i in range(count)],
+            "supplier": ["Supplier A"] * count,
+            "po_date": pd.date_range("2025-01-01", periods=count, freq="min"),
+            "po_unit_price": [100.0] * count,
+            "ordered_qty": [10.0] * count,
+        })
+        findings = pd.DataFrame([{
+            "finding_type": "Large evidence review",
+            "entity": "Supplier A",
+            "po_ids": ledger["po_id"].tolist(),
+            "po_id": None,
+        }])
+        evidence = engine.build_evidence(ledger, findings, engine.DEFAULT_CONFIG)
+        self.assertEqual(len(evidence), count)
+        self.assertEqual(evidence["po_id"].nunique(), count)
+
     def test_statistical_price_outlier_compares_within_product_peers(self):
         ledger = pd.DataFrame([
             {"po_id": f"PO-P{i}", "supplier": f"Supplier {i%2}", "product": "Rice",
