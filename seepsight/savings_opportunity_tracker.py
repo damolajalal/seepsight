@@ -18,13 +18,15 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
         return {"summary": "No savings opportunity register is available; no opportunity or savings value is assumed.",
                 "table": empty, "value_summary": pd.DataFrame(columns=["currency", "potential_value", "realised_value", "opportunities"]),
                 "metrics": {"total": 0, "identified": 0, "under_review": 0, "approved": 0,
-                            "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": 0}}
+                            "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": 0,
+                            "value_fields_withheld": 0}}
     missing = [field for field in REQUIRED if field not in opportunities.columns]
     if missing:
         return {"summary": "Savings opportunity tracking withheld: required fields are missing (" + ", ".join(missing) + ").",
                 "table": empty, "value_summary": pd.DataFrame(columns=["currency", "potential_value", "realised_value", "opportunities"]),
                 "metrics": {"total": 0, "identified": 0, "under_review": 0, "approved": 0,
-                            "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": len(opportunities)}}
+                            "in_progress": 0, "realised": 0, "rejected": 0, "on_hold": 0, "withheld": len(opportunities),
+                            "value_fields_withheld": 0}}
     # Source exports can contain repeated index labels; normalise before
     # validation masks and currency aggregation.
     frame = opportunities.copy().reset_index(drop=True)
@@ -47,7 +49,6 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper() if "currency" in frame.columns else pd.NA
     # Monetary values without an explicit currency are withheld rather than silently grouped.
     no_currency = frame["currency"].isna() | frame["currency"].eq("")
-    missing_currency_values = no_currency[:,] if False else no_currency
     value_fields_withheld += int((frame[["potential_value", "realised_value"]].notna().any(axis=1) & no_currency).sum())
     frame.loc[no_currency, ["potential_value", "realised_value"]] = pd.NA
     frame["owner"] = frame["owner"] if "owner" in frame.columns else None
