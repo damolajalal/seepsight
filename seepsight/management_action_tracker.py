@@ -20,7 +20,7 @@ def track_management_actions(actions: pd.DataFrame, as_of_date=None) -> dict:
     if missing:
         return {"summary": "Management action tracking withheld: required fields are missing (" + ", ".join(missing) + ").",
                 "table": empty, "metrics": {"total": 0, "open": 0, "in_progress": 0,
-                                             "blocked": 0, "completed": 0, "overdue": 0,
+                                             "blocked": 0, "completed": 0, "cancelled": 0, "overdue": 0,
                                              "withheld": int(len(actions)), "invalid_due_dates": 0}}
     # Normalise to a positional index; imported/concatenated tables may
     # contain repeated labels that make boolean row selection ambiguous.
