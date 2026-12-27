@@ -19,7 +19,9 @@ def build_procurement_performance_report(metrics: pd.DataFrame, period=None) -> 
     if missing:
         return {"summary": "Performance report withheld: required fields are missing (" + ", ".join(missing) + ").",
                 "table": empty, "metrics": {"metric_groups": 0, "observations": 0, "withheld": len(metrics)}}
-    frame = metrics.copy()
+    # Imported KPI exports may preserve repeated row labels; use positional
+    # rows for deterministic validation and grouping.
+    frame = metrics.copy().reset_index(drop=True)
     for field in ("metric_name", "unit", "period"):
         frame[field] = frame[field].astype("string").str.strip()
     frame["metric_value"] = pd.to_numeric(frame["metric_value"], errors="coerce")
