@@ -58,3 +58,12 @@ def test_duplicate_finding_and_action_ids_are_withheld_from_alerts():
     result = build_procurement_alerts(findings, actions, as_of_date="2026-01-15")
     assert result["metrics"]["alerts"] == 0
     assert result["metrics"]["withheld"] == 4
+
+
+def test_mixed_timezone_action_due_dates_use_lagos_calendar_date():
+    actions = pd.DataFrame([
+        {"action_id": "A1", "action": "Near midnight", "status": "open", "due_date": "2026-01-14T23:30:00-02:00"},
+        {"action_id": "A2", "action": "Earlier local day", "status": "open", "due_date": "2026-01-14T00:30:00+02:00"},
+    ])
+    result = build_procurement_alerts(pd.DataFrame(), actions, as_of_date="2026-01-15")
+    assert set(result["table"]["source_reference"]) == {"A2"}
