@@ -34,7 +34,10 @@ def track_savings_opportunities(opportunities: pd.DataFrame) -> dict:
     frame = frame.loc[valid & ~duplicate].copy()
     for field in ("potential_value", "realised_value"):
         frame[field] = pd.to_numeric(frame[field], errors="coerce") if field in frame.columns else pd.NA
-        frame.loc[frame[field] < 0, field] = pd.NA
+        # Reject infinities as well as negative values before any currency aggregation.
+        numeric = pd.to_numeric(frame[field], errors="coerce")
+        finite = numeric.map(lambda value: pd.notna(value) and __import__("math").isfinite(float(value)))
+        frame.loc[~finite | (numeric < 0), field] = pd.NA
     frame["currency"] = frame["currency"].astype("string").str.strip().str.upper() if "currency" in frame.columns else pd.NA
     # Monetary values without an explicit currency are withheld rather than silently grouped.
     no_currency = frame["currency"].isna() | frame["currency"].eq("")
