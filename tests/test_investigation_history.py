@@ -45,3 +45,16 @@ def test_missing_required_fields_are_reported():
     result = build_investigation_history(pd.DataFrame([{"investigation_id":"I1"}]))
     assert result["metrics"]["withheld"] == 1
     assert "required event fields are missing" in result["summary"]
+
+
+
+def test_repeated_source_indexes_do_not_break_event_history():
+    history = pd.DataFrame([
+        {"investigation_id": "I1", "finding_id": "F1",
+         "event": "Created", "event_at": "2026-01-01T10:00:00Z"},
+        {"investigation_id": "I2", "finding_id": "F2",
+         "event": "Reviewed", "event_at": "2026-01-02T10:00:00Z"},
+    ], index=[9, 9])
+    result = build_investigation_history(history)
+    assert result["metrics"]["events"] == 2
+    assert set(result["table"]["investigation_id"]) == {"I1", "I2"}
