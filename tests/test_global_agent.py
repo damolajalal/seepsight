@@ -792,5 +792,32 @@ class GlobalAgentTests(unittest.TestCase):
                 self.assertIn("shared demo records are not used", result)
 
 
+    def test_new_tracker_contexts_require_confirmed_company_workspace(self):
+        workspace = {
+            "company_id": "",
+            "demo_mode": False,
+            "findings": pd.DataFrame([{
+                "finding_id": "F-1", "severity": "high", "status": "open",
+                "currency": "NGN", "potential_exposure": 500,
+            }]),
+            "management_actions": pd.DataFrame([{
+                "action_id": "ACT-1", "action": "Review", "status": "open",
+                "due_date": "2020-01-01",
+            }]),
+        }
+        cases = [
+            (global_agent._management_action_tracker_context, "Show management action tracker"),
+            (global_agent._investigation_history_context, "Show investigation timeline"),
+            (global_agent._procurement_performance_report_context, "Generate procurement KPI report"),
+            (global_agent._savings_opportunity_tracker_context, "Show savings opportunity tracker"),
+            (global_agent._procurement_alerts_context, "Show procurement alerts"),
+            (global_agent._financial_exposure_intelligence_context, "Aggregate potential exposure by currency"),
+        ]
+        for helper, question in cases:
+            with self.subTest(helper=helper.__name__):
+                result = helper(workspace, question)
+                self.assertIn("company workspace could not be confirmed", result)
+
+
 if __name__ == "__main__":
     unittest.main()
