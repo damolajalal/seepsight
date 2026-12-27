@@ -42,7 +42,7 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
         required = {"action_id", "action", "status", "due_date"}
         if required.issubset(actions.columns):
             today = pd.Timestamp(as_of_date).normalize() if as_of_date is not None else pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
-            due = pd.to_datetime(actions["due_date"], errors="coerce", utc=True).dt.tz_localize(None).dt.normalize()
+            due = pd.to_datetime(actions["due_date"], errors="coerce", utc=True).dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
             statuses = actions["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
             ids = actions["action_id"].astype("string").str.strip()
             base_valid = ids.notna() & ids.ne("") & actions["action"].notna() & due.notna()
