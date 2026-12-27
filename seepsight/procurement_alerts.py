@@ -24,6 +24,8 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
                "source_status", "due_date", "currency", "recorded_value"]
     alerts = []
     withheld = 0
+    invalid_as_of_date = False
+    unassessed_actions = 0
     if isinstance(findings, pd.DataFrame) and not findings.empty:
         required = {"finding_id", "severity", "status"}
         if required.issubset(findings.columns):
@@ -57,10 +59,18 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
             if as_of_date is None:
                 today = pd.Timestamp.now(tz="Africa/Lagos").tz_localize(None).normalize()
             else:
-                today = pd.Timestamp(as_of_date)
-                if today.tzinfo is not None:
-                    today = today.tz_convert("Africa/Lagos").tz_localize(None)
-                today = today.normalize()
+                try:
+                    today = pd.Timestamp(as_of_date)
+                    if pd.isna(today):
+                        raise ValueError("Missing as-of date")
+                    if today.tzinfo is not None:
+                        today = today.tz_convert("Africa/Lagos").tz_localize(None)
+                    today = today.normalize()
+                except (TypeError, ValueError, OverflowError):
+                    # Never substitute the system date for an invalid explicit
+                    # date; doing so could create false overdue alerts.
+                    today = None
+                    invalid_as_of_date = True
             # As with findings, use a positional index independent of source
             # labels; concatenated exports can legitimately repeat index values.
             action_source = actions.copy().reset_index(drop=True)
@@ -72,7 +82,11 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
             base_valid &= statuses.isin({"open", "in progress", "blocked"})
             duplicate_ids = ids.duplicated(keep=False) & ids.notna() & ids.ne("")
             valid = base_valid & ~duplicate_ids
-            overdue = valid & (due < today)
+            if today is None:
+                overdue = pd.Series(False, index=action_source.index)
+                unassessed_actions = int(valid.sum())
+            else:
+                overdue = valid & (due < today)
             withheld += int((~base_valid).sum() + (base_valid & duplicate_ids).sum())
             for index in action_source.index[overdue]:
                 row = action_source.loc[index]
@@ -92,10 +106,13 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
     summary = (f"Procurement alert centre contains {len(result)} recorded review alerts; "
                f"{withheld} source rows were withheld or lacked required alert fields.")
     summary += " Alerts are review prompts based on explicit source status and due dates, not proof of loss, misconduct or control failure. No notifications or workflow changes are sent."
+    if invalid_as_of_date:
+        summary += f" The supplied as-of date was invalid, so overdue status was not assessed for {unassessed_actions} otherwise valid active actions; no current date was substituted."
     return {"summary": summary, "table": result,
             "metrics": {"alerts": int(len(result)), "finding_alerts": int((result["alert_type"] == "Finding requires review").sum()) if not result.empty else 0,
                         "overdue_action_alerts": int((result["alert_type"] == "Management action overdue").sum()) if not result.empty else 0,
-                        "withheld": withheld}}
+                        "withheld": withheld, "invalid_as_of_date": int(invalid_as_of_date),
+                        "unassessed_actions": unassessed_actions}}
 
 
 def format_procurement_alerts(result: dict) -> str:
