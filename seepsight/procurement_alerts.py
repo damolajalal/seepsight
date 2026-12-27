@@ -8,6 +8,16 @@ ACTIVE_FINDING_STATUSES = {"open", "active", "under review", "investigating", "i
 HIGH_SEVERITIES = {"critical", "high"}
 
 
+def _first_nonblank_text(*values, fallback: str) -> str:
+    for value in values:
+        if value is None or pd.isna(value):
+            continue
+        text = str(value).strip()
+        if text:
+            return text
+    return fallback
+
+
 def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
                              as_of_date=None) -> dict:
     columns = ["alert_type", "source_reference", "priority", "message",
@@ -35,7 +45,7 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
                 if severity in HIGH_SEVERITIES and status in ACTIVE_FINDING_STATUSES:
                     alerts.append({"alert_type": "Finding requires review",
                                     "source_reference": finding_id, "priority": severity,
-                                    "message": str(row.get("title") or row.get("finding_type") or "Recorded high-severity finding"),
+                                    "message": _first_nonblank_text(row.get("title"), row.get("finding_type"),\n                                                                    fallback="Recorded high-severity finding"),
                                     "source_status": status, "due_date": None,
                                     "currency": None, "recorded_value": None})
         else:
@@ -55,8 +65,9 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
             action_source = actions.copy().reset_index(drop=True)
             due = pd.to_datetime(action_source["due_date"], errors="coerce", utc=True).dt.tz_convert("Africa/Lagos").dt.tz_localize(None).dt.normalize()
             statuses = action_source["status"].astype("string").str.strip().str.casefold().str.replace("_", " ", regex=False)
+            action_text = action_source["action"].astype("string").str.strip()
             ids = action_source["action_id"].astype("string").str.strip()
-            base_valid = ids.notna() & ids.ne("") & action_source["action"].notna() & due.notna()
+            base_valid = ids.notna() & ids.ne("") & action_text.notna() & action_text.ne("") & due.notna()
             base_valid &= statuses.isin({"open", "in progress", "blocked"})
             duplicate_ids = ids.duplicated(keep=False) & ids.notna() & ids.ne("")
             valid = base_valid & ~duplicate_ids
@@ -67,7 +78,7 @@ def build_procurement_alerts(findings: pd.DataFrame, actions: pd.DataFrame,
                 alerts.append({"alert_type": "Management action overdue",
                                 "source_reference": str(row["action_id"]).strip(),
                                 "priority": "high" if statuses.loc[index] == "blocked" else "medium",
-                                "message": str(row["action"]).strip(),
+                                "message": str(action_text.loc[index]),
                                 "source_status": str(statuses.loc[index]),
                                 "due_date": due.loc[index], "currency": None, "recorded_value": None})
         else:
