@@ -2197,7 +2197,7 @@ def _extract_inline_procurement_tables(order_frame):
         if not mask.any():
             continue
         entity = order_frame.loc[mask, available].copy()
-        if name in {"suppliers", "contracts", "budgets", "market_prices"}:
+        if name in {"suppliers", "contracts", "budgets", "market_prices", "approval_limits"}:
             entity = entity.drop_duplicates().reset_index(drop=True)
         tables[name] = entity.reset_index(drop=True)
     return tables
