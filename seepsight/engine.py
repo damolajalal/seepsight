@@ -3588,7 +3588,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             event_rows["_stage_key"] = event_rows["approval_stage"].astype("string").str.strip().str.casefold()
             event_rows = event_rows[event_rows["_po_key"].notna() & event_rows["_stage_key"].notna() & event_rows["_stage_key"].ne("")]
             unique_stages = event_rows.groupby("_po_key")["_stage_key"].agg(lambda values: sorted(set(values.tolist())))
-            matrix = approval_limits.copy()
+            matrix = approval_limits.copy().drop_duplicates().reset_index(drop=True)
             matrix["_stage_key"] = matrix["approval_level"].astype("string").str.strip().str.casefold()
             matrix["_currency_key"] = matrix["currency"].astype("string").str.strip().str.upper()
             matrix["_limit_value"] = pd.to_numeric(matrix["max_amount"], errors="coerce")
