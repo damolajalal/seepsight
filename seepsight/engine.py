@@ -9,7 +9,9 @@ formats. The engine:
   3. cleans numbers, dates and names (currency symbols, thousands separators, decimal
      commas, dd/mm vs mm/dd, spacing and capitalisation),
   4. reports data quality and says which detectors can run (and which cannot, and why),
-  5. runs the four leak detectors with thresholds you can change.
+  5. runs evidence-gated procurement detectors for delivery, invoice-price, approval,
+     supplier, defect, compliance, date-quality and statistical outlier signals; and
+  6. runs supplemental multi-table controls only when their source datasets are supplied.
 
 Nothing is guessed silently: low-confidence matches are listed as "needs your choice",
 and detectors whose data is missing are skipped with the reason.
@@ -2196,11 +2198,13 @@ def _extract_inline_procurement_tables(order_frame):
 def onboard_tables(files, sheets=None, overrides=None, config=None, client=None, model=None, verbose=True, with_ml=True):
     """Ingest multiple procurement datasets.
 
-    The four core datasets (orders, receipts, invoices, approvals) continue to
-    feed the established order ledger and four existing detectors. Additional
-    registered datasets are mapped, normalised, retained in supplemental_tables,
-    and checked for duplicate keys and relationships. They are not silently
-    folded into detector calculations that do not yet consume them.
+    The four core datasets (orders, receipts, invoices, approvals) feed the
+    established order ledger and its evidence-gated transaction detectors.
+    Additional registered datasets are mapped, normalised, retained in
+    supplemental_tables, and checked for duplicate keys and relationships;
+    dedicated multi-table controls consume them only when their required source
+    tables and fields are available. They are not silently folded into unrelated
+    detector calculations.
     """
     cfg = {**DEFAULT_CONFIG, **(config or {})}
     if "orders" not in files:
