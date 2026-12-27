@@ -51,7 +51,7 @@ def test_completed_and_cancelled_actions_are_not_overdue():
 def test_mixed_timezone_due_dates_use_lagos_calendar_date():
     actions = pd.DataFrame([
         {"action_id":"A1","action":"Near midnight","status":"open","due_date":"2026-01-14T23:30:00-02:00"},
-        {"action_id":"A2","action":"Earlier local day","status":"open","due_date":"2026-01-14T23:30:00+02:00"},
+        {"action_id":"A2","action":"Earlier local day","status":"open","due_date":"2026-01-14T00:30:00+02:00"},
     ])
     result = track_management_actions(actions, as_of_date="2026-01-15")
     by_id = result["table"].set_index("action_id")
