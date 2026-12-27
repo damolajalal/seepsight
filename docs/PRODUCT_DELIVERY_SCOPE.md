@@ -35,7 +35,7 @@ The 14-entry readiness registry is separate from multi-table controls implemente
 | 12 | Contract price violation | Contract unit price, PO/invoice price, comparable unit and currency | Implemented multi-table control |
 | 13 | Invoice quantity overbilling | Invoice quantity and accepted/received quantity; distinct from simple late receipt | Implemented multi-table control |
 | 14 | Payment-to-invoice discrepancy | Payment transactions, invoice amount, currency and references | Implemented reconciliation controls: duplicate payment, overage and unmatched invoice; not one generic discrepancy rule |
-| 15 | Payment without a matched PO/invoice | Payment, invoice and PO identifiers with reconciliation status | Implemented for unmatched invoice; PO matching is not established here |
+| 15 | Payment without a matched PO/invoice | Payment, invoice and PO identifiers with reconciliation status | Implemented for unmatched invoice and unmatched PO review; requires a supplied PO register and comparable supplier/currency context where provided |
 | 16 | Budget overrun | Approved budget by period/category/cost centre and actual commitments/spend | Implemented commitment-over-budget control |
 | 17 | Purchase without required approval | Requisition/PO approval history and applicable policy | Partial: rejected-requisition control exists; generic approval-policy enforcement not established |
 | 18 | Poor-quality or rejected goods | Inspection/quality status, accepted/rejected quantities and reason | Implemented multi-table control |
