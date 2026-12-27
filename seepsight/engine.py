@@ -3577,7 +3577,7 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             authority_orders = orders[["po_id", "po_total_amount", "currency"]].rename(columns={"po_total_amount": "amount"})
             authority_result = monitor_approval_limits(approval_events, authority_orders, approval_limits)
             for item in authority_result["table"].itertuples():
-                evidence = str(item.evidence) + " PO " + str(item.po_id) + ": recorded amount " + str(item.amount) + " " + str(item.currency) + "; configured limit " + str(item.configured_limit) + " " + str(item.currency) + ". Verify delegation, exception approvals and source records."
+                evidence = str(item.evidence) + " PO " + str(item.po_id) + ": recorded amount " + str(item.amount) + " " + str(item.currency) + "; configured limit " + str(item.configured_limit) + " " + str(item.currency) + ". Verify delegation, exception approvals and source records. This is a review candidate, not proof of unauthorised purchasing."
                 add("Approval limit exceeded - review required", item.approval_level, evidence, po_id=str(item.po_id), review_amount=float(item.amount), severity="High")
         else:
             warnings.append("Approval-limit monitoring skipped: it requires PO ID, PO total and currency; approval PO ID and explicitly mapped approval stage/level; and an authority matrix with approval level, maximum amount and currency.")
