@@ -66,3 +66,49 @@ def test_repeated_inline_authority_rows_are_deduplicated():
     tables = _extract_inline_procurement_tables(wide)
     assert "approval_limits" in tables
     assert len(tables["approval_limits"]) == 1
+
+
+def test_related_orders_near_explicit_authority_limit_create_review_candidate():
+    tables = {
+        "orders": pd.DataFrame([
+            {"po_id": "PO-201", "po_date": "2026-12-01", "supplier_id": "SUP-1", "supplier": "Supplier A", "po_total_amount": 850, "currency": "USD", "product_id": "ITEM-1", "department": "Procurement"},
+            {"po_id": "PO-202", "po_date": "2026-12-03", "supplier_id": "SUP-1", "supplier": "Supplier A", "po_total_amount": 900, "currency": "USD", "product_id": "ITEM-1", "department": "Procurement"},
+        ]),
+        "approvals": pd.DataFrame([
+            {"po_id": "PO-201", "approval_stage": "Finance"},
+            {"po_id": "PO-202", "approval_stage": "Finance"},
+        ]),
+        "approval_limits": pd.DataFrame([
+            {"approval_level": "Finance", "max_amount": 1000, "currency": "USD"},
+        ]),
+    }
+    readiness = _supplemental_control_readiness(tables)
+    findings, _ = _multi_table_control_findings(tables, {"orders": tables["orders"]}, {})
+    matches = findings[findings["finding_type"] == "Possible split purchasing around approval limit - review required"]
+    assert readiness["Possible split purchasing around approval limits"] == "ready"
+    assert len(matches) == 1
+    assert set(matches.iloc[0]["po_ids"]) == {"PO-201", "PO-202"}
+    assert matches.iloc[0]["review_amount"] == 1750.0
+    assert matches.iloc[0]["leakage"] == 0.0
+    assert "not proof of deliberate splitting" in matches.iloc[0]["evidence"].casefold()
+
+
+def test_multiple_approval_stages_for_one_po_withhold_split_review():
+    tables = {
+        "orders": pd.DataFrame([
+            {"po_id": "PO-201", "po_date": "2026-12-01", "supplier_id": "SUP-1", "supplier": "Supplier A", "po_total_amount": 850, "currency": "USD", "product_id": "ITEM-1", "department": "Procurement"},
+            {"po_id": "PO-202", "po_date": "2026-12-03", "supplier_id": "SUP-1", "supplier": "Supplier A", "po_total_amount": 900, "currency": "USD", "product_id": "ITEM-1", "department": "Procurement"},
+        ]),
+        "approvals": pd.DataFrame([
+            {"po_id": "PO-201", "approval_stage": "Finance"},
+            {"po_id": "PO-201", "approval_stage": "Director"},
+            {"po_id": "PO-202", "approval_stage": "Finance"},
+        ]),
+        "approval_limits": pd.DataFrame([
+            {"approval_level": "Finance", "max_amount": 1000, "currency": "USD"},
+            {"approval_level": "Director", "max_amount": 5000, "currency": "USD"},
+        ]),
+    }
+    findings, _ = _multi_table_control_findings(tables, {"orders": tables["orders"]}, {})
+    matches = findings[findings["finding_type"] == "Possible split purchasing around approval limit - review required"]
+    assert matches.empty
