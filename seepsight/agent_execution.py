@@ -273,20 +273,37 @@ def execute_agent_step(
                 "permission": permission, "transition": transition,
                 "error": transition.get("error"),
                 "result": result}
+    approval_finalization_status = "not_required"
     if spec.get("requires_approval"):
         try:
             from seepsight import firestore_db
-            firestore_db.finish_agent_approval_request(
+            finalization = firestore_db.finish_agent_approval_request(
                 str(context["workspace"]["company_id"]), approval_request_id, "completed",
                 external_reference=result.get("external_reference") or "",
             )
+            approval_finalization_status = (
+                "completed"
+                if isinstance(finalization, dict) and finalization.get("status") == "completed"
+                else "finalization_pending"
+            )
         except Exception:
-            # Keep the request in executing state rather than making it replayable.
-            pass
+            # The external action succeeded, but the durable approval record may
+            # still be executing. Surface that reconciliation requirement; never
+            # make the consumed approval replayable.
+            approval_finalization_status = "finalization_pending"
     _record_execution_audit(context, tool_name, "success",
                             evidence_refs=result.get("evidence_refs") or [],
                             external_reference=result.get("external_reference") or "",
                             approval_granted=approval_granted)
-    return {"status": "success", "executed": True,
-            "permission": permission, "transition": transition,
-            "result": result}
+    response = {"status": "success", "executed": True,
+                "permission": permission, "transition": transition,
+                "result": result}
+    if spec.get("requires_approval"):
+        response["approval_finalization_status"] = approval_finalization_status
+        if approval_finalization_status == "finalization_pending":
+            response["warning"] = (
+                "The approved external action succeeded, but its approval record "
+                "could not be finalised. Reconcile the record before treating the "
+                "workflow as fully closed."
+            )
+    return response
