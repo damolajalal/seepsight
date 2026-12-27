@@ -1040,6 +1040,10 @@ def detect(led, config=None):
         numeric = pd.to_numeric(led[field], errors="coerce")
         for peer_value, peer_rows in led.groupby(group_field, dropna=True, sort=False):
             values = numeric.loc[peer_rows.index].dropna()
+            # Unit prices and order quantities must be positive to define a
+            # meaningful like-for-like peer baseline. Invalid values remain
+            # available to data-quality checks, not statistical peer scoring.
+            values = values[values > 0]
             if len(values) < minimum:
                 continue
             median = float(values.median())
@@ -1059,17 +1063,29 @@ def detect(led, config=None):
                         f"peer sample {len(values)}. Statistical screening only; verify specification, unit and context.",
                     )
                     rows[-1]["severity"] = severity
-            elif iqr > 0:
-                lower, upper = q1 - iqr_multiplier * iqr, q3 + iqr_multiplier * iqr
+            else:
                 peer_values = numeric.loc[peer_rows.index]
-                candidates = peer_values[(peer_values < lower) | (peer_values > upper)]
+                if iqr > 0:
+                    lower, upper = q1 - iqr_multiplier * iqr, q3 + iqr_multiplier * iqr
+                    candidates = peer_values[(peer_values < lower) | (peer_values > upper)]
+                    evidence_method = (
+                        f"outside the peer IQR fences [{lower:,.4g}, {upper:,.4g}]"
+                    )
+                else:
+                    # When at least 75% of peers share the same value, both
+                    # MAD and IQR can be zero. Retain the majority baseline
+                    # and screen only distinct positive observations.
+                    candidates = peer_values[
+                        peer_values.notna() & peer_values.gt(0) & peer_values.ne(median)
+                    ]
+                    evidence_method = "differs from a zero-dispersion peer baseline"
                 for idx, raw_value in candidates.items():
                     value = safe_amount(raw_value)
                     add_transaction(
                         finding_type, idx,
-                        f"{description} {value:,.4g} is outside the peer IQR fences "
-                        f"[{lower:,.4g}, {upper:,.4g}] for {group_field} '{peer_value}' "
-                        f"(median {median:,.4g}; peer sample {len(values)}). Verify comparability and source data.",
+                        f"{description} {value:,.4g} {evidence_method} for {group_field} "
+                        f"'{peer_value}' (median {median:,.4g}; peer sample {len(values)}). "
+                        "Verify comparability and source data.",
                     )
                     rows[-1]["severity"] = "Medium"
 
