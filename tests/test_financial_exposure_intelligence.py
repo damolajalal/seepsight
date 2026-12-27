@@ -71,3 +71,19 @@ def test_repeated_source_indexes_do_not_break_exposure_aggregation():
     result = analyse_financial_exposure(findings)
     assert result["metrics"]["valued_findings"] == 2
     assert result["table"].iloc[0]["potential_exposure"] == 150
+
+
+
+def test_finite_rows_whose_currency_total_overflows_are_withheld():
+    findings = pd.DataFrame([
+        {"finding_id": "F1", "potential_exposure": 1e308, "currency": "NGN"},
+        {"finding_id": "F2", "potential_exposure": 1e308, "currency": "NGN"},
+    ])
+    result = analyse_financial_exposure(findings)
+    row = result["table"].iloc[0]
+    assert pd.isna(row["potential_exposure"])
+    assert row["findings_with_recorded_exposure"] == 0
+    assert row["withheld_rows"] == 2
+    assert result["metrics"]["valued_findings"] == 0
+    assert result["metrics"]["withheld"] == 2
+    assert "exceeds the finite numeric range" in result["summary"]
