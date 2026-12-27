@@ -3586,8 +3586,8 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             event_rows = approvals[["po_id", "approval_stage"]].copy()
             event_rows["_po_key"] = _id_key(event_rows["po_id"])
             event_rows["_stage_key"] = event_rows["approval_stage"].astype("string").str.strip().str.casefold()
-            stage_counts = event_rows[event_rows["_po_key"].notna() & event_rows["_stage_key"].notna() & event_rows["_stage_key"].ne("")].groupby("_po_key")["_stage_key"].nunique()
-            unique_stages = event_rows.dropna(subset=["_po_key"]).groupby("_po_key")["_stage_key"].agg(lambda values: sorted(set(v for v in values if v and v != "<NA>")))
+            event_rows = event_rows[event_rows["_po_key"].notna() & event_rows["_stage_key"].notna() & event_rows["_stage_key"].ne("")]
+            unique_stages = event_rows.groupby("_po_key")["_stage_key"].agg(lambda values: sorted(set(values.tolist())))
             matrix = approval_limits.copy()
             matrix["_stage_key"] = matrix["approval_level"].astype("string").str.strip().str.casefold()
             matrix["_currency_key"] = matrix["currency"].astype("string").str.strip().str.upper()
@@ -3606,6 +3606,11 @@ def _multi_table_control_findings(typed_tables, control_source_tables, config):
             split_orders["_currency_key"] = split_orders["currency"].astype("string").str.strip().str.upper()
             split_orders["approval_threshold"] = split_orders.apply(lambda row: limit_lookup.get((row["_approval_stage"], row["_currency_key"])), axis=1)
             split_orders = split_orders[split_orders["approval_threshold"].notna()].copy()
+            product_field = next((field for field in ("category", "product_id", "product") if field in split_orders.columns), None)
+            if product_field:
+                product_present = split_orders[product_field].notna() & split_orders[product_field].astype("string").str.strip().ne("")
+                department_present = split_orders["department"].notna() & split_orders["department"].astype("string").str.strip().ne("")
+                split_orders = split_orders[product_present & department_present].copy()
             if not split_orders.empty:
                 split_result = detect_purchase_splitting(
                     split_orders,
