@@ -101,6 +101,7 @@ class TransactionLevelDetectionTests(unittest.TestCase):
             "ordered_qty": [10.0] * count,
         })
         findings = pd.DataFrame([{
+            "finding_id": "F-LARGE-1",
             "finding_type": "Large evidence review",
             "entity": "Supplier A",
             "po_ids": ledger["po_id"].tolist(),
