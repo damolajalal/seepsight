@@ -2241,6 +2241,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         "period_start", "as_of_date",
     )
     datasets, insights = {}, []
+    outlier_insights_count = 0
     for name, frame in analysis_tables.items():
         quality = dataset_quality.get(name, {})
         datasets[name] = {
@@ -2358,8 +2359,9 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                     # Keep the persisted workspace summary compact on large uploads.
                     if len(datasets[name]["price_outliers"]) < 100:
                         datasets[name]["price_outliers"].append(item)
-                    if sum(1 for entry in insights if entry.get("type") == "Statistical price outlier") < 250:
+                    if outlier_insights_count < 250:
                         insights.append(item)
+                    outlier_insights_count += 1
     relationships, relation_warnings = _relationship_quality(analysis_tables)
     warnings.extend(relation_warnings)
     rows_in = sum(len(frame) for frame in raw_tables.values())
@@ -2375,7 +2377,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         "quality": quality, "ledger": pd.DataFrame(), "findings": pd.DataFrame(),
         "trace_all": pd.DataFrame(), "risk": None, "config": cfg,
         "supplemental_tables": {name: frame.copy() for name, frame in analysis_tables.items()},
-        "normalized_tables": {name: frame.copy() for name, frame in typed_tables.items()},
+        "normalized_tables": {name: frame.copy() for name, frame in analysis_tables.items()},
         "source_tables": {name: frame.copy() for name, frame in raw_tables.items()},
         "dataset_quality": dataset_quality, "relationships": relationships,
         "dataset_types_received": list(analysis_tables),
