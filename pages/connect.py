@@ -150,21 +150,43 @@ def _dataset_guess(df, filename):
     order_map, _, _ = engine.suggest_mapping(
         df,
         engine.DEFAULT_CONFIG["accept_score"],
-        ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price"],
+        ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "po_total_amount"],
     )
-    if all(field in order_map for field in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price")):
-        best_score = min(float(order_map[field]["confidence"]) for field in order_map)
+    order_identity = all(
+        field in order_map for field in ("po_id", "supplier", "po_date", "ordered_qty")
+    )
+    order_value = any(field in order_map for field in ("po_unit_price", "po_total_amount"))
+    if order_identity and order_value:
+        confidence_fields = [
+            field for field in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "po_total_amount")
+            if field in order_map
+        ]
+        best_score = min(float(order_map[field]["confidence"]) for field in confidence_fields)
         ranked = [item for item in ranked if item["dataset"] != "orders"]
         ranked.insert(0, {
             "dataset": "orders",
             "label": DATASET_LABELS["orders"],
             "confidence": round(best_score, 3),
-            "header_hits": 5,
+            "header_hits": len(confidence_fields),
             "filename_hits": 0,
         })
         result = ("orders", round(best_score, 3), ranked)
     elif not ranked:
-        result = ("orders", 0.0, ranked)
+        result = ("universal", 0.0, [{
+            "dataset": "universal", "label": DATASET_LABELS["universal"],
+            "confidence": 0.0, "header_hits": 0, "filename_hits": 0,
+        }])
+    elif ranked[0]["dataset"] == "orders":
+        best_score = float(ranked[0]["confidence"])
+        ranked = [item for item in ranked if item["dataset"] != "universal"]
+        ranked.insert(0, {
+            "dataset": "universal",
+            "label": DATASET_LABELS["universal"],
+            "confidence": best_score,
+            "header_hits": int(ranked[0].get("header_hits", 0)),
+            "filename_hits": int(ranked[0].get("filename_hits", 0)),
+        })
+        result = ("universal", best_score, ranked)
     else:
         result = (ranked[0]["dataset"], ranked[0]["confidence"], ranked)
 
