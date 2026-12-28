@@ -95,3 +95,26 @@ def test_workspace_reader_accepts_empty_po_tables(tmp_path):
 
     assert isinstance(result, pd.DataFrame)
     assert result.empty
+
+
+
+def test_unclassified_procurement_table_uses_shared_core_field_contract():
+    source = pd.DataFrame({
+        "Supplier Name": ["Alpha", "Beta"],
+        "Product Description": ["Rice", "Beans"],
+        "Transaction Date": ["2026-01-02", "2026-01-03"],
+        "Units Purchased": [10, 20],
+        "Unit Cost": [100, 200],
+        "Total Amount": [1000, 4000],
+        "Currency": ["NGN", "NGN"],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+
+    assert result["universal_analysis"]["mode"] == "universal_procurement"
+    assert result["universal_analysis"]["record_count"] == 2
+    mapped = result["normalized_tables"]["universal"]
+    assert {"supplier", "product", "po_date", "ordered_qty", "po_unit_price", "po_total_amount"} <= set(mapped.columns)
+    profile = result["universal_analysis"]["datasets"]["universal"]
+    assert profile["currency_totals"]["NGN"]["total"] == 5000
+    assert "po_date" in profile["time_trends"]
