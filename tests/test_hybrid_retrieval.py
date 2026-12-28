@@ -232,3 +232,70 @@ if __name__ == "__main__":
         self.assertEqual(kwargs["scan_limit"], 5000)
         self.assertEqual(args[2], [])
         self.assertIn("only 25 of 40 matching rows were included", result)
+
+
+
+def test_universal_procurement_summary_is_included_in_ai_context():
+    workspace = {
+        "name": "Example Company",
+        "cur": "NGN",
+        "log": {
+            "universal_analysis": {
+                "mode": "universal_procurement",
+                "record_count": 12,
+                "dataset_count": 1,
+                "datasets": {
+                    "universal": {
+                        "rows": 12,
+                        "columns": ["supplier", "payment_amount"],
+                        "price_outlier_count": 1,
+                        "price_outliers": [],
+                    }
+                },
+                "insights": [{
+                    "type": "Supplier spend concentration",
+                    "currency": "NGN",
+                    "top_supplier": "Alpha",
+                    "top_supplier_share": 0.7,
+                }],
+            }
+        },
+    }
+
+    result = retrieve_workspace_context(workspace, "Summarise procurement supplier risks")
+
+    assert "12 source records across 1 dataset type(s)" in result
+    assert "Universal dataset profile universal" in result
+    assert "top_supplier=Alpha" in result
+    assert "do not describe review signals as fraud" in result
+
+
+def test_universal_saved_dataset_is_retrieved_for_typed_procurement_questions():
+    from unittest.mock import patch
+
+    dataset = {
+        "id": "universal-1",
+        "dataset_type": "universal",
+        "filename": "procurement_export.csv",
+        "record_count": 2,
+    }
+    rows = {
+        "records": [{"supplier": "Alpha", "payment_amount": 250}],
+        "scanned_count": 2,
+        "total_count": 2,
+        "match_count": 1,
+        "coverage_complete": True,
+        "scan_limited": False,
+    }
+    with patch("seepsight.firestore_db.get_company_datasets", return_value=[dataset]), \\
+         patch("seepsight.firestore_db.get_company_mapping", return_value={}), \\
+         patch("seepsight.firestore_db.search_dataset_records", return_value=rows) as search:
+        result = retrieve_workspace_context(
+            {"name": "Example Company", "cur": "NGN"},
+            "Which supplier has the highest payment amount?",
+            company_id="company-1",
+        )
+
+    assert "Universal normalized records" in result
+    assert "Alpha" in result
+    assert any(call.args[1] == "universal-1" for call in search.call_args_list)
