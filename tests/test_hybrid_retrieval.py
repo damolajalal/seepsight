@@ -295,11 +295,6 @@ def test_universal_saved_dataset_is_retrieved_for_typed_procurement_questions():
                     "Which supplier has the highest payment amount?",
                     company_id="company-1",
                 )
-        result = retrieve_workspace_context(
-            {"name": "Example Company", "cur": "NGN"},
-            "Which supplier has the highest payment amount?",
-            company_id="company-1",
-        )
 
     assert "Universal normalized records" in result
     assert "Alpha" in result
