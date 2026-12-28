@@ -737,9 +737,8 @@ for filename, frame in raw.items():
             )
             st.caption(f"Other recognition signals: {alternatives}")
 
-# Every recognised dataset type is now an ingestible input. The orders table
-# remains mandatory because the established ledger and detector calculations
-# are order-centred.
+# Every recognised procurement dataset can be analysed independently.
+# Order-ledger detectors activate only when mapped PO evidence is supplied.
 core_files = dict(kinds)
 
 if not core_files:
@@ -748,10 +747,6 @@ if not core_files:
 
 # Multiple files of the same type are mapped individually and merged under
 # explicit engine rules before the combined analysis is run.
-
-if "orders" not in core_files.values():
-    st.error("A Purchase orders dataset is required. Add the purchase-order file before validating other procurement datasets.")
-    st.stop()
 
 st.markdown("### Step 3. Confirm column mappings")
 if any(list(core_files.values()).count(kind) > 1 for kind in set(core_files.values())):
@@ -939,7 +934,13 @@ if result and st.session_state.get("connect_check_signature") == check_signature
     else:
         rows_in = int(quality.get("rows_in_file", 0) or 0)
         rows_used = int(quality.get("rows_used", 0) or 0)
-        st.success(f"Validation completed: {rows_used:,} of {rows_in:,} order rows are available for analysis.")
+        if result.get("universal_analysis"):
+            st.success(
+                f"Validation completed: {rows_used:,} of {rows_in:,} procurement records "
+                f"across {result['universal_analysis'].get('dataset_count', 0)} dataset type(s) are available for analysis."
+            )
+        else:
+            st.success(f"Validation completed: {rows_used:,} of {rows_in:,} order rows are available for analysis.")
 
         dropped = quality.get("dropped", {})
         if isinstance(dropped, dict) and dropped:
