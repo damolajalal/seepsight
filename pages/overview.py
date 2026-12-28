@@ -233,10 +233,15 @@ if isinstance(universal_analysis, dict):
                 st.dataframe(pd.DataFrame(numeric_rows), hide_index=True, use_container_width=True)
             totals = profile.get("currency_totals", {})
             if totals:
-                st.markdown("**Recorded value totals (kept separate by currency)**")
+                is_price = any(values.get("statistic") == "mean" for values in totals.values())
+                st.markdown(
+                    "**Average recorded unit price (kept separate by currency)**"
+                    if is_price else "**Recorded value totals (kept separate by currency)**"
+                )
                 total_rows = [
                     {"Currency": currency, "Value field": values.get("field"),
-                     "Observations": values.get("observations"), "Total": values.get("total")}
+                     "Observations": values.get("observations"),
+                     "Average" if values.get("statistic") == "mean" else "Total": values.get("value")}
                     for currency, values in totals.items()
                 ]
                 st.dataframe(pd.DataFrame(total_rows), hide_index=True, use_container_width=True)
