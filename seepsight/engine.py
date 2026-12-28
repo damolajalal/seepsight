@@ -2246,7 +2246,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             "numeric": {},
             "currency_totals": {},
             "time_trends": {},
-            "price_outliers": [],
+            "price_outliers": [], "price_outlier_count": 0,
         }
         for field in frame.columns:
             if field in CONTRACT and CONTRACT[field].get("kind") == "number":
@@ -2350,8 +2350,12 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                         "observed_value": float(prices.loc[index]), "peer_median": median,
                         "peer_observations": int(len(sample)), "comparison_dimensions": dimensions,
                     }
-                    datasets[name]["price_outliers"].append(item)
-                    insights.append(item)
+                    datasets[name]["price_outlier_count"] += 1
+                    # Keep the persisted workspace summary compact on large uploads.
+                    if len(datasets[name]["price_outliers"]) < 100:
+                        datasets[name]["price_outliers"].append(item)
+                    if sum(1 for entry in insights if entry.get("type") == "Statistical price outlier") < 250:
+                        insights.append(item)
     relationships, relation_warnings = _relationship_quality(typed_tables)
     warnings.extend(relation_warnings)
     rows_in = sum(len(frame) for frame in raw_tables.values())
