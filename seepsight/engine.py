@@ -2316,9 +2316,11 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                 if amount_field:
                     trend["value"] = pd.to_numeric(frame[amount_field], errors="coerce")
                     trend = trend.dropna(subset=["value"])
-                    periods = trend.groupby("period")["value"].agg(["sum", "count"]).reset_index()
+                    statistic = "mean" if amount_field in price_fields else "sum"
+                    periods = trend.groupby("period")["value"].agg([statistic, "count"]).reset_index()
                     datasets[name]["time_trends"][date_field] = {
-                        "value_field": amount_field, "periods": json.loads(periods.tail(120).to_json(orient="records")),
+                        "value_field": amount_field, "statistic": statistic,
+                        "periods": json.loads(periods.tail(120).to_json(orient="records")),
                     }
                 else:
                     periods = trend.dropna(subset=["period"]).groupby("period").size().rename("records").reset_index()
