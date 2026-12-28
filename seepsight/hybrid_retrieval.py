@@ -139,6 +139,11 @@ def _append_saved_dataset_context(sections, company_id, question, terms, compreh
         selected_types.update({"orders", "receipts", "suppliers"})
     if any(word in q for word in ("saving", "savings", "negotiated", "unit price", "price trend", "price volatility")):
         selected_types.update({"orders", "invoices", "products"})
+    # A generic/unclassified procurement table can contain evidence relevant
+    # to any procurement question. Include it alongside typed datasets rather
+    # than silently omitting it from supplier, payment or commodity questions.
+    if any(str(item.get("dataset_type") or "") == "universal" for item in datasets):
+        selected_types.add("universal")
     if comprehensive:
         selected_types = {str(item.get("dataset_type") or "") for item in datasets}
     if not selected_types:
@@ -363,6 +368,34 @@ def retrieve_workspace_context(workspace, question, cases=None, company_id=None)
                 + ", ".join(incomplete)
                 + ". Missing or incomplete checks must not be treated as clean results."
             )
+
+    universal = run_log.get("universal_analysis")
+    if isinstance(universal, dict):
+        sections.append(
+            "Universal procurement analysis: "
+            f"{universal.get('record_count', 0)} source records across "
+            f"{universal.get('dataset_count', 0)} dataset type(s). "
+            f"{len(universal.get('insights', []))} evidence-based review signal(s) are included "
+            "in the saved summary. No PO-specific findings or financial exposure are implied."
+        )
+        for dataset_name, profile in list((universal.get("datasets") or {}).items())[:12]:
+            sections.append(
+                f"Universal dataset profile {dataset_name}: "
+                f"{profile.get('rows', 0)} rows; mapped fields="
+                f"{', '.join(str(field) for field in profile.get('columns', [])[:40])}; "
+                f"price outliers={profile.get('price_outlier_count', len(profile.get('price_outliers', [])))}."
+            )
+        for insight in (universal.get("insights") or [])[:20]:
+            if isinstance(insight, dict):
+                sections.append(
+                    "Universal analysis signal: " + "; ".join(
+                        f"{key}={value}" for key, value in insight.items()
+                    )
+                )
+        sections.append(
+            "Universal-analysis boundary: use only the mapped source fields and recorded comparisons; "
+            "do not describe review signals as fraud, confirmed loss or a completed check when evidence is missing."
+        )
 
     available = set()
     for key, pack_key in selected_names:
