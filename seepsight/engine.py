@@ -2230,8 +2230,6 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
     detector calculations.
     """
     cfg = {**DEFAULT_CONFIG, **(config or {})}
-    if "orders" not in files:
-        raise ValueError("files must include an 'orders' file, e.g. {'orders': 'orders.csv'}")
     unknown = sorted(set(files) - set(TABLE_FIELDS))
     if unknown:
         raise ValueError(f"Unsupported procurement dataset(s): {unknown}. Supported dataset keys: {sorted(TABLE_FIELDS)}")
@@ -2291,6 +2289,9 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
                 f"key field ({dataset_quality[name]['key_field']}). Rows were retained; review the "
                 "identifier or define a valid composite key before relying on record-level results."
             )
+
+    if "orders" not in typed_tables:
+        return _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warnings, dataset_quality, cfg)
 
     orders = typed_tables.get("orders", pd.DataFrame())
     orders, supplier_linkage, supplier_link_warnings = _link_supplier_master(
