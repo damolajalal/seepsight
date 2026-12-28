@@ -353,11 +353,16 @@ TABLE_FIELDS["orders"] = list(dict.fromkeys([
     *TABLE_FIELDS["orders"],
     *FLAT_FIELDS,
 ]))
+# A general-purpose mapping contract for procurement tables that do not fit a
+# narrower registered entity. It uses the same canonical procurement fields.
+TABLE_FIELDS["universal"] = list(FLAT_FIELDS)
 
 # Extensible dataset catalogue. These definitions describe the procurement data
 # structures the onboarding layer can recognise; optional datasets do not block
 # analysis when a company does not maintain them.
 DATASET_REGISTRY = {
+    "universal": {"label": "General procurement records", "required": [],
+                  "signals": ["procurementdata", "procurementrecords", "purchasingdata", "spenddata"]},
     "orders": {"label": "Purchase orders", "required": ["po_id", "supplier", "po_date", "ordered_qty"],
                "signals": ["po", "purchaseorder", "order", "orderedqty", "unitprice", "ordertotal", "poamount"]},
     "receipts": {"label": "Goods receipts / deliveries", "required": ["po_id"],
