@@ -1802,6 +1802,8 @@ def _table_key_fields(name, table):
         "contracts": ["contract_id"], "quotations": ["quote_id"], "returns": ["return_id"],
         "approvals": ["approval_event_id"], "receipts": ["receipt_id"],
         "branches": ["branch_id"], "inventory": ["inventory_id"], "price_amendments": ["amendment_id"],
+        "universal": ["po_id", "invoice_id", "payment_id", "requisition_id", "contract_id",
+                      "quote_id", "return_id", "receipt_id", "amendment_id", "budget_id", "inventory_id"],
     }.get(name, [])
     return next(([c] for c in candidates if c in table.columns), [])
 
