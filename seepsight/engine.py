@@ -2221,6 +2221,10 @@ def _extract_inline_procurement_tables(order_frame):
 
 def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warnings, dataset_quality, cfg):
     """Analyse mapped procurement datasets when no PO ledger is supplied."""
+    analysis_tables = {
+        name: frame.drop(columns=["_key"], errors="ignore").copy()
+        for name, frame in typed_tables.items()
+    }
     value_fields = (
         "po_total_amount", "invoice_amount", "payment_amount",
         "estimated_total_amount", "contract_value", "budget_amount",
@@ -2237,7 +2241,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         "period_start", "as_of_date",
     )
     datasets, insights = {}, []
-    for name, frame in typed_tables.items():
+    for name, frame in analysis_tables.items():
         quality = dataset_quality.get(name, {})
         datasets[name] = {
             "rows": int(len(frame)),
@@ -2356,13 +2360,13 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                         datasets[name]["price_outliers"].append(item)
                     if sum(1 for entry in insights if entry.get("type") == "Statistical price outlier") < 250:
                         insights.append(item)
-    relationships, relation_warnings = _relationship_quality(typed_tables)
+    relationships, relation_warnings = _relationship_quality(analysis_tables)
     warnings.extend(relation_warnings)
     rows_in = sum(len(frame) for frame in raw_tables.values())
     rows_used = sum(len(frame) for frame in typed_tables.values())
     quality = {
         "rows_in_file": int(rows_in), "rows_used": int(rows_used), "dropped": {},
-        "fields": {}, "detectors": _supplemental_control_readiness(typed_tables),
+        "fields": {}, "detectors": _supplemental_control_readiness(analysis_tables),
         "warnings": warnings, "analysis_mode": "universal procurement dataset analysis",
         "dataset_count": len(typed_tables),
     }
@@ -2370,11 +2374,11 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         "mapping": shown, "unmapped": unmapped_all, "needs_choice": [],
         "quality": quality, "ledger": pd.DataFrame(), "findings": pd.DataFrame(),
         "trace_all": pd.DataFrame(), "risk": None, "config": cfg,
-        "supplemental_tables": {name: frame.copy() for name, frame in typed_tables.items()},
+        "supplemental_tables": {name: frame.copy() for name, frame in analysis_tables.items()},
         "normalized_tables": {name: frame.copy() for name, frame in typed_tables.items()},
         "source_tables": {name: frame.copy() for name, frame in raw_tables.items()},
         "dataset_quality": dataset_quality, "relationships": relationships,
-        "dataset_types_received": list(typed_tables),
+        "dataset_types_received": list(analysis_tables),
         "universal_analysis": {
             "mode": "universal_procurement", "datasets": datasets, "insights": insights,
             "dataset_count": len(datasets), "record_count": int(rows_used),
