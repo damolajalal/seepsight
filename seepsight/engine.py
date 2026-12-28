@@ -2808,6 +2808,56 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
                          "Fix the column matches first (use overrides) and run onboard again.")
     cfg, led, findings = result["config"], result["ledger"], result["findings"].copy()
     slug = re.sub(r"[^a-z0-9]+", "_", company.lower()).strip("_")
+    if result.get("universal_analysis"):
+        os.makedirs(out_dir, exist_ok=True) if out_dir else None
+        if out_dir is None:
+            out_dir = f"seepsight_pack_{slug}"
+            os.makedirs(out_dir, exist_ok=True)
+        empty_tables = (
+            "findings.csv", "evidence.csv", "exposure_by_supplier.csv",
+            "monthly_trend.csv", "supplier_month.csv", "commodity_month.csv",
+            "risk_orders.csv", "explanations.csv", "scorecard.csv",
+        )
+        for filename in empty_tables:
+            pd.DataFrame().to_csv(os.path.join(out_dir, filename), index=False)
+        supplemental_dir = os.path.join(out_dir, "supplemental_tables")
+        os.makedirs(supplemental_dir, exist_ok=True)
+        for dataset_name, frame in result.get("supplemental_tables", {}).items():
+            if isinstance(dataset_name, str) and dataset_name.replace("_", "").isalnum() and isinstance(frame, pd.DataFrame):
+                frame.to_csv(os.path.join(supplemental_dir, f"{dataset_name}.csv"), index=False)
+        from datetime import datetime, timezone
+        universal_log = {
+            "company": company,
+            "source_file": os.path.basename(source_file),
+            "analysed_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+            "engine_version": ENGINE_VERSION,
+            "currency": cfg.get("currency", "NGN"),
+            "rows_in_file": result["quality"].get("rows_in_file", 0),
+            "rows_used": result["quality"].get("rows_used", 0),
+            "dropped": result["quality"].get("dropped", {}),
+            "warnings": result["quality"].get("warnings", []),
+            "detectors": result["quality"].get("detectors", {}),
+            "column_matches": {
+                key: dict(column=value.get("column"), confidence=value.get("confidence", 0), source=value.get("source", "mapping"))
+                for key, value in result.get("mapping", {}).items()
+            },
+            "findings": 0,
+            "evidence_rows": 0,
+            "total_identified_exposure": 0.0,
+            "total_order_value_held_up": 0.0,
+            "universal_analysis": result["universal_analysis"],
+            "note": "No purchase-order ledger was supplied. PO-specific controls and exposure calculations were not run.",
+        }
+        with open(os.path.join(out_dir, "run_log.json"), "w", encoding="utf-8") as fh:
+            json.dump(universal_log, fh, indent=2, default=str)
+        if zip_it:
+            zip_path = shutil.make_archive(out_dir, "zip", out_dir)
+            try:
+                from google.colab import files
+                files.download(zip_path)
+            except ImportError:
+                pass
+        return out_dir
     out_dir = out_dir or f"seepsight_pack_{slug}"
     os.makedirs(out_dir, exist_ok=True)
     cur = cfg["currency"]
