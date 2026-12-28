@@ -287,9 +287,14 @@ def test_universal_saved_dataset_is_retrieved_for_typed_procurement_questions():
         "coverage_complete": True,
         "scan_limited": False,
     }
-    with patch("seepsight.firestore_db.get_company_datasets", return_value=[dataset]), \\
-         patch("seepsight.firestore_db.get_company_mapping", return_value={}), \\
-         patch("seepsight.firestore_db.search_dataset_records", return_value=rows) as search:
+    with patch("seepsight.firestore_db.get_company_datasets", return_value=[dataset]):
+        with patch("seepsight.firestore_db.get_company_mapping", return_value={}):
+            with patch("seepsight.firestore_db.search_dataset_records", return_value=rows) as search:
+                result = retrieve_workspace_context(
+                    {"name": "Example Company", "cur": "NGN"},
+                    "Which supplier has the highest payment amount?",
+                    company_id="company-1",
+                )
         result = retrieve_workspace_context(
             {"name": "Example Company", "cur": "NGN"},
             "Which supplier has the highest payment amount?",
