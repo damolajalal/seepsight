@@ -2308,11 +2308,11 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                     trend = trend.dropna(subset=["value"])
                     periods = trend.groupby("period")["value"].agg(["sum", "count"]).reset_index()
                     datasets[name]["time_trends"][date_field] = {
-                        "value_field": amount_field, "periods": periods.to_dict("records"),
+                        "value_field": amount_field, "periods": json.loads(periods.tail(120).to_json(orient="records")),
                     }
                 else:
                     periods = trend.dropna(subset=["period"]).groupby("period").size().rename("records").reset_index()
-                    datasets[name]["time_trends"][date_field] = {"periods": periods.to_dict("records")}
+                    datasets[name]["time_trends"][date_field] = {"periods": json.loads(periods.tail(120).to_json(orient="records"))}
         for price_field in price_fields:
             if price_field not in frame.columns:
                 continue
