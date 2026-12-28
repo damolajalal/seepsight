@@ -245,9 +245,10 @@ if isinstance(universal_analysis, dict):
                 periods = pd.DataFrame(trend.get("periods", []))
                 if not periods.empty:
                     st.markdown(f"**Trend by {date_field.replace('_', ' ')}**")
-                    if "sum" in periods.columns:
-                        st.line_chart(periods.set_index("period")[["sum"]], height=220)
-                    else:
+                    statistic = trend.get("statistic", "sum")
+                    if statistic in periods.columns:
+                        st.line_chart(periods.set_index("period")[[statistic]], height=220)
+                    elif "records" in periods.columns:
                         st.line_chart(periods.set_index("period")[["records"]], height=220)
             if profile.get("price_outliers"):
                 st.markdown("**Price observations requiring review**")
