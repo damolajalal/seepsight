@@ -2338,8 +2338,11 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                     q1, q3 = sample.quantile([0.25, 0.75])
                     spread = float(q3 - q1)
                     if spread <= 0:
-                        continue
-                    flagged = (sample < q1 - float(cfg.get("iqr_multiplier", 1.5)) * spread) | (sample > q3 + float(cfg.get("iqr_multiplier", 1.5)) * spread)
+                        # A zero-dispersion peer group still provides a valid
+                        # baseline: distinct positive observations are reviewable.
+                        flagged = sample.ne(median)
+                    else:
+                        flagged = (sample < q1 - float(cfg.get("iqr_multiplier", 1.5)) * spread) | (sample > q3 + float(cfg.get("iqr_multiplier", 1.5)) * spread)
                 for index in sample.index[flagged]:
                     item = {
                         "type": "Statistical price outlier", "dataset": name,
