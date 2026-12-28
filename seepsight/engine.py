@@ -2218,6 +2218,170 @@ def _extract_inline_procurement_tables(order_frame):
     return tables
 
 
+
+def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warnings, dataset_quality, cfg):
+    """Analyse mapped procurement datasets when no PO ledger is supplied."""
+    value_fields = (
+        "po_total_amount", "invoice_amount", "payment_amount",
+        "estimated_total_amount", "contract_value", "budget_amount",
+        "stock_value", "market_price",
+    )
+    price_fields = (
+        "po_unit_price", "invoice_unit_price", "contract_unit_price",
+        "quote_unit_price", "market_price", "standard_unit_cost",
+        "baseline_unit_price", "requisition_unit_price",
+    )
+    date_fields = (
+        "po_date", "invoice_date", "payment_date", "requisition_date",
+        "quote_date", "return_date", "market_price_date", "effective_date",
+        "period_start", "as_of_date",
+    )
+    datasets, insights = {}, []
+    for name, frame in typed_tables.items():
+        quality = dataset_quality.get(name, {})
+        datasets[name] = {
+            "rows": int(len(frame)),
+            "columns": list(frame.columns),
+            "quality": quality,
+            "numeric": {},
+            "currency_totals": {},
+            "time_trends": {},
+            "price_outliers": [],
+        }
+        for field in frame.columns:
+            if field in CONTRACT and CONTRACT[field].get("kind") == "number":
+                values = pd.to_numeric(frame[field], errors="coerce").dropna()
+                if len(values):
+                    datasets[name]["numeric"][field] = {
+                        "observations": int(len(values)),
+                        "total": float(values.sum()),
+                        "mean": float(values.mean()),
+                        "median": float(values.median()),
+                        "minimum": float(values.min()),
+                        "maximum": float(values.max()),
+                    }
+        amount_field = next((
+            field for field in value_fields
+            if field in frame.columns and pd.to_numeric(frame[field], errors="coerce").notna().any()
+        ), None)
+        if amount_field:
+            amounts = pd.to_numeric(frame[amount_field], errors="coerce")
+            currencies = (
+                frame["currency"].fillna("Unspecified").astype(str).str.upper()
+                if "currency" in frame.columns
+                else pd.Series(str(cfg.get("currency", "Unspecified")).upper(), index=frame.index)
+            )
+            for currency, indexes in currencies.groupby(currencies).groups.items():
+                valid = amounts.loc[indexes].dropna()
+                datasets[name]["currency_totals"][str(currency)] = {
+                    "field": amount_field, "observations": int(len(valid)),
+                    "total": float(valid.sum()),
+                }
+            supplier_field = next((field for field in ("supplier", "supplier_id")
+                                   if field in frame.columns and frame[field].notna().any()), None)
+            if supplier_field:
+                spend_frame = pd.DataFrame({
+                    "supplier": frame[supplier_field].fillna("Unassigned").astype(str),
+                    "currency": currencies, "amount": amounts,
+                }).dropna(subset=["amount"])
+                for currency, group in spend_frame.groupby("currency", dropna=False):
+                    spend = group.groupby("supplier")["amount"].sum().sort_values(ascending=False)
+                    total = float(spend.sum())
+                    if total > 0:
+                        shares = spend / total
+                        insights.append({
+                            "type": "Supplier spend concentration", "dataset": name,
+                            "currency": str(currency), "supplier_count": int(len(spend)),
+                            "top_supplier": str(spend.index[0]),
+                            "top_supplier_share": float(shares.iloc[0]),
+                            "top_three_share": float(shares.head(3).sum()),
+                            "hhi": float((shares ** 2).sum()), "basis_field": amount_field,
+                        })
+        for date_field in date_fields:
+            if date_field not in frame.columns:
+                continue
+            dates = pd.to_datetime(frame[date_field], errors="coerce")
+            if dates.notna().any():
+                trend = pd.DataFrame({"period": dates.dt.to_period("M").astype(str)})
+                if amount_field:
+                    trend["value"] = pd.to_numeric(frame[amount_field], errors="coerce")
+                    trend = trend.dropna(subset=["value"])
+                    periods = trend.groupby("period")["value"].agg(["sum", "count"]).reset_index()
+                    datasets[name]["time_trends"][date_field] = {
+                        "value_field": amount_field, "periods": periods.to_dict("records"),
+                    }
+                else:
+                    periods = trend.dropna(subset=["period"]).groupby("period").size().rename("records").reset_index()
+                    datasets[name]["time_trends"][date_field] = {"periods": periods.to_dict("records")}
+        for price_field in price_fields:
+            if price_field not in frame.columns:
+                continue
+            prices = pd.to_numeric(frame[price_field], errors="coerce")
+            valid = prices.notna() & prices.gt(0)
+            if int(valid.sum()) < int(cfg.get("statistical_min_group_size", 6)):
+                continue
+            dimensions = [field for field in ("product_id", "product", "category", "unit_of_measure", "currency")
+                          if field in frame.columns]
+            work = frame.copy()
+            if not dimensions:
+                work["_all_records"] = "all"
+                dimensions = ["_all_records"]
+            for _, group in work.loc[valid].groupby(dimensions, dropna=False):
+                sample = pd.to_numeric(group[price_field], errors="coerce").dropna()
+                if len(sample) < int(cfg.get("statistical_min_group_size", 6)):
+                    continue
+                median = float(sample.median())
+                mad = float((sample - median).abs().median())
+                if mad > 0:
+                    flagged = (0.6745 * (sample - median) / mad).abs() > float(cfg.get("robust_z_threshold", 3.5))
+                else:
+                    q1, q3 = sample.quantile([0.25, 0.75])
+                    spread = float(q3 - q1)
+                    if spread <= 0:
+                        continue
+                    flagged = (sample < q1 - float(cfg.get("iqr_multiplier", 1.5)) * spread) | (sample > q3 + float(cfg.get("iqr_multiplier", 1.5)) * spread)
+                for index in sample.index[flagged]:
+                    item = {
+                        "type": "Statistical price outlier", "dataset": name,
+                        "field": price_field, "row_index": int(frame.index.get_loc(index)),
+                        "observed_value": float(prices.loc[index]), "peer_median": median,
+                        "peer_observations": int(len(sample)), "comparison_dimensions": dimensions,
+                    }
+                    datasets[name]["price_outliers"].append(item)
+                    insights.append(item)
+    relationships, relation_warnings = _relationship_quality(typed_tables)
+    warnings.extend(relation_warnings)
+    rows_in = sum(len(frame) for frame in raw_tables.values())
+    rows_used = sum(len(frame) for frame in typed_tables.values())
+    quality = {
+        "rows_in_file": int(rows_in), "rows_used": int(rows_used), "dropped": {},
+        "fields": {}, "detectors": _supplemental_control_readiness(typed_tables),
+        "warnings": warnings, "analysis_mode": "universal procurement dataset analysis",
+        "dataset_count": len(typed_tables),
+    }
+    return {
+        "mapping": shown, "unmapped": unmapped_all, "needs_choice": [],
+        "quality": quality, "ledger": pd.DataFrame(), "findings": pd.DataFrame(),
+        "trace_all": pd.DataFrame(), "risk": None, "config": cfg,
+        "supplemental_tables": {name: frame.copy() for name, frame in typed_tables.items()},
+        "normalized_tables": {name: frame.copy() for name, frame in typed_tables.items()},
+        "source_tables": {name: frame.copy() for name, frame in raw_tables.items()},
+        "dataset_quality": dataset_quality, "relationships": relationships,
+        "dataset_types_received": list(typed_tables),
+        "universal_analysis": {
+            "mode": "universal_procurement", "datasets": datasets, "insights": insights,
+            "dataset_count": len(datasets), "record_count": int(rows_used),
+            "principles": [
+                "Only mapped source evidence is analysed.",
+                "Amounts are not combined across currencies.",
+                "Price comparisons use available product, unit and currency context.",
+                "Purchase-order relationships are never assumed when no PO ledger is supplied.",
+            ],
+        },
+    }
+
+
+
 def onboard_tables(files, sheets=None, overrides=None, config=None, client=None, model=None, verbose=True, with_ml=True):
     """Ingest multiple procurement datasets.
 
