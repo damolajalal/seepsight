@@ -1,0 +1,84 @@
+import pandas as pd
+
+from seepsight import engine
+
+
+def test_supplier_master_can_be_analysed_without_purchase_orders():
+    source = pd.DataFrame({
+        "Vendor ID": ["V-1", "V-2", "V-3"],
+        "Vendor Name": ["Alpha", "Beta", "Gamma"],
+        "Vendor Status": ["Approved", "Approved", "Pending"],
+    })
+
+    result = engine.onboard_tables({"suppliers": source}, verbose=False, with_ml=False)
+
+    assert not result.get("stopped")
+    assert result["ledger"].empty
+    assert result["findings"].empty
+    assert result["universal_analysis"]["mode"] == "universal_procurement"
+    assert result["universal_analysis"]["record_count"] == 3
+    assert "suppliers" in result["normalized_tables"]
+    assert result["dataset_quality"]["suppliers"]["rows_normalised"] == 3
+
+
+def test_payment_dataset_reports_currency_separated_supplier_concentration():
+    source = pd.DataFrame({
+        "Payment ID": ["P1", "P2", "P3", "P4"],
+        "Vendor ID": ["V1", "V1", "V2", "V3"],
+        "Payment Amount": [100, 200, 300, 400],
+        "Currency": ["NGN", "NGN", "NGN", "USD"],
+        "Payment Date": ["2026-01-02", "2026-01-12", "2026-02-01", "2026-02-04"],
+    })
+
+    result = engine.onboard_tables({"payments": source}, verbose=False, with_ml=False)
+
+    concentration = [
+        item for item in result["universal_analysis"]["insights"]
+        if item["type"] == "Supplier spend concentration"
+    ]
+    assert len(concentration) == 2
+    ngn = next(item for item in concentration if item["currency"] == "NGN")
+    usd = next(item for item in concentration if item["currency"] == "USD")
+    assert ngn["supplier_count"] == 2
+    assert ngn["top_supplier"] == "V2"
+    assert ngn["top_supplier_share"] == 0.6
+    assert usd["supplier_count"] == 1
+    assert usd["top_supplier_share"] == 1.0
+
+
+def test_market_price_dataset_flags_distinct_value_against_zero_dispersion_peers():
+    source = pd.DataFrame({
+        "product": ["Maize"] * 7,
+        "market_price_date": pd.date_range("2026-01-01", periods=7, freq="D"),
+        "market_price": [100, 100, 100, 100, 100, 100, 180],
+        "unit_of_measure": ["kg"] * 7,
+        "currency": ["NGN"] * 7,
+        "market_source": ["Source A"] * 7,
+    })
+
+    result = engine.onboard_tables({"market_prices": source}, verbose=False, with_ml=False)
+
+    outliers = result["universal_analysis"]["datasets"]["market_prices"]["price_outliers"]
+    assert len(outliers) == 1
+    assert outliers[0]["observed_value"] == 180
+    assert outliers[0]["peer_median"] == 100
+    assert outliers[0]["row_index"] == 6
+
+
+def test_non_po_data_pack_keeps_universal_analysis_in_run_log(tmp_path):
+    source = pd.DataFrame({
+        "Vendor ID": ["V1", "V2"],
+        "Vendor Name": ["Alpha", "Beta"],
+    })
+    result = engine.onboard_tables({"suppliers": source}, verbose=False, with_ml=False)
+
+    folder = engine.build_data_pack(
+        result, "Universal Test Company", out_dir=str(tmp_path / "pack"), zip_it=False
+    )
+
+    import json
+    from pathlib import Path
+
+    log = json.loads((Path(folder) / "run_log.json").read_text(encoding="utf-8"))
+    assert log["universal_analysis"]["record_count"] == 2
+    assert "No purchase-order ledger was supplied" in log["note"]
