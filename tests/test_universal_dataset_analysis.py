@@ -25,7 +25,7 @@ def test_payment_dataset_reports_currency_separated_supplier_concentration():
     source = pd.DataFrame({
         "Payment ID": ["P1", "P2", "P3", "P4"],
         "Vendor ID": ["V1", "V1", "V2", "V3"],
-        "Payment Amount": [100, 200, 300, 400],
+        "Payment Amount": [100, 200, 400, 400],
         "Currency": ["NGN", "NGN", "NGN", "USD"],
         "Payment Date": ["2026-01-02", "2026-01-12", "2026-02-01", "2026-02-04"],
     })
@@ -41,7 +41,7 @@ def test_payment_dataset_reports_currency_separated_supplier_concentration():
     usd = next(item for item in concentration if item["currency"] == "USD")
     assert ngn["supplier_count"] == 2
     assert ngn["top_supplier"] == "V2"
-    assert ngn["top_supplier_share"] == 0.6
+    assert ngn["top_supplier_share"] == 4 / 7
     assert usd["supplier_count"] == 1
     assert usd["top_supplier_share"] == 1.0
 
