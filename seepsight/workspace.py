@@ -45,7 +45,11 @@ def _read(folder, name):
     if not os.path.exists(path):
         return None
 
-    return pd.read_csv(path)
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        # Universal procurement workspaces may not have PO findings or trends.
+        return pd.DataFrame()
 
 
 def _read_supplemental_tables(folder):
