@@ -116,5 +116,5 @@ def test_unclassified_procurement_table_uses_shared_core_field_contract():
     mapped = result["normalized_tables"]["universal"]
     assert {"supplier", "product_description", "po_date", "ordered_qty", "po_unit_price", "po_total_amount"} <= set(mapped.columns)
     profile = result["universal_analysis"]["datasets"]["universal"]
-    assert profile["currency_totals"]["NGN"]["total"] == 5000
+    assert profile["currency_totals"]["NGN"]["value"] == 5000
     assert "po_date" in profile["time_trends"]
