@@ -63,7 +63,7 @@ CONTRACT = {
     "department": dict(kind="text", required=False, desc="Department / cost centre",
                        names=["dept", "department", "costcenter", "costcentre", "division", "unit", "team"]),
     "product": dict(kind="text", required=False, desc="Item / product",
-                    names=["product", "item", "itemdescription", "productdescription", "commoditydescription", "description", "sku", "material", "goods", "itemname",
+                    names=["product", "item", "itemdescription", "commoditydescription", "description", "sku", "material", "goods", "itemname",
                            "productname"]),
     "promised_date": dict(kind="date", required=False, desc="Promised / due delivery date",
                           names=["promiseddate", "promiseddelivery", "expecteddelivery", "duedate", "deliverydue",
@@ -2330,7 +2330,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             valid = prices.notna() & prices.gt(0)
             if int(valid.sum()) < int(cfg.get("statistical_min_group_size", 6)):
                 continue
-            dimensions = [field for field in ("product_id", "product", "category", "unit_of_measure", "currency")
+            dimensions = [field for field in ("product_id", "product", "product_description", "category", "unit_of_measure", "currency")
                           if field in frame.columns]
             work = frame.copy()
             if not dimensions:
