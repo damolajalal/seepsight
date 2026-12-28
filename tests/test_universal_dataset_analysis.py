@@ -89,7 +89,7 @@ def test_workspace_reader_accepts_empty_po_tables(tmp_path):
     from seepsight import workspace
 
     empty_file = tmp_path / "findings.csv"
-    empty_file.write_text("\\n", encoding="utf-8")
+    empty_file.write_text("\n", encoding="utf-8")
 
     result = workspace._read(str(tmp_path), "findings.csv")
 
