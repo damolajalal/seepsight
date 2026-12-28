@@ -118,3 +118,31 @@ def test_unclassified_procurement_table_uses_shared_core_field_contract():
     profile = result["universal_analysis"]["datasets"]["universal"]
     assert profile["currency_totals"]["NGN"]["value"] == 5000
     assert "po_date" in profile["time_trends"]
+
+
+
+def test_non_po_datasets_can_be_related_without_inventing_a_purchase_order_ledger():
+    suppliers = pd.DataFrame({
+        "supplier_id": ["S1", "S2"],
+        "supplier": ["Alpha", "Beta"],
+    })
+    payments = pd.DataFrame({
+        "payment_id": ["PAY-1", "PAY-2", "PAY-3"],
+        "supplier_id": ["S1", "S1", "S3"],
+        "payment_amount": [100, 200, 50],
+        "currency": ["NGN", "NGN", "NGN"],
+    })
+
+    result = engine.onboard_tables(
+        {"suppliers": suppliers, "payments": payments},
+        verbose=False,
+        with_ml=False,
+    )
+
+    relationship = result["relationships"]["payments_supplier_id_to_suppliers_supplier_id"]
+    assert relationship["matched_keys"] == 1
+    assert relationship["orphan_keys"] == 1
+    assert result["ledger"].empty
+    assert result["universal_analysis"]["record_count"] == 5
+    assert any("do not match the supplied suppliers dataset" in warning
+               for warning in result["quality"]["warnings"])
