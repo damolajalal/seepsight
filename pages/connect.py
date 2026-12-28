@@ -150,15 +150,16 @@ def _dataset_guess(df, filename):
     order_map, _, _ = engine.suggest_mapping(
         df,
         engine.DEFAULT_CONFIG["accept_score"],
-        ["po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "po_total_amount"],
+        ["po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "po_total_amount"],
     )
-    order_identity = all(
-        field in order_map for field in ("po_id", "supplier", "po_date", "ordered_qty")
+    order_identity = (
+        all(field in order_map for field in ("po_id", "po_date", "ordered_qty"))
+        and any(field in order_map for field in ("supplier", "supplier_id"))
     )
     order_value = any(field in order_map for field in ("po_unit_price", "po_total_amount"))
     if order_identity and order_value:
         confidence_fields = [
-            field for field in ("po_id", "supplier", "po_date", "ordered_qty", "po_unit_price", "po_total_amount")
+            field for field in ("po_id", "supplier", "supplier_id", "po_date", "ordered_qty", "po_unit_price", "po_total_amount")
             if field in order_map
         ]
         best_score = min(float(order_map[field]["confidence"]) for field in confidence_fields)
