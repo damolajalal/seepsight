@@ -182,7 +182,97 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
 st.caption(f"ACTIVE WORKSPACE  ·  {company_name}")
+
+# Non-PO procurement datasets use the universal analysis view. Do not display
+# empty PO-ledger KPIs as if the dataset had been checked for order-level risks.
+universal_analysis = (w.get("log") or {}).get("universal_analysis")
+if isinstance(universal_analysis, dict):
+    st.markdown("### Procurement data intelligence")
+    st.info(
+        "This workspace was analysed from the procurement records supplied. "
+        "No purchase-order ledger was provided, so purchase-order-specific checks "
+        "and financial exposure calculations were not run."
+    )
+    total_records = int(universal_analysis.get("record_count", 0) or 0)
+    dataset_count = int(universal_analysis.get("dataset_count", 0) or 0)
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Records analysed", f"{total_records:,}")
+    k2.metric("Dataset types", f"{dataset_count:,}")
+    k3.metric("Evidence-based insights", f"{len(universal_analysis.get('insights', [])):,}")
+
+    insights = universal_analysis.get("insights", [])
+    if insights:
+        st.markdown("#### Signals to review")
+        insight_frame = pd.DataFrame(insights)
+        preferred = [
+            col for col in (
+                "type", "dataset", "field", "currency", "supplier_count",
+                "top_supplier", "top_supplier_share", "top_three_share", "hhi",
+                "row_index", "observed_value", "peer_median", "peer_observations",
+            ) if col in insight_frame.columns
+        ]
+        st.dataframe(insight_frame[preferred], hide_index=True, use_container_width=True)
+    else:
+        st.caption(
+            "No statistical price outliers or supplier concentration signals were produced "
+            "from the available mapped fields. This is not a pass on checks that lacked evidence."
+        )
+
+    st.markdown("#### Dataset coverage")
+    dataset_profiles = universal_analysis.get("datasets", {})
+    for dataset_name, profile in dataset_profiles.items():
+        with st.expander(f"{dataset_name.replace('_', ' ').title()} · {profile.get('rows', 0):,} records"):
+            numeric_profile = profile.get("numeric", {})
+            if numeric_profile:
+                numeric_rows = [
+                    {"Measure": field.replace("_", " ").title(), **values}
+                    for field, values in numeric_profile.items()
+                ]
+                st.dataframe(pd.DataFrame(numeric_rows), hide_index=True, use_container_width=True)
+            totals = profile.get("currency_totals", {})
+            if totals:
+                st.markdown("**Recorded value totals (kept separate by currency)**")
+                total_rows = [
+                    {"Currency": currency, "Value field": values.get("field"),
+                     "Observations": values.get("observations"), "Total": values.get("total")}
+                    for currency, values in totals.items()
+                ]
+                st.dataframe(pd.DataFrame(total_rows), hide_index=True, use_container_width=True)
+            trends = profile.get("time_trends", {})
+            for date_field, trend in trends.items():
+                periods = pd.DataFrame(trend.get("periods", []))
+                if not periods.empty:
+                    st.markdown(f"**Trend by {date_field.replace('_', ' ')}**")
+                    if "sum" in periods.columns:
+                        st.line_chart(periods.set_index("period")[["sum"]], height=220)
+                    else:
+                        st.line_chart(periods.set_index("period")[["records"]], height=220)
+            if profile.get("price_outliers"):
+                st.markdown("**Price observations requiring review**")
+                st.dataframe(pd.DataFrame(profile["price_outliers"]), hide_index=True, use_container_width=True)
+            quality = profile.get("quality", {})
+            st.caption(
+                f"Duplicate rows: {quality.get('duplicate_rows', 0):,} · "
+                f"Duplicate key rows: {quality.get('duplicate_key_rows', 0):,} · "
+                f"Readiness: {quality.get('readiness', 'not assessed')}"
+            )
+            missing = quality.get("missing_required_fields", [])
+            if missing:
+                st.warning("Expected fields not present: " + ", ".join(missing))
+
+    st.markdown("#### Available checks")
+    for detector, status in (w.get("log") or {}).get("detectors", {}).items():
+        if status == "ready":
+            st.write(f"✓ {detector} — required fields mapped")
+        else:
+            st.write(f"• {detector} — not run: {status}")
+    st.caption(
+        "Signals are analytical prompts for review, not proof of misconduct or confirmed financial loss. "
+        "Comparisons are limited to the fields and context recorded in the uploaded data."
+    )
+    st.stop()
 
 
 # =========================================================
