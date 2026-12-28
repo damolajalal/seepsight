@@ -2283,9 +2283,11 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             )
             for currency, indexes in currencies.groupby(currencies).groups.items():
                 valid = amounts.loc[indexes].dropna()
+                currency_statistic = "mean" if amount_field in price_fields else "sum"
+                currency_value = float(valid.mean()) if currency_statistic == "mean" and len(valid) else float(valid.sum())
                 datasets[name]["currency_totals"][str(currency)] = {
                     "field": amount_field, "observations": int(len(valid)),
-                    "total": float(valid.sum()),
+                    "statistic": currency_statistic, "value": currency_value,
                 }
             supplier_field = next((field for field in ("supplier", "supplier_id")
                                    if field in frame.columns and frame[field].notna().any()), None)
