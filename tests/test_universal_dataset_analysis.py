@@ -82,3 +82,16 @@ def test_non_po_data_pack_keeps_universal_analysis_in_run_log(tmp_path):
     log = json.loads((Path(folder) / "run_log.json").read_text(encoding="utf-8"))
     assert log["universal_analysis"]["record_count"] == 2
     assert "No purchase-order ledger was supplied" in log["note"]
+
+
+
+def test_workspace_reader_accepts_empty_po_tables(tmp_path):
+    from seepsight import workspace
+
+    empty_file = tmp_path / "findings.csv"
+    empty_file.write_text("\\n", encoding="utf-8")
+
+    result = workspace._read(str(tmp_path), "findings.csv")
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.empty
