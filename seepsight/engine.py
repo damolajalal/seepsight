@@ -2448,6 +2448,52 @@ def _generic_dimension_comparisons(raw, source_numeric, max_dimensions=8, max_in
     return comparisons
 
 
+
+def _generic_categorical_relationships(raw, max_dimensions=8, max_pairs=20):
+    """Describe repeated categorical co-occurrence without asserting causal or key relationships."""
+    if raw is None or raw.empty:
+        return []
+    candidates = []
+    excluded_tokens = {"id", "identifier", "reference", "ref", "uuid", "email", "phone", "code"}
+    for column in raw.columns:
+        if pd.api.types.is_numeric_dtype(raw[column]):
+            continue
+        name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
+        compact = name.replace(" ", "")
+        if set(name.split()) & excluded_tokens or compact.endswith(("id", "code", "number")):
+            continue
+        values = raw[column].astype("string").str.strip()
+        values = values.mask(values.eq("") | values.str.lower().isin(
+            {"nan", "none", "null", "n/a", "na", "unknown", "not available"}
+        ))
+        distinct = int(values.nunique(dropna=True))
+        if 2 <= distinct <= min(30, max(5, int(len(raw) * 0.25))):
+            candidates.append((column, values))
+        if len(candidates) >= max_dimensions:
+            break
+
+    relationships = []
+    for i, (left_name, left_values) in enumerate(candidates):
+        for right_name, right_values in candidates[i + 1:]:
+            paired = pd.DataFrame({"left": left_values, "right": right_values}).dropna()
+            if paired.empty:
+                continue
+            grouped = paired.groupby("left", dropna=True)["right"].nunique()
+            relationships.append({
+                "left_dimension": str(left_name),
+                "right_dimension": str(right_name),
+                "paired_observations": int(len(paired)),
+                "distinct_pairs": int(paired.drop_duplicates().shape[0]),
+                "left_distinct_values": int(paired["left"].nunique()),
+                "right_distinct_values": int(paired["right"].nunique()),
+                "left_values_with_multiple_right_values": int((grouped > 1).sum()),
+                "maximum_right_values_per_left": int(grouped.max()) if not grouped.empty else 0,
+                "interpretation": "Descriptive co-occurrence only; multiple values may reflect time, geography, category definitions or source design, not an error.",
+            })
+            if len(relationships) >= max_pairs:
+                return relationships
+    return relationships
+
 def _generic_location_profile(raw):
     """Recognise and summarise geographic dimensions without assuming a country list."""
     aliases = {
@@ -2544,6 +2590,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         datasets[name]["dimension_comparisons"] = _generic_dimension_comparisons(
             source, source_numeric
         )
+        datasets[name]["categorical_relationships"] = _generic_categorical_relationships(source)
         datasets[name]["location_dimensions"] = _generic_location_profile(source)
         datasets[name]["source_numeric"] = source_numeric
         datasets[name]["source_column_count"] = int(len(source.columns))
