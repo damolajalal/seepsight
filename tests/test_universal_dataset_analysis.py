@@ -371,6 +371,28 @@ def test_country_and_state_profiles_are_persisted_for_dashboard(tmp_path):
 
 
 
+def test_generic_indicator_headers_receive_broad_semantic_hints():
+    source = pd.DataFrame({
+        "Year": [2018, 2019, 2020, 2021, 2022, 2023],
+        "Procurement expenditure USD": [100, 120, 110, 130, 140, 150],
+        "Number of tenders": [10, 12, 11, 13, 14, 15],
+        "Complaint resolution days": [20, 22, 18, 25, 19, 21],
+        "Direct award share percentage": [10, 12, 11, 13, 14, 15],
+        "Supplier participation index": [0.2, 0.4, 0.3, 0.5, 0.6, 0.7],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    profile = result["universal_analysis"]["datasets"]["universal"]["source_numeric"]
+
+    assert profile["Year"]["inferred_kind"] == "time_period"
+    assert profile["Procurement expenditure USD"]["inferred_kind"] == "monetary_value"
+    assert profile["Number of tenders"]["inferred_kind"] == "count"
+    assert profile["Complaint resolution days"]["inferred_kind"] == "duration"
+    assert profile["Direct award share percentage"]["inferred_kind"] == "percentage_or_ratio"
+    assert profile["Supplier participation index"]["inferred_kind"] == "numeric_indicator"
+    assert result["ledger"].empty
+
+
 def test_sparse_but_useful_source_indicators_are_profiled():
     source = pd.DataFrame({
         "Country": [f"Country-{i}" for i in range(10)],
