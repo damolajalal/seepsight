@@ -2334,6 +2334,75 @@ def _generic_source_indicator_profile(raw, cfg):
     return numeric, checks, outliers
 
 
+def _generic_dimension_comparisons(raw, source_numeric, max_dimensions=8, max_indicators=15):
+    """Summarise numeric indicators across safe, low-cardinality source dimensions.
+
+    This is descriptive group comparison only. Identifier-like columns and
+    near-unique text fields are excluded; no causal or like-for-like claim is made.
+    """
+    if raw is None or raw.empty or not source_numeric:
+        return {}
+    row_count = len(raw)
+    max_groups = min(30, max(5, int(row_count * 0.25)))
+    dimensions = []
+    for column in raw.columns:
+        name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
+        compact = name.replace(" ", "")
+        if any(token in name.split() for token in ("id", "identifier", "reference", "ref", "uuid", "email", "phone")):
+            continue
+        if compact.endswith(("id", "code", "number")) and compact not in {"year", "fiscalyear"}:
+            continue
+        series = raw[column]
+        kind = source_numeric.get(column, {}).get("inferred_kind")
+        if kind == "time_period":
+            values = pd.to_numeric(series, errors="coerce")
+            candidate = values.notna()
+        elif not pd.api.types.is_numeric_dtype(series):
+            values = series.astype("string").str.strip()
+            values = values.mask(values.eq("") | values.str.lower().isin(
+                {"nan", "none", "null", "n/a", "na", "unknown", "not available"}
+            ))
+            candidate = values.notna()
+        else:
+            continue
+        distinct = int(values[candidate].nunique(dropna=True))
+        if 2 <= distinct <= max_groups:
+            dimensions.append((column, values))
+        if len(dimensions) >= max_dimensions:
+            break
+
+    indicators = list(source_numeric)[:max_indicators]
+    comparisons = {}
+    for dimension, values in dimensions:
+        groups = []
+        work = pd.DataFrame({"_dimension": values})
+        for indicator in indicators:
+            metric = raw[indicator].map(to_number)
+            work["_metric"] = metric
+            valid = work.dropna(subset=["_dimension", "_metric"])
+            if valid.empty:
+                continue
+            grouped = valid.groupby("_dimension", dropna=True)["_metric"].agg(
+                observations="count", mean="mean", median="median",
+                total="sum", minimum="min", maximum="max",
+            )
+            for label, stats in grouped.iterrows():
+                groups.append({
+                    "indicator": str(indicator),
+                    "group": str(label),
+                    "observations": int(stats["observations"]),
+                    "mean": float(stats["mean"]),
+                    "median": float(stats["median"]),
+                    "total": float(stats["total"]),
+                    "minimum": float(stats["minimum"]),
+                    "maximum": float(stats["maximum"]),
+                    "inferred_kind": source_numeric[indicator].get("inferred_kind", "numeric_indicator"),
+                })
+        if groups:
+            comparisons[str(dimension)] = groups
+    return comparisons
+
+
 def _generic_location_profile(raw):
     """Recognise and summarise geographic dimensions without assuming a country list."""
     aliases = {
@@ -2425,6 +2494,9 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         # datasets contribute intelligence without pretending to be PO ledgers.
         source = raw_tables.get(name, frame)
         source_numeric, source_checks, source_outliers = _generic_source_indicator_profile(source, cfg)
+        datasets[name]["dimension_comparisons"] = _generic_dimension_comparisons(
+            source, source_numeric
+        )
         datasets[name]["location_dimensions"] = _generic_location_profile(source)
         datasets[name]["source_numeric"] = source_numeric
         datasets[name]["source_column_count"] = int(len(source.columns))
