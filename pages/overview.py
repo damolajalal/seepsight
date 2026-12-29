@@ -208,9 +208,11 @@ if isinstance(universal_analysis, dict):
         insight_frame = pd.DataFrame(insights)
         preferred = [
             col for col in (
-                "type", "dataset", "field", "currency", "supplier_count",
-                "top_supplier", "top_supplier_share", "top_three_share", "hhi",
-                "row_index", "observed_value", "peer_median", "peer_observations",
+                "type", "dataset", "entity", "severity", "field", "currency",
+                "supplier_count", "top_supplier", "top_supplier_share",
+                "top_three_share", "hhi", "row_index", "observed_value",
+                "peer_median", "peer_observations", "review_amount",
+                "calculated_exposure", "basis", "evidence",
             ) if col in insight_frame.columns
         ]
         st.dataframe(insight_frame[preferred], hide_index=True, use_container_width=True)
