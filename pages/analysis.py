@@ -186,7 +186,7 @@ if isinstance(universal_analysis, dict):
                     trend[metric_col] = pd.to_numeric(trend[metric_col], errors="coerce")
                     trend["_period"] = trend[date_col].astype("string").str.strip()
                     trend = trend.dropna(subset=[metric_col, "_period"])
-                    trend = trend.groupby("_period", as_index=False)[metric_col].agg(["count", "mean", "sum"]).reset_index()
+                    trend = trend.groupby("_period")[metric_col].agg(Observations="count", Average="mean", Total="sum").reset_index()
                     if trend.empty:
                         st.caption("No comparable observations remain after cleaning the selected fields.")
                     else:
