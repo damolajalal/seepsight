@@ -291,6 +291,8 @@ def test_country_and_state_are_recognised_as_geographic_analysis_dimensions():
     assert geography["country"]["distinct_values"] == 3
     assert geography["country"]["missing_values"] == 1
     assert geography["country"]["top_values"][0] == {"value": "Nigeria", "records": 2}
+    assert "Country" not in result["unmapped"]
+    assert "State" not in result["unmapped"]
     assert geography["state"]["source_column"] == "State"
     assert geography["state"]["distinct_values"] == 4
     assert geography["state"]["top_values"][0] == {"value": "Lagos", "records": 2}
@@ -341,6 +343,8 @@ def test_multi_table_order_analysis_profiles_geography_for_each_source():
     geography = result["location_dimensions"]["orders"]
     assert geography["country"]["distinct_values"] == 1
     assert geography["state"]["distinct_values"] == 2
+    assert "orders: Country" not in result["unmapped"]
+    assert "orders: State" not in result["unmapped"]
 
 
 
