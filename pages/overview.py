@@ -211,8 +211,8 @@ if isinstance(universal_analysis, dict):
                 "type", "dataset", "entity", "severity", "field", "currency",
                 "supplier_count", "top_supplier", "top_supplier_share",
                 "top_three_share", "hhi", "row_index", "observed_value",
-                "peer_median", "peer_observations", "review_amount",
-                "calculated_exposure", "basis", "evidence",
+                "peer_median", "peer_observations", "amount_for_review",
+                "amount_basis", "basis", "evidence",
             ) if col in insight_frame.columns
         ]
         st.dataframe(insight_frame[preferred], hide_index=True, use_container_width=True)
