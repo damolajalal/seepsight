@@ -2305,6 +2305,7 @@ def _generic_location_profile(raw):
             "country", "countryname", "nation", "nationname", "countrycode",
             "iso2", "iso3", "countryofoperation", "procurementcountry",
             "suppliercountry", "vendorcountry", "buyercountry", "organizationcountry",
+            "countryterritory", "countryiso2", "countryiso3", "nationcode", "sovereignstate",
         },
         "state": {
             "state", "statename", "statecode", "province", "provincename",
