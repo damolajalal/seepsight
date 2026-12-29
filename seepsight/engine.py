@@ -2226,6 +2226,75 @@ def _extract_inline_procurement_tables(order_frame):
 
 
 
+def _generic_source_indicator_profile(raw, cfg):
+    """Profile every usable source column, including fields not in the PO contract.
+
+    This is deliberately descriptive: unknown indicators are never silently
+    re-labelled as spend, prices, or transaction-level financial exposure.
+    """
+    numeric, checks, outliers = {}, [], []
+    min_group = max(6, int(cfg.get("statistical_min_group_size", 6)))
+    for column in raw.columns:
+        source = raw[column]
+        parsed = source.map(to_number)
+        valid = parsed.dropna()
+        coverage = float(valid.size / max(len(source), 1))
+        if len(valid) < 2 or coverage < 0.5:
+            continue
+        name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
+        is_percent = any(token in name for token in ("percent", "percentage", " pct", "share", "ratio", "adoption rate"))
+        is_count = any(token in name for token in ("count", "number of", " no ", "total tenders", "total contracts", "bidders"))
+        numeric[column] = {
+            "observations": int(len(valid)),
+            "coverage": round(coverage, 4),
+            "total": float(valid.sum()),
+            "mean": float(valid.mean()),
+            "median": float(valid.median()),
+            "minimum": float(valid.min()),
+            "maximum": float(valid.max()),
+            "inferred_kind": "percentage_or_ratio" if is_percent else "count" if is_count else "numeric_indicator",
+        }
+        if is_percent:
+            invalid = valid[(valid < 0) | (valid > 100)]
+            if len(invalid):
+                checks.append({
+                    "type": "Percentage outside expected range", "field": str(column),
+                    "rows": int(len(invalid)), "minimum": float(invalid.min()),
+                    "maximum": float(invalid.max()),
+                    "evidence": "Values were interpreted as percentages on a 0–100 scale; confirm the source definition.",
+                    "severity": "Medium",
+                })
+        if is_count:
+            negative = valid[valid < 0]
+            if len(negative):
+                checks.append({
+                    "type": "Negative count indicator", "field": str(column),
+                    "rows": int(len(negative)), "minimum": float(negative.min()),
+                    "evidence": "A count-like source indicator contains negative values; validate its definition and source records.",
+                    "severity": "Medium",
+                })
+        # Statistical outliers are descriptive review prompts, not misconduct findings.
+        if len(valid) >= min_group:
+            median = float(valid.median())
+            mad = float((valid - median).abs().median())
+            if mad > 0:
+                flagged = (0.6745 * (valid - median) / mad).abs() > float(cfg.get("robust_z_threshold", 3.5))
+            else:
+                q1, q3 = valid.quantile([0.25, 0.75])
+                spread = float(q3 - q1)
+                flagged = valid.ne(median) if spread == 0 else ((valid < q1 - 1.5 * spread) | (valid > q3 + 1.5 * spread))
+            for row_index in valid.index[flagged][:20]:
+                outliers.append({
+                    "type": "Statistical indicator outlier", "field": str(column),
+                    "row_index": int(raw.index.get_loc(row_index)),
+                    "observed_value": float(parsed.loc[row_index]), "peer_median": median,
+                    "peer_observations": int(len(valid)),
+                    "evidence": "Compared with other non-missing observations in this same source column; check comparability and definitions.",
+                    "severity": "Review",
+                })
+    return numeric, checks, outliers
+
+
 def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warnings, dataset_quality, cfg):
     """Analyse mapped procurement datasets when no PO ledger is supplied."""
     analysis_tables = {
@@ -2249,6 +2318,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
     )
     datasets, insights = {}, []
     outlier_insights_count = 0
+    generic_outlier_count = 0
     for name, frame in analysis_tables.items():
         quality = dataset_quality.get(name, {})
         datasets[name] = {
@@ -2260,6 +2330,26 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             "time_trends": {},
             "price_outliers": [], "price_outlier_count": 0,
         }
+        # Profile the original source schema as well as mapped canonical fields.
+        # This is what lets aggregate, institutional and unfamiliar procurement
+        # datasets contribute intelligence without pretending to be PO ledgers.
+        source = raw_tables.get(name, frame)
+        source_numeric, source_checks, source_outliers = _generic_source_indicator_profile(source, cfg)
+        datasets[name]["source_numeric"] = source_numeric
+        datasets[name]["source_column_count"] = int(len(source.columns))
+        datasets[name]["recognised_source_columns"] = int(sum(
+            1 for info in shown.values()
+            if info.get("column") in source.columns
+            and (not str(info.get("column", "")).startswith(name + ".") or True)
+        ))
+        datasets[name]["source_checks"] = source_checks
+        datasets[name]["source_outlier_count"] = int(len(source_outliers))
+        datasets[name]["source_outliers"] = source_outliers[:100]
+        insights.extend(source_checks)
+        for item in source_outliers:
+            if generic_outlier_count < 200:
+                insights.append(item)
+            generic_outlier_count += 1
         for field in frame.columns:
             if field in CONTRACT and CONTRACT[field].get("kind") == "number":
                 values = pd.to_numeric(frame[field], errors="coerce").dropna()
@@ -2426,6 +2516,9 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             "mode": "universal_procurement", "datasets": datasets, "insights": insights,
             "dataset_count": len(datasets), "record_count": int(rows_used),
             "principles": [
+                "All source columns are retained and descriptively profiled, including unmapped indicators.",
+                "Unknown numeric indicators are not assumed to be spend, unit prices or financial exposure.",
+                "Statistical indicator outliers are review prompts and require comparable definitions and context.",
                 "Only mapped source evidence is analysed.",
                 "Amounts are not combined across currencies.",
                 "Price comparisons use available product, unit and currency context.",
