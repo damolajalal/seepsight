@@ -2371,12 +2371,20 @@ def _generic_dimension_comparisons(raw, source_numeric, max_dimensions=8, max_in
         if len(dimensions) >= max_dimensions:
             break
 
-    indicators = list(source_numeric)[:max_indicators]
+    # Time fields are useful grouping dimensions, not meaningful numeric
+    # measures. Excluding them avoids summaries such as the average year by
+    # country and prevents a year dimension from being compared against itself.
+    indicators = [
+        field for field, profile in source_numeric.items()
+        if profile.get("inferred_kind") != "time_period"
+    ][:max_indicators]
     comparisons = {}
     for dimension, values in dimensions:
         groups = []
         work = pd.DataFrame({"_dimension": values})
         for indicator in indicators:
+            if indicator == dimension:
+                continue
             metric = raw[indicator].map(to_number)
             work["_metric"] = metric
             valid = work.dropna(subset=["_dimension", "_metric"])
