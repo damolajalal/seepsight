@@ -454,3 +454,23 @@ def test_dimension_comparisons_exclude_time_fields_as_numeric_measures():
     assert all(row["indicator"] != "Year" for row in comparisons["Year"])
     assert all(row["indicator"] != "Supplier ID" for rows in comparisons.values() for row in rows)
     assert all(row["indicator"] != "Unique contract reference" for rows in comparisons.values() for row in rows)
+
+
+
+def test_procurement_mapping_recognises_public_tender_and_award_aliases():
+    source = pd.DataFrame({
+        "Economic Operator Name": ["Alpha Ltd", "Beta Plc"],
+        "Awarded Contract Value": [125000, 250000],
+        "Tender Reference": ["TN-001", "TN-002"],
+    })
+
+    mapping, _, needs_choice = engine.suggest_mapping(
+        source,
+        accept_score=0.60,
+        fields=["supplier", "contract_value", "quote_id"],
+    )
+
+    assert mapping["supplier"]["column"] == "Economic Operator Name"
+    assert mapping["contract_value"]["column"] == "Awarded Contract Value"
+    assert mapping["quote_id"]["column"] == "Tender Reference"
+    assert not {"supplier", "contract_value", "quote_id"} & set(needs_choice)
