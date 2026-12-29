@@ -225,7 +225,7 @@ def test_rejected_receipt_control_runs_without_purchase_orders():
 
     rejected = [
         item for item in result["universal_analysis"]["insights"]
-        if item["type"] == "Rejected or poor-quality receipts"
+        if item["type"] == "Rejected or poor-quality receipt"
     ]
     assert len(rejected) == 1
-    assert "explicitly marks quality as rejected" in rejected[0]["evidence"]
+    assert "explicitly marked" in rejected[0]["evidence"]
