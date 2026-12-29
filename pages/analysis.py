@@ -181,7 +181,11 @@ if isinstance(universal_analysis, dict):
             for name, data, date_cols, numeric_cols in trend_options:
                 with st.expander(name.replace("_", " ").title(), expanded=True):
                     date_col = st.selectbox("Time field", date_cols, key=f"universal_trend_date_{name}")
-                    metric_col = st.selectbox("Indicator", numeric_cols, key=f"universal_trend_metric_{name}")
+                    metric_options = [column for column in numeric_cols if column != date_col]
+                    if not metric_options:
+                        st.info("This source has a time field but no separate numeric indicator to trend.")
+                        continue
+                    metric_col = st.selectbox("Indicator", metric_options, key=f"universal_trend_metric_{name}")
                     trend = data[[date_col, metric_col]].copy()
                     trend[metric_col] = pd.to_numeric(trend[metric_col], errors="coerce")
                     trend["_period"] = trend[date_col].astype("string").str.strip()
