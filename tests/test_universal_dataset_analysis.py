@@ -49,7 +49,7 @@ def test_payment_dataset_reports_currency_separated_supplier_concentration():
 def test_market_price_dataset_flags_distinct_value_against_zero_dispersion_peers():
     source = pd.DataFrame({
         "product": ["Maize"] * 7,
-        "market_price_date": pd.date_range("2026-01-01", periods=7, freq="D"),
+        "market_price_date": pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06", None]),
         "market_price": [100, 100, 100, 100, 100, 100, 180],
         "unit_of_measure": ["kg"] * 7,
         "currency": ["NGN"] * 7,
@@ -63,6 +63,8 @@ def test_market_price_dataset_flags_distinct_value_against_zero_dispersion_peers
     assert outliers[0]["observed_value"] == 180
     assert outliers[0]["peer_median"] == 100
     assert outliers[0]["row_index"] == 6
+    periods = result["universal_analysis"]["datasets"]["market_prices"]["time_trends"]["market_price_date"]["periods"]
+    assert all(item["period"] != "NaT" for item in periods)
 
 
 def test_non_po_data_pack_keeps_universal_analysis_in_run_log(tmp_path):
