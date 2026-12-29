@@ -2287,7 +2287,31 @@ def _generic_source_indicator_profile(raw, cfg):
             "count" if is_count else
             "numeric_indicator"
         )
+        # Procurement-domain labels help users navigate unfamiliar schemas.
+        # These are descriptive header classifications, not proof of metric units.
+        semantic_families = []
+        family_rules = (
+            ("competition_and_bidding", {"bidder", "bidders", "competition", "competitive", "tenderer", "tenderers", "bid", "bids"}),
+            ("procurement_methods", {"method", "procedure", "direct", "open", "restricted", "framework", "single", "source"}),
+            ("sme_participation", {"sme", "msme", "small", "medium", "enterprise"}),
+            ("complaints_and_review", {"complaint", "complaints", "appeal", "appeals", "challenge", "review", "dispute"}),
+            ("e_procurement", {"electronic", "eprocurement", "digital", "online", "platform", "transaction"}),
+            ("contract_and_award_activity", {"contract", "contracts", "award", "awards", "tender", "tenders"}),
+            ("financial_and_budget", {"amount", "value", "expenditure", "spend", "cost", "price", "budget", "payment", "saving", "savings"}),
+            ("delivery_and_efficiency", {"duration", "days", "day", "hours", "hour", "leadtime", "turnaround", "cycle", "delivery", "efficiency", "savings"}),
+            ("sustainability", {"sustainable", "sustainability", "green", "environmental", "carbon", "social"}),
+        )
+        for family, tokens in family_rules:
+            if header_words & tokens or any(token in name for token in ("e-procurement", "e procurement")) and family == "e_procurement":
+                semantic_families.append(family)
+        if is_percent:
+            semantic_families.append("percentage_or_ratio")
+        if is_count:
+            semantic_families.append("activity_or_volume")
+        if not semantic_families:
+            semantic_families.append("general_indicator")
         numeric[column] = {
+            "semantic_families": list(dict.fromkeys(semantic_families)),
             "observations": int(len(valid)),
             "coverage": round(coverage, 4),
             "total": float(valid.sum()),
