@@ -226,6 +226,27 @@ if isinstance(universal_analysis, dict):
     dataset_profiles = universal_analysis.get("datasets", {})
     for dataset_name, profile in dataset_profiles.items():
         with st.expander(f"{dataset_name.replace('_', ' ').title()} · {profile.get('rows', 0):,} records"):
+            source_numeric = profile.get("source_numeric", {})
+            if source_numeric:
+                st.markdown("**All source indicators (including unmapped columns)**")
+                st.caption(
+                    f"{len(source_numeric):,} numeric indicators profiled across "
+                    f"{profile.get('source_column_count', len(profile.get('columns', []))):,} source columns. "
+                    "These are descriptive statistics; unknown measures are not treated as spend."
+                )
+                source_rows = [
+                    {"Source indicator": field, **values}
+                    for field, values in source_numeric.items()
+                ]
+                st.dataframe(pd.DataFrame(source_rows), hide_index=True, use_container_width=True)
+            source_checks = profile.get("source_checks", [])
+            if source_checks:
+                st.markdown("**Source indicator validation checks**")
+                st.dataframe(pd.DataFrame(source_checks), hide_index=True, use_container_width=True)
+            source_outliers = profile.get("source_outliers", [])
+            if source_outliers:
+                st.markdown("**Statistical indicator outliers (review prompts)**")
+                st.dataframe(pd.DataFrame(source_outliers), hide_index=True, use_container_width=True)
             numeric_profile = profile.get("numeric", {})
             if numeric_profile:
                 numeric_rows = [
