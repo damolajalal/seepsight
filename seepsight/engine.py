@@ -2249,9 +2249,17 @@ def _generic_source_indicator_profile(raw, cfg):
         # describe likely meaning; they do not establish currency, unit, or
         # whether a value is comparable across rows.
         header_words = set(name.split())
-        is_percent = "%" in str(column) or bool(header_words & {
-            "percent", "percentage", "pct", "share", "ratio", "rate"
-        }) and bool(header_words & {"adoption", "participation", "sme", "direct", "open", "award", "value", "tender", "contract", "spend", "procurement"})
+        is_percent = (
+            "%" in str(column)
+            or bool(header_words & {"percent", "percentage", "pct"})
+            or (
+                bool(header_words & {"share", "ratio", "rate"})
+                and bool(header_words & {
+                    "adoption", "participation", "sme", "direct", "open",
+                    "award", "value", "tender", "contract", "spend", "procurement",
+                })
+            )
+        )
         is_year = bool(header_words & {"year", "fiscalyear", "calendar"}) or name in {"fy", "yr"}
         is_duration = bool(header_words & {
             "duration", "days", "day", "hours", "hour", "weeks", "week",
