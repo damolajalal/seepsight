@@ -1621,6 +1621,7 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
         )
         dropped["order_merge_details"] = merge_details
     result = _analyze(typed, mapping, unmapped, needs, len(raw), dropped, cfg, verbose, with_ml, flat_warnings)
+    result["location_dimensions"] = {"orders": _generic_location_profile(raw)}
     # A wide single-file export can contain several procurement entities in
     # columns. Materialise those logical tables from the same rows so payment,
     # supplier, contract and other registered controls are not silently ignored.
@@ -2301,6 +2302,7 @@ def _generic_location_profile(raw):
         "country": {
             "country", "countryname", "nation", "nationname", "countrycode",
             "iso2", "iso3", "countryofoperation", "procurementcountry",
+            "suppliercountry", "vendorcountry", "buyercountry", "organizationcountry",
         },
         "state": {
             "state", "statename", "statecode", "province", "provincename",
@@ -2825,6 +2827,10 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         name: table.copy() for name, table in raw_tables.items()
     }
     result["dataset_quality"] = dataset_quality
+    result["location_dimensions"] = {
+        name: _generic_location_profile(raw)
+        for name, raw in raw_tables.items()
+    }
     result["relationships"] = relationships
     result["dataset_types_received"] = list(typed_tables)
     return result
@@ -3364,6 +3370,7 @@ def build_data_pack(result, company, source_file="", answer_key=None, explanatio
         total_identified_exposure=float(findings["identified_exposure"].sum()) if len(findings) else 0.0,
         total_order_value_held_up=float(findings["order_value_held_up"].sum()) if len(findings) else 0.0,
         risk_model=metrics, scorecard=score,
+        location_dimensions=result.get("location_dimensions", {}),
         note="Amounts are identified exposure, not recovered money, until the business confirms recovery.")
     with open(os.path.join(out_dir, "run_log.json"), "w") as fh:
         json.dump(log, fh, indent=2, default=str)
