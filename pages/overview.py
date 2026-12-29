@@ -332,6 +332,40 @@ if isinstance(universal_analysis, dict):
     st.stop()
 
 
+# Geographic coverage is useful in both PO-led and aggregate procurement workspaces.
+location_dimensions = (w.get("log") or {}).get("location_dimensions", {})
+if location_dimensions:
+    st.markdown("### Geographic procurement coverage")
+    for dataset_name, dimensions in location_dimensions.items():
+        if not dimensions:
+            continue
+        st.markdown(f"**{dataset_name.replace('_', ' ').title()}**")
+        geo_rows = []
+        for dimension in ("country", "state", "region", "city"):
+            item = dimensions.get(dimension)
+            if item:
+                geo_rows.append({
+                    "Geography": dimension.title(),
+                    "Source column": item.get("source_column"),
+                    "Distinct locations": item.get("distinct_values"),
+                    "Records covered": item.get("observations"),
+                    "Coverage": f"{item.get('coverage', 0) * 100:.1f}%",
+                    "Missing": item.get("missing_values"),
+                })
+        if geo_rows:
+            st.dataframe(pd.DataFrame(geo_rows), hide_index=True, use_container_width=True)
+        for dimension in ("country", "state"):
+            item = dimensions.get(dimension)
+            if item and item.get("top_values"):
+                st.markdown(f"**Top {dimension} locations · {dataset_name.replace('_', ' ')}**")
+                st.dataframe(
+                    pd.DataFrame(item["top_values"]).rename(
+                        columns={"value": dimension.title(), "records": "Records"}
+                    ),
+                    hide_index=True, use_container_width=True,
+                )
+
+
 # =========================================================
 # 4. EXECUTIVE PROCUREMENT SUMMARY
 # =========================================================
