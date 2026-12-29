@@ -2242,7 +2242,7 @@ def _generic_source_indicator_profile(raw, cfg):
         parsed = source.map(to_number)
         valid = parsed.dropna()
         coverage = float(valid.size / max(len(source), 1))
-        if len(valid) < 2 or coverage < 0.5:
+        if len(valid) < 2:
             continue
         name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
         is_percent = "%" in str(column) or any(token in name for token in ("percent", "percentage", "pct", "share", "ratio", "adoption rate"))
