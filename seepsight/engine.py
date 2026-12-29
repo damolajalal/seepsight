@@ -1942,20 +1942,17 @@ def _relationship_quality(tables):
             )
     # Discover additional explicit shared identifier columns across supplied tables.
     # These are candidate links only: no fuzzy matching, implicit joins or row removal.
-    key_tokens = ("id", "key", "reference", "ref", "number", "code")
     table_items = [(name, table) for name, table in tables.items() if table is not None and not table.empty]
     for index, (left_name, left_table) in enumerate(table_items):
         for right_name, right_table in table_items[index + 1:]:
             for column in sorted(set(left_table.columns) & set(right_table.columns), key=str):
-                header_tokens = [
-                    token for token in re.sub(r"([a-z])([A-Z])", r"\\1 \\2", str(column)).lower().replace("_", " ").replace("-", " ").split()
-                    if token
-                ]
-                if not any(
+                normalized_column = re.sub(r"[^a-z0-9]+", "", str(column).lower())
+                header_tokens = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).split()
+                has_identifier_label = any(
                     token in {"id", "key", "reference", "ref", "number", "code"}
-                    or token.endswith("_id")
                     for token in header_tokens
-                ):
+                ) or normalized_column.endswith(("id", "reference", "ref", "number", "code", "key"))
+                if not has_identifier_label:
                     continue
                 if len(header_tokens) == 1 and header_tokens[0] in {"id", "key", "code", "number", "reference", "ref"}:
                     continue
