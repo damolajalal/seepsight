@@ -269,6 +269,20 @@ if isinstance(universal_analysis, dict):
     with tabs[7]:
         st.markdown("### Procurement relationships")
         st.info("Relationship analysis is shown only where the source contains explicit linked entities or keys.")
+        detected_links = universal_analysis.get("relationships", {})
+        if isinstance(detected_links, dict) and detected_links:
+            st.markdown("#### Cross-dataset identifier coverage")
+            st.caption("Candidate links are based on shared identifier column names and matching values. They are not automatically joined.")
+            st.dataframe(
+                pd.DataFrame([
+                    {"Candidate relationship": key, **value}
+                    for key, value in detected_links.items()
+                ]),
+                hide_index=True,
+                use_container_width=True,
+            )
+        else:
+            st.caption("No shared identifier relationships were detected across the supplied tables.")
         relationship_terms = ("supplier", "vendor", "contract", "tender", "bid", "country", "region", "category", "product")
         found = False
         for name, data in raw_sources.items():
