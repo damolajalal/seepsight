@@ -2245,8 +2245,36 @@ def _generic_source_indicator_profile(raw, cfg):
         if len(valid) < 2:
             continue
         name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
-        is_percent = "%" in str(column) or any(token in name for token in ("percent", "percentage", "pct", "share", "ratio", "adoption rate"))
-        is_count = any(token in name for token in ("count", "number of", " no ", "total tenders", "total contracts", "bidders"))
+        # Infer only a broad semantic family from the header. These hints
+        # describe likely meaning; they do not establish currency, unit, or
+        # whether a value is comparable across rows.
+        header_words = set(name.split())
+        is_percent = "%" in str(column) or bool(header_words & {
+            "percent", "percentage", "pct", "share", "ratio", "rate"
+        }) and bool(header_words & {"adoption", "participation", "sme", "direct", "open", "award", "value", "tender", "contract", "spend", "procurement"})
+        is_year = bool(header_words & {"year", "fiscalyear", "calendar"}) or name in {"fy", "yr"}
+        is_duration = bool(header_words & {
+            "duration", "days", "day", "hours", "hour", "weeks", "week",
+            "months", "month", "leadtime", "turnaround"
+        })
+        is_money = bool(header_words & {
+            "amount", "value", "expenditure", "spend", "cost", "price",
+            "budget", "payment", "revenue", "saving", "savings"
+        })
+        is_count = bool(header_words & {
+            "count", "number", "quantity", "qty", "tenders", "tender",
+            "contracts", "contract", "bidders", "bidder", "complaints",
+            "complaint", "awards", "award", "transactions", "records",
+            "orders", "order", "units", "cases"
+        }) or "number of" in name
+        inferred_kind = (
+            "percentage_or_ratio" if is_percent else
+            "time_period" if is_year else
+            "duration" if is_duration else
+            "monetary_value" if is_money else
+            "count" if is_count else
+            "numeric_indicator"
+        )
         numeric[column] = {
             "observations": int(len(valid)),
             "coverage": round(coverage, 4),
@@ -2255,7 +2283,7 @@ def _generic_source_indicator_profile(raw, cfg):
             "median": float(valid.median()),
             "minimum": float(valid.min()),
             "maximum": float(valid.max()),
-            "inferred_kind": "percentage_or_ratio" if is_percent else "count" if is_count else "numeric_indicator",
+            "inferred_kind": inferred_kind,
         }
         if is_percent:
             invalid = valid[(valid < 0) | (valid > 100)]
