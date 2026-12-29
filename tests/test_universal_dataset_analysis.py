@@ -229,3 +229,46 @@ def test_rejected_receipt_control_runs_without_purchase_orders():
     ]
     assert len(rejected) == 1
     assert "explicitly marked" in rejected[0]["evidence"]
+
+
+
+def test_unknown_source_indicators_are_profiled_without_becoming_po_fields():
+    source = pd.DataFrame({
+        "Country": ["A", "B", "C", "D", "E", "F", "G", "H"],
+        "Procurement expenditure percentage": [10, 12, 9, 11, 13, 10, 12, 95],
+        "Number of tenders": [100, 120, 90, 110, 130, 100, 120, 140],
+        "Direct award share percentage": [5, 7, 6, 8, 5, 7, 6, 101],
+        "Institutional note": ["x"] * 8,
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    profile = result["universal_analysis"]["datasets"]["universal"]
+
+    assert result["ledger"].empty
+    assert "Procurement expenditure percentage" in profile["source_numeric"]
+    assert profile["source_numeric"]["Number of tenders"]["inferred_kind"] == "count"
+    assert profile["source_column_count"] == 4
+    assert any(
+        check["type"] == "Percentage outside expected range"
+        and check["field"] == "Direct award share percentage"
+        for check in profile["source_checks"]
+    )
+    assert any(
+        item["type"] == "Statistical indicator outlier"
+        and item["field"] == "Procurement expenditure percentage"
+        for item in result["universal_analysis"]["insights"]
+    )
+    assert result["source_tables"]["universal"].equals(source)
+
+
+def test_unmapped_numeric_columns_are_available_in_source_profile():
+    source = pd.DataFrame({
+        "Region label": ["North", "South", "East", "West"],
+        "Awarded contract value local units": [1000, 2000, 1500, 3000],
+        "Supplier participation index": [0.2, 0.4, 0.3, 0.5],
+    })
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    profile = result["universal_analysis"]["datasets"]["universal"]
+    assert "Awarded contract value local units" in profile["source_numeric"]
+    assert "Supplier participation index" in profile["source_numeric"]
+    assert result["ledger"].empty
