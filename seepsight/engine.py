@@ -2291,9 +2291,16 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                     "field": amount_field, "observations": int(len(valid)),
                     "statistic": currency_statistic, "value": currency_value,
                 }
+            # Supplier concentration is a spend measure, not a commodity
+            # price measure. Never label market/unit-price observations as spend.
+            spend_fields = {
+                "po_total_amount", "invoice_amount", "payment_amount",
+                "estimated_total_amount", "contract_value", "budget_amount",
+                "stock_value",
+            }
             supplier_field = next((field for field in ("supplier", "supplier_id")
                                    if field in frame.columns and frame[field].notna().any()), None)
-            if supplier_field:
+            if supplier_field and amount_field in spend_fields:
                 spend_frame = pd.DataFrame({
                     "supplier": frame[supplier_field].fillna("Unassigned").astype(str),
                     "currency": currencies, "amount": amounts,
