@@ -565,3 +565,20 @@ def test_relationship_quality_discovers_shared_identifiers_across_non_order_tabl
     assert not tables["contracts"].empty
     assert not tables["payments"].empty
     assert not any("source records" in warning and "removed" in warning for warning in warnings)
+
+
+def test_candidate_identifier_discovery_ignores_words_containing_id_substring():
+    tables = {
+        "bids": pd.DataFrame({
+            "bidder_name": ["Alpha", "Beta"],
+            "supplier_id": ["S1", "S2"],
+        }),
+        "suppliers": pd.DataFrame({
+            "bidder_name": ["Alpha", "Gamma"],
+            "supplier_id": ["S1", "S3"],
+        }),
+    }
+    relationships, _ = engine._relationship_quality(tables)
+    assert not any("bidder_name" in key for key in relationships)
+    candidate = relationships["bids.supplier_id_candidate_to_suppliers.supplier_id"]
+    assert candidate["matched_keys"] == 1
