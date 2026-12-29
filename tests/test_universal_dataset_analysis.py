@@ -474,3 +474,22 @@ def test_procurement_mapping_recognises_public_tender_and_award_aliases():
     assert mapping["contract_value"]["column"] == "Awarded Contract Value"
     assert mapping["quote_id"]["column"] == "Tender Reference"
     assert not {"supplier", "contract_value", "quote_id"} & set(needs_choice)
+
+def test_procurement_entity_country_and_admin_level_one_geography_aliases():
+    source = pd.DataFrame({
+        "Procuring Entity Country": ["Nigeria", "Nigeria", "Ghana"],
+        "Administrative Area 1": ["Lagos", "Kano", "Ashanti"],
+        "Municipality": ["Ikeja", "Kano", "Kumasi"],
+        "Award Value": [100, 200, 300],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    geography = result["universal_analysis"]["datasets"]["universal"]["location_dimensions"]
+
+    assert geography["country"]["source_column"] == "Procuring Entity Country"
+    assert geography["state"]["source_column"] == "Administrative Area 1"
+    assert geography["city"]["source_column"] == "Municipality"
+    assert "Procuring Entity Country" not in result["unmapped"]
+    assert "Administrative Area 1" not in result["unmapped"]
+    assert "Municipality" not in result["unmapped"]
+    assert result["ledger"].empty
