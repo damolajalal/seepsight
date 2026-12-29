@@ -371,6 +371,31 @@ def test_country_and_state_profiles_are_persisted_for_dashboard(tmp_path):
 
 
 
+def test_universal_dataset_compares_indicators_across_available_dimensions():
+    source = pd.DataFrame({
+        "Country": ["Nigeria", "Nigeria", "Ghana", "Ghana"],
+        "Year": [2020, 2021, 2020, 2021],
+        "Supplier ID": ["S-1", "S-2", "S-3", "S-4"],
+        "Procurement expenditure USD": [100, 140, 80, 120],
+        "Number of tenders": [10, 14, 8, 12],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    comparisons = result["universal_analysis"]["datasets"]["universal"]["dimension_comparisons"]
+
+    assert "Country" in comparisons
+    assert "Year" in comparisons
+    assert "Supplier ID" not in comparisons
+    nigeria_spend = next(
+        row for row in comparisons["Country"]
+        if row["indicator"] == "Procurement expenditure USD" and row["group"] == "Nigeria"
+    )
+    assert nigeria_spend["observations"] == 2
+    assert nigeria_spend["mean"] == 120
+    assert nigeria_spend["total"] == 240
+    assert result["ledger"].empty
+
+
 def test_generic_indicator_headers_receive_broad_semantic_hints():
     source = pd.DataFrame({
         "Year": [2018, 2019, 2020, 2021, 2022, 2023],
