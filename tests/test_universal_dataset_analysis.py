@@ -441,7 +441,7 @@ def test_dimension_comparisons_exclude_time_fields_as_numeric_measures():
         "Country": ["Nigeria", "Nigeria", "Ghana", "Ghana", None],
         "Year": [2020, 2021, 2020, 2021, 2022],
         "Procurement expenditure USD": [100, 140, 80, 120, 90],
-        "Supplier ID": ["S1", "S2", "S3", "S4", "S5"],
+        "Supplier ID": [10001, 10002, 10003, 10004, 10005],
         "Unique contract reference": ["C1", "C2", "C3", "C4", "C5"],
     })
 
