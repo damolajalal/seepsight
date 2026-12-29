@@ -207,7 +207,7 @@ def test_invoice_payment_overage_control_runs_without_purchase_orders():
         if item["type"] == "Payments exceed invoice amount"
     ]
     assert len(overages) == 1
-    assert overages[0]["calculated_exposure"] == 200
+    assert overages[0]["amount_for_review"] == 200
     assert result["ledger"].empty
 
 
