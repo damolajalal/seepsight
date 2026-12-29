@@ -100,7 +100,14 @@ if isinstance(universal_analysis, dict):
         values = profile.get(key, {})
         if not isinstance(values, dict) or not values:
             return pd.DataFrame()
-        return pd.DataFrame([{"Source indicator": field, **stats} for field, stats in values.items()])
+        return pd.DataFrame([
+            {
+                "Source indicator": field,
+                "Procurement domains": ", ".join(stats.get("semantic_families", [])),
+                **stats,
+            }
+            for field, stats in values.items()
+        ])
 
     def render_source_checks():
         checks = [
