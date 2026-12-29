@@ -368,3 +368,21 @@ def test_country_and_state_profiles_are_persisted_for_dashboard(tmp_path):
     log = json.loads((Path(folder) / "run_log.json").read_text(encoding="utf-8"))
     assert log["location_dimensions"]["orders"]["country"]["distinct_values"] == 2
     assert log["location_dimensions"]["orders"]["state"]["distinct_values"] == 3
+
+
+
+def test_sparse_but_useful_source_indicators_are_profiled():
+    source = pd.DataFrame({
+        "Country": [f"Country-{i}" for i in range(10)],
+        "Number of annual tenders": [100, None, None, 120, None, 90, None, None, None, None],
+        "Value of annual contracts (USD)": [None, 1000, None, None, 2500, None, None, None, None, None],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    profile = result["universal_analysis"]["datasets"]["universal"]["source_numeric"]
+
+    assert profile["Number of annual tenders"]["observations"] == 3
+    assert profile["Number of annual tenders"]["coverage"] == 0.3
+    assert profile["Value of annual contracts (USD)"]["observations"] == 2
+    assert profile["Value of annual contracts (USD)"]["coverage"] == 0.2
+    assert result["ledger"].empty
