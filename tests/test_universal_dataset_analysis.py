@@ -582,3 +582,40 @@ def test_candidate_identifier_discovery_ignores_words_containing_id_substring():
     assert not any("bidder_name" in key for key in relationships)
     candidate = relationships["bids.supplier_id_candidate_to_suppliers.supplier_id"]
     assert candidate["matched_keys"] == 1
+
+def test_contract_payment_review_flags_only_same_currency_exact_contract_excess():
+    contracts = pd.DataFrame({
+        "contract_id": ["C1", "C2", "C3"],
+        "contract_value": [1000, 500, 700],
+        "currency": ["NGN", "NGN", "USD"],
+    })
+    payments = pd.DataFrame({
+        "contract_id": ["C1", "C1", "C2", "C3", "C3", "C4"],
+        "payment_amount": [600, 500, 600, 400, 400, 900],
+        "currency": ["NGN", "NGN", "USD", "USD", "USD", "NGN"],
+        "payment_status": ["Completed", "Completed", "Completed", "Completed", "Reversed", "Completed"],
+    })
+    reviews, warnings = engine._contract_payment_review({"contracts": contracts, "payments": payments})
+    assert len(reviews) == 1
+    assert reviews[0]["contract_id"] == "C1"
+    assert reviews[0]["linked_payments"] == 1100
+    assert reviews[0]["difference_for_review"] == 100
+    assert not warnings
+
+
+def test_contract_payment_review_skips_conflicting_values_and_missing_currency():
+    contracts = pd.DataFrame({
+        "contract_id": ["C1", "C1"], "contract_value": [1000, 1200],
+        "currency": ["NGN", "NGN"],
+    })
+    payments = pd.DataFrame({
+        "contract_id": ["C1"], "payment_amount": [1500], "currency": ["NGN"],
+    })
+    reviews, warnings = engine._contract_payment_review({"contracts": contracts, "payments": payments})
+    assert reviews == []
+    assert any("conflicting recorded contract values" in item for item in warnings)
+    reviews, warnings = engine._contract_payment_review({
+        "contracts": contracts, "payments": payments.drop(columns=["currency"]),
+    })
+    assert reviews == []
+    assert any("exact contract ID, amount and currency" in item for item in warnings)
