@@ -1947,10 +1947,17 @@ def _relationship_quality(tables):
     for index, (left_name, left_table) in enumerate(table_items):
         for right_name, right_table in table_items[index + 1:]:
             for column in sorted(set(left_table.columns) & set(right_table.columns), key=str):
-                normalized = re.sub(r"[^a-z0-9]+", "", str(column).lower())
-                if not any(token in normalized for token in key_tokens):
+                header_tokens = [
+                    token for token in re.sub(r"([a-z])([A-Z])", r"\\1 \\2", str(column)).lower().replace("_", " ").replace("-", " ").split()
+                    if token
+                ]
+                if not any(
+                    token in {"id", "key", "reference", "ref", "number", "code"}
+                    or token.endswith("_id")
+                    for token in header_tokens
+                ):
                     continue
-                if normalized in {"id", "key", "code", "number", "reference", "ref"}:
+                if len(header_tokens) == 1 and header_tokens[0] in {"id", "key", "code", "number", "reference", "ref"}:
                     continue
                 relation = f"{left_name}.{column}_candidate_to_{right_name}.{column}"
                 if relation in report:
@@ -2812,6 +2819,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         "universal_analysis": {
             "mode": "universal_procurement", "datasets": datasets, "insights": insights,
             "dataset_count": len(datasets), "record_count": int(rows_used),
+            "relationships": relationships,
             "principles": [
                 "All source columns are retained and descriptively profiled, including unmapped indicators.",
                 "Unknown numeric indicators are not assumed to be spend, unit prices or financial exposure.",
