@@ -433,3 +433,24 @@ def test_sparse_but_useful_source_indicators_are_profiled():
     assert profile["Value of annual contracts (USD)"]["observations"] == 2
     assert profile["Value of annual contracts (USD)"]["coverage"] == 0.2
     assert result["ledger"].empty
+
+
+
+def test_dimension_comparisons_exclude_time_fields_as_numeric_measures():
+    source = pd.DataFrame({
+        "Country": ["Nigeria", "Nigeria", "Ghana", "Ghana", None],
+        "Year": [2020, 2021, 2020, 2021, 2022],
+        "Procurement expenditure USD": [100, 140, 80, 120, 90],
+        "Supplier ID": ["S1", "S2", "S3", "S4", "S5"],
+        "Unique contract reference": ["C1", "C2", "C3", "C4", "C5"],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    comparisons = result["universal_analysis"]["datasets"]["universal"]["dimension_comparisons"]
+
+    assert "Country" in comparisons
+    assert "Year" in comparisons
+    assert all(row["indicator"] != "Year" for row in comparisons["Country"])
+    assert all(row["indicator"] != "Year" for row in comparisons["Year"])
+    assert all(row["indicator"] != "Supplier ID" for rows in comparisons.values() for row in rows)
+    assert all(row["indicator"] != "Unique contract reference" for rows in comparisons.values() for row in rows)
