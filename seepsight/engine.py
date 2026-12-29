@@ -1589,7 +1589,9 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
             **mapping["supplier_id"],
             "source": "supplier ID fallback - no supplier display name supplied",
         }
-    unmapped = [c for c in raw.columns if c not in {i["column"] for i in mapping.values()}]
+    geographic_profile = _generic_location_profile(raw)
+    geographic_columns = {item["source_column"] for item in geographic_profile.values()}
+    unmapped = [c for c in raw.columns if c not in {i["column"] for i in mapping.values()} and c not in geographic_columns]
     needs = [f for f in FLAT_FIELDS if f not in mapping]
     typed = apply_mapping(raw, mapping, date_format=cfg.get("date_format", "auto"))
     flat_warnings = []
@@ -1621,7 +1623,7 @@ def onboard(path=None, df=None, sheet=None, overrides=None, config=None, client=
         )
         dropped["order_merge_details"] = merge_details
     result = _analyze(typed, mapping, unmapped, needs, len(raw), dropped, cfg, verbose, with_ml, flat_warnings)
-    result["location_dimensions"] = {"orders": _generic_location_profile(raw)}
+    result["location_dimensions"] = {"orders": geographic_profile}
     # A wide single-file export can contain several procurement entities in
     # columns. Materialise those logical tables from the same rows so payment,
     # supplier, contract and other registered controls are not silently ignored.
@@ -2389,11 +2391,17 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         datasets[name]["location_dimensions"] = _generic_location_profile(source)
         datasets[name]["source_numeric"] = source_numeric
         datasets[name]["source_column_count"] = int(len(source.columns))
-        datasets[name]["recognised_source_columns"] = int(sum(
-            1 for key, info in shown.items()
+        mapped_source_columns = {
+            info.get("column") for key, info in shown.items()
             if (key == info.get("field") if name == "orders" else key.startswith(name + "."))
             and info.get("column") in source.columns
-        ))
+        }
+        geographic_source_columns = {
+            item["source_column"] for item in datasets[name]["location_dimensions"].values()
+        }
+        datasets[name]["recognised_source_columns"] = int(
+            len(mapped_source_columns | geographic_source_columns)
+        )
         datasets[name]["source_checks"] = source_checks
         datasets[name]["source_outlier_count"] = int(len(source_outliers))
         datasets[name]["source_outliers"] = source_outliers[:100]
@@ -2623,7 +2631,9 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
         mp = _ai_fill(raw, mp, fields, client, model)
         for field, info in mp.items():
             shown[field if name == "orders" else f"{name}.{field}"] = info
-        unmapped_all.extend([f"{name}: {c}" for c in raw.columns if c not in {i["column"] for i in mp.values()}])
+        geographic_profile = _generic_location_profile(raw)
+        geographic_columns = {item["source_column"] for item in geographic_profile.values()}
+        unmapped_all.extend([f"{name}: {c}" for c in raw.columns if c not in {i["column"] for i in mp.values()} and c not in geographic_columns])
         warnings.extend(_ambiguous_date_warnings(raw, mp, name, cfg.get("date_format", "auto")))
         typed = apply_mapping(raw, mp, date_format=cfg.get("date_format", "auto"))
         control_source_tables[name] = typed.copy()
@@ -2636,6 +2646,7 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
             typed["_key"] = _id_key(typed["po_id"])
         typed_tables[name] = typed
         dataset_quality[name] = _supplemental_quality(name, raw, typed, mp)
+        dataset_quality[name]["location_dimensions"] = geographic_profile
         if not dataset_quality[name]["key_field"]:
             if not dataset_quality[name]["missing_required_fields"]:
                 dataset_quality[name]["readiness"] = "needs review - no stable identifier"
@@ -2828,8 +2839,8 @@ def onboard_tables(files, sheets=None, overrides=None, config=None, client=None,
     }
     result["dataset_quality"] = dataset_quality
     result["location_dimensions"] = {
-        name: _generic_location_profile(raw)
-        for name, raw in raw_tables.items()
+        name: quality.get("location_dimensions", {})
+        for name, quality in dataset_quality.items()
     }
     result["relationships"] = relationships
     result["dataset_types_received"] = list(typed_tables)
