@@ -2396,8 +2396,11 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
                 "entity": finding.get("entity"),
                 "severity": finding.get("severity"),
                 "evidence": finding.get("evidence"),
-                "review_amount": finding.get("review_amount", 0.0),
-                "calculated_exposure": finding.get("leakage", 0.0),
+                "amount_for_review": max(
+                    float(finding.get("review_amount", 0.0) or 0.0),
+                    float(finding.get("leakage", 0.0) or 0.0),
+                ),
+                "amount_basis": "calculated from supplied records; not confirmed loss",
                 "basis": "source-record control check; verify supporting documents before action",
             })
     relationships, relation_warnings = _relationship_quality(analysis_tables)
