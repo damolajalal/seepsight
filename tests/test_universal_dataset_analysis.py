@@ -272,3 +272,38 @@ def test_unmapped_numeric_columns_are_available_in_source_profile():
     assert "Awarded contract value local units" in profile["source_numeric"]
     assert "Supplier participation index" in profile["source_numeric"]
     assert result["ledger"].empty
+
+
+
+def test_country_and_state_are_recognised_as_geographic_analysis_dimensions():
+    source = pd.DataFrame({
+        "Country": ["Nigeria", "Nigeria", "Ghana", "Kenya", None],
+        "State": ["Lagos", "Kano", "Greater Accra", "Nairobi", "Lagos"],
+        "Procurement expenditure": [1000, 700, 500, 600, 200],
+        "Number of tenders": [10, 7, 5, 6, 2],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    profile = result["universal_analysis"]["datasets"]["universal"]
+    geography = profile["location_dimensions"]
+
+    assert geography["country"]["source_column"] == "Country"
+    assert geography["country"]["distinct_values"] == 3
+    assert geography["country"]["missing_values"] == 1
+    assert geography["country"]["top_values"][0] == {"value": "Nigeria", "records": 2}
+    assert geography["state"]["source_column"] == "State"
+    assert geography["state"]["distinct_values"] == 4
+    assert geography["state"]["top_values"][0] == {"value": "Lagos", "records": 2}
+    assert result["ledger"].empty
+
+
+def test_country_name_and_province_aliases_are_recognised():
+    source = pd.DataFrame({
+        "Country Name": ["Nigeria", "Ghana", "Nigeria"],
+        "Province": ["Lagos", "Ashanti", "Kano"],
+        "Award Value": [100, 200, 300],
+    })
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    geography = result["universal_analysis"]["datasets"]["universal"]["location_dimensions"]
+    assert geography["country"]["source_column"] == "Country Name"
+    assert geography["state"]["source_column"] == "Province"
