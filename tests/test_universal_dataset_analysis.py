@@ -493,3 +493,29 @@ def test_procurement_entity_country_and_admin_level_one_geography_aliases():
     assert "Administrative Area 1" not in result["unmapped"]
     assert "Municipality" not in result["unmapped"]
     assert result["ledger"].empty
+
+def test_universal_numeric_indicators_receive_descriptive_procurement_domain_labels():
+    source = pd.DataFrame({
+        "Country": ["A", "B", "C", "D", "E", "F"],
+        "Average Number of Bidders": [2, 3, 4, 2, 5, 3],
+        "SME Contract Award Value": [10, 20, 15, 25, 18, 22],
+        "Direct Award Percentage": [10, 20, 15, 25, 18, 22],
+        "Complaint Resolution Days": [5, 8, 7, 6, 9, 4],
+        "E Procurement Transactions": [1, 2, 3, 4, 5, 6],
+        "Green Procurement Contracts": [0, 1, 2, 1, 3, 2],
+        "Unclassified Metric": [11, 12, 13, 14, 15, 16],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    numeric = result["universal_analysis"]["datasets"]["universal"]["source_numeric"]
+
+    assert "competition_and_bidding" in numeric["Average Number of Bidders"]["semantic_families"]
+    assert "sme_participation" in numeric["SME Contract Award Value"]["semantic_families"]
+    assert "contract_and_award_activity" in numeric["SME Contract Award Value"]["semantic_families"]
+    assert "percentage_or_ratio" in numeric["Direct Award Percentage"]["semantic_families"]
+    assert "complaints_and_review" in numeric["Complaint Resolution Days"]["semantic_families"]
+    assert "delivery_and_efficiency" in numeric["Complaint Resolution Days"]["semantic_families"]
+    assert "e_procurement" in numeric["E Procurement Transactions"]["semantic_families"]
+    assert "sustainability" in numeric["Green Procurement Contracts"]["semantic_families"]
+    assert numeric["Unclassified Metric"]["semantic_families"] == ["general_indicator"]
+    assert result["ledger"].empty
