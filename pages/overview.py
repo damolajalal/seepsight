@@ -259,7 +259,8 @@ if isinstance(universal_analysis, dict):
                 st.markdown("**All source indicators (including unmapped columns)**")
                 st.caption(
                     f"{len(source_numeric):,} numeric indicators profiled across "
-                    f"{profile.get('source_column_count', len(profile.get('columns', []))):,} source columns. "
+                    f"{profile.get('source_column_count', len(profile.get('columns', []))):,} source columns; "
+                    f"{profile.get('recognised_source_columns', 0):,} source columns recognised, including geography. "
                     "These are descriptive statistics; unknown measures are not treated as spend."
                 )
                 source_rows = [
