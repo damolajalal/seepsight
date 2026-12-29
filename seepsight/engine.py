@@ -2324,6 +2324,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             dates = pd.to_datetime(frame[date_field], errors="coerce")
             if dates.notna().any():
                 trend = pd.DataFrame({"period": dates.dt.to_period("M").astype(str)})
+                trend = trend.loc[dates.notna()].copy()
                 if amount_field:
                     trend["value"] = pd.to_numeric(frame[amount_field], errors="coerce")
                     trend = trend.dropna(subset=["value"])
