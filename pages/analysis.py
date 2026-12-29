@@ -266,6 +266,14 @@ if isinstance(universal_analysis, dict):
         if not shown:
             st.caption("No clearly labelled financial indicators were recognised in the source columns.")
 
+
+        contract_reviews = universal_analysis.get("contract_payment_reviews", [])
+        if contract_reviews:
+            st.markdown("#### Contract-to-payment reconciliation")
+            st.warning("These are review signals, not confirmed overpayments or financial losses.")
+            st.dataframe(pd.DataFrame(contract_reviews), hide_index=True, use_container_width=True)
+        elif "contracts" in profiles and "payments" in profiles:
+            st.caption("No payment amount exceeded an unambiguous recorded contract value under the available exact-ID and same-currency checks.")
     with tabs[7]:
         st.markdown("### Procurement relationships")
         st.info("Relationship analysis is shown only where the source contains explicit linked entities or keys.")
