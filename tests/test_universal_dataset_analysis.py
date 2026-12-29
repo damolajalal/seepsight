@@ -542,3 +542,26 @@ def test_universal_dataset_describes_categorical_relationships_without_flagging_
     assert all("Supplier ID" not in (item["left_dimension"], item["right_dimension"]) for item in relationships)
     assert all("Contract Reference" not in (item["left_dimension"], item["right_dimension"]) for item in relationships)
     assert result["ledger"].empty
+
+def test_relationship_quality_discovers_shared_identifiers_across_non_order_tables():
+    tables = {
+        "contracts": pd.DataFrame({
+            "contract_reference": ["C-1", "C-2", "C-3"],
+            "supplier": ["Alpha", "Beta", "Gamma"],
+        }),
+        "payments": pd.DataFrame({
+            "contract_reference": ["C-1", "C-3", "C-4"],
+            "payment_reference": ["P-1", "P-2", "P-3"],
+        }),
+    }
+
+    relationships, warnings = engine._relationship_quality(tables)
+    candidate = relationships["contracts.contract_reference_candidate_to_payments.contract_reference"]
+
+    assert candidate["matched_keys"] == 2
+    assert candidate["left_coverage"] == 0.667
+    assert candidate["right_coverage"] == 0.667
+    assert candidate["relationship_type"] == "candidate_shared_identifier"
+    assert not tables["contracts"].empty
+    assert not tables["payments"].empty
+    assert not any("source records" in warning and "removed" in warning for warning in warnings)
