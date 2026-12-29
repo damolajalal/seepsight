@@ -226,6 +226,34 @@ if isinstance(universal_analysis, dict):
     dataset_profiles = universal_analysis.get("datasets", {})
     for dataset_name, profile in dataset_profiles.items():
         with st.expander(f"{dataset_name.replace('_', ' ').title()} · {profile.get('rows', 0):,} records"):
+            location_dimensions = profile.get("location_dimensions", {})
+            if location_dimensions:
+                st.markdown("**Geographic coverage and procurement activity**")
+                location_rows = []
+                for dimension in ("country", "state", "region", "city"):
+                    location = location_dimensions.get(dimension)
+                    if location:
+                        location_rows.append({
+                            "Geography": dimension.title(),
+                            "Source column": location.get("source_column"),
+                            "Distinct locations": location.get("distinct_values"),
+                            "Records covered": location.get("observations"),
+                            "Coverage": f"{location.get('coverage', 0) * 100:.1f}%",
+                            "Missing": location.get("missing_values"),
+                        })
+                st.dataframe(pd.DataFrame(location_rows), hide_index=True, use_container_width=True)
+                for dimension in ("country", "state", "region", "city"):
+                    location = location_dimensions.get(dimension)
+                    if location and location.get("top_values"):
+                        st.markdown(f"**Records by {dimension}**")
+                        st.dataframe(
+                            pd.DataFrame(location["top_values"]).rename(
+                                columns={"value": dimension.title(), "records": "Records"}
+                            ),
+                            hide_index=True, use_container_width=True,
+                        )
+            else:
+                st.caption("No explicit country, state/province, region or city columns were recognised in this dataset.")
             source_numeric = profile.get("source_numeric", {})
             if source_numeric:
                 st.markdown("**All source indicators (including unmapped columns)**")
