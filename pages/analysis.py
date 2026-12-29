@@ -81,6 +81,196 @@ tabs = st.tabs([
     "Market", "Financial exposure", "Relationships",
 ])
 
+# Universal datasets (including aggregate, institutional and market datasets) do
+# not necessarily contain purchase orders. Render their available evidence
+# directly instead of feeding empty PO-ledger tables into the legacy views.
+universal_analysis = (w.get("log") or {}).get("universal_analysis")
+if isinstance(universal_analysis, dict):
+    profiles = universal_analysis.get("datasets", {})
+    profiles = profiles if isinstance(profiles, dict) else {}
+    insights = universal_analysis.get("insights", [])
+    insights = insights if isinstance(insights, list) else []
+    raw_sources = {
+        name: value.copy()
+        for name, value in supplemental.items()
+        if isinstance(value, pd.DataFrame) and not value.empty
+    }
+
+    def universal_profile_table(profile, key):
+        values = profile.get(key, {})
+        if not isinstance(values, dict) or not values:
+            return pd.DataFrame()
+        return pd.DataFrame([{"Source indicator": field, **stats} for field, stats in values.items()])
+
+    def render_source_checks():
+        checks = [
+            {"Dataset": name, **item}
+            for name, profile in profiles.items()
+            for item in (profile.get("source_checks", []) or [])
+            if isinstance(item, dict)
+        ]
+        outliers = [
+            {"Dataset": name, **item}
+            for name, profile in profiles.items()
+            for item in (profile.get("source_outliers", []) or [])
+            if isinstance(item, dict)
+        ]
+        if checks:
+            st.markdown("**Data validation signals**")
+            st.dataframe(pd.DataFrame(checks), hide_index=True, use_container_width=True)
+        if outliers:
+            st.markdown("**Statistical outliers — review prompts, not proof of misconduct**")
+            st.dataframe(pd.DataFrame(outliers), hide_index=True, use_container_width=True)
+        if not checks and not outliers:
+            st.info("No source validation or statistical outlier signals were produced from the available indicators.")
+
+    with tabs[0]:
+        st.markdown("### Universal procurement intelligence")
+        st.info(
+            "This dataset does not provide a conventional purchase-order ledger. "
+            "Seepsight is showing the indicators and checks supported by the supplied source; "
+            "purchase-order counts and transaction-level financial exposure are not inferred."
+        )
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Records analysed", f"{int(universal_analysis.get('record_count', 0) or 0):,}")
+        k2.metric("Dataset types", f"{int(universal_analysis.get('dataset_count', len(profiles)) or 0):,}")
+        k3.metric("Signals to review", f"{len(insights):,}")
+        if insights:
+            st.markdown("#### Evidence-based insights")
+            st.dataframe(pd.DataFrame(insights), hide_index=True, use_container_width=True)
+        else:
+            st.caption("No findings were generated from the available evidence. Checks requiring absent fields were not treated as passed.")
+        st.markdown("#### Source coverage")
+        coverage_rows = [
+            {"Dataset": name.replace("_", " ").title(), "Records": int(profile.get("rows", 0) or 0),
+             "Source columns": len(profile.get("columns", []) or []),
+             "Numeric indicators": len(profile.get("source_numeric", {}) or {})}
+            for name, profile in profiles.items() if isinstance(profile, dict)
+        ]
+        if coverage_rows:
+            st.dataframe(pd.DataFrame(coverage_rows), hide_index=True, use_container_width=True)
+        for name, profile in profiles.items():
+            if not isinstance(profile, dict):
+                continue
+            with st.expander(f"{name.replace('_', ' ').title()} — source indicators"):
+                numeric = universal_profile_table(profile, "source_numeric")
+                if not numeric.empty:
+                    st.dataframe(numeric, hide_index=True, use_container_width=True)
+                else:
+                    st.caption("No numeric source indicators were available for profiling.")
+                geography = profile.get("location_dimensions", {})
+                if geography:
+                    geo_rows = [
+                        {"Dimension": dim.title(), **details}
+                        for dim, details in geography.items() if isinstance(details, dict)
+                    ]
+                    if geo_rows:
+                        st.dataframe(pd.DataFrame(geo_rows), hide_index=True, use_container_width=True)
+
+    with tabs[1]:
+        st.markdown("### Trends and changes over time")
+        trend_options = []
+        for name, data in raw_sources.items():
+            date_cols = [c for c in data.columns if any(token in str(c).casefold() for token in ("date", "year", "period", "month"))]
+            numeric_cols = [c for c in data.select_dtypes(include="number").columns]
+            if date_cols and numeric_cols:
+                trend_options.append((name, data, date_cols, numeric_cols))
+        if not trend_options:
+            st.info("A defensible time trend requires a source time/period field and comparable numeric observations in the underlying records. The current stored profiles do not provide both.")
+        else:
+            for name, data, date_cols, numeric_cols in trend_options:
+                with st.expander(name.replace("_", " ").title(), expanded=True):
+                    date_col = st.selectbox("Time field", date_cols, key=f"universal_trend_date_{name}")
+                    metric_col = st.selectbox("Indicator", numeric_cols, key=f"universal_trend_metric_{name}")
+                    trend = data[[date_col, metric_col]].copy()
+                    trend[metric_col] = pd.to_numeric(trend[metric_col], errors="coerce")
+                    trend["_period"] = trend[date_col].astype("string").str.strip()
+                    trend = trend.dropna(subset=[metric_col, "_period"])
+                    trend = trend.groupby("_period", as_index=False)[metric_col].agg(["count", "mean", "sum"]).reset_index()
+                    if trend.empty:
+                        st.caption("No comparable observations remain after cleaning the selected fields.")
+                    else:
+                        st.dataframe(trend, hide_index=True, use_container_width=True)
+
+    with tabs[2]:
+        st.markdown("### Issues and data-quality signals")
+        if insights:
+            st.dataframe(pd.DataFrame(insights), hide_index=True, use_container_width=True)
+        else:
+            st.info("No evidence-based issue signals are available.")
+        render_source_checks()
+
+    with tabs[3]:
+        st.markdown("### Commodity and category intelligence")
+        category_terms = ("commodity", "category", "product", "item", "goods", "service", "works")
+        found = False
+        for name, data in raw_sources.items():
+            columns = [c for c in data.columns if any(term in str(c).casefold() for term in category_terms)]
+            if columns:
+                found = True
+                with st.expander(name.replace("_", " ").title(), expanded=True):
+                    st.dataframe(data[columns].drop_duplicates().head(500), hide_index=True, use_container_width=True)
+        if not found:
+            st.info("No explicit commodity, product, item or procurement-category field was available. Seepsight will not infer commodity rankings from unrelated indicators.")
+
+    with tabs[4]:
+        st.markdown("### Supplier intelligence")
+        supplier_terms = ("supplier", "vendor", "bidder", "contractor", "provider")
+        found = False
+        for name, data in raw_sources.items():
+            columns = [c for c in data.columns if any(term in str(c).casefold() for term in supplier_terms)]
+            if columns:
+                found = True
+                with st.expander(name.replace("_", " ").title(), expanded=True):
+                    st.dataframe(data[columns].drop_duplicates().head(500), hide_index=True, use_container_width=True)
+        if not found:
+            st.info("The supplied data does not contain identifiable supplier/vendor-level records. Supplier-level scoring and concentration analysis therefore cannot be calculated.")
+
+    with tabs[5]:
+        st.markdown("### Market and benchmark intelligence")
+        if not market_prices.empty:
+            st.dataframe(market_prices, hide_index=True, use_container_width=True)
+        else:
+            st.info("No separate market-price or benchmark reference table is connected. Historical or aggregate indicators are not presented as live market prices.")
+
+    with tabs[6]:
+        st.markdown("### Financial indicators")
+        st.info(
+            "Aggregate procurement expenditure and contract-value indicators describe the source dataset. "
+            "They are not transaction-level overpayments, recoverable amounts or confirmed losses."
+        )
+        financial_terms = ("amount", "value", "spend", "expenditure", "budget", "cost", "price", "saving")
+        shown = False
+        for name, profile in profiles.items():
+            if not isinstance(profile, dict):
+                continue
+            numeric = profile.get("source_numeric", {})
+            selected = {field: stats for field, stats in numeric.items()
+                        if any(term in str(field).casefold() for term in financial_terms)}
+            if selected:
+                shown = True
+                st.markdown(f"**{name.replace('_', ' ').title()}**")
+                st.dataframe(pd.DataFrame([{"Source indicator": field, **stats} for field, stats in selected.items()]),
+                             hide_index=True, use_container_width=True)
+        if not shown:
+            st.caption("No clearly labelled financial indicators were recognised in the source columns.")
+
+    with tabs[7]:
+        st.markdown("### Procurement relationships")
+        st.info("Relationship analysis is shown only where the source contains explicit linked entities or keys.")
+        relationship_terms = ("supplier", "vendor", "contract", "tender", "bid", "country", "region", "category", "product")
+        found = False
+        for name, data in raw_sources.items():
+            columns = [c for c in data.columns if any(term in str(c).casefold() for term in relationship_terms)]
+            if len(columns) >= 2:
+                found = True
+                with st.expander(name.replace("_", " ").title()):
+                    st.dataframe(data[columns].drop_duplicates().head(500), hide_index=True, use_container_width=True)
+        if not found:
+            st.caption("No multi-entity relationship fields were available in the stored source tables.")
+    st.stop()
+
+
 with tabs[0]:
     executive_metrics = compute_executive_metrics(monthly, findings, evidence)
     spend = executive_metrics["spend_reviewed"]
