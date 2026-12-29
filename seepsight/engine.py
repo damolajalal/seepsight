@@ -2585,6 +2585,58 @@ def _generic_location_profile(raw):
     return profiles
 
 
+
+def _contract_payment_review(typed_tables):
+    """Compare recorded contract ceilings with linked payments only on exact IDs and currency."""
+    contracts = typed_tables.get("contracts")
+    payments = typed_tables.get("payments")
+    if not isinstance(contracts, pd.DataFrame) or not isinstance(payments, pd.DataFrame):
+        return [], ["Contract-to-payment review skipped: both contracts and payments datasets are required."]
+    required_contract = {"contract_id", "contract_value", "currency"}
+    required_payment = {"contract_id", "payment_amount", "currency"}
+    if not required_contract.issubset(contracts.columns) or not required_payment.issubset(payments.columns):
+        return [], ["Contract-to-payment review skipped: exact contract ID, amount and currency fields are required in both datasets."]
+
+    contract_rows, payment_rows = contracts.copy(), payments.copy()
+    contract_rows["_contract_key"] = _id_key(contract_rows["contract_id"])
+    payment_rows["_contract_key"] = _id_key(payment_rows["contract_id"])
+    contract_rows["_currency_key"] = contract_rows["currency"].astype("string").str.strip().str.upper()
+    payment_rows["_currency_key"] = payment_rows["currency"].astype("string").str.strip().str.upper()
+    contract_rows["_amount"] = contract_rows["contract_value"].map(to_number)
+    payment_rows["_amount"] = payment_rows["payment_amount"].map(to_number)
+    contract_rows = contract_rows.dropna(subset=["_contract_key", "_currency_key", "_amount"])
+    payment_rows = payment_rows.dropna(subset=["_contract_key", "_currency_key", "_amount"])
+    if "payment_status" in payment_rows:
+        status = payment_rows["payment_status"].astype("string").str.strip().str.casefold()
+        excluded = status.str.contains(r"cancel|void|revers|fail|reject|declin", regex=True, na=False)
+        payment_rows = payment_rows.loc[~excluded].copy()
+
+    reviews, warnings = [], []
+    for (contract_key, currency), contract_group in contract_rows.groupby(["_contract_key", "_currency_key"]):
+        distinct_values = contract_group["_amount"].dropna().unique()
+        if len(distinct_values) != 1:
+            warnings.append(f"Contract {contract_key} has conflicting recorded contract values for {currency}; payment comparison skipped.")
+            continue
+        matching = payment_rows[
+            payment_rows["_contract_key"].eq(contract_key)
+            & payment_rows["_currency_key"].eq(currency)
+        ]
+        if matching.empty:
+            continue
+        contract_value = float(distinct_values[0])
+        paid = float(matching["_amount"].sum())
+        if paid > contract_value:
+            reviews.append({
+                "type": "Payments exceed recorded contract value — review",
+                "contract_id": str(contract_key), "currency": str(currency),
+                "recorded_contract_value": contract_value, "linked_payments": paid,
+                "difference_for_review": paid - contract_value,
+                "payment_records": int(len(matching)),
+                "evidence_basis": "Exact contract ID and matching currency; cancelled, void, reversed, failed, rejected and declined statuses excluded where supplied.",
+                "interpretation": "Review signal only. Confirm amendments, taxes, scope changes, timing and source completeness before treating this as an exception.",
+            })
+    return reviews, warnings
+
 def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warnings, dataset_quality, cfg):
     """Analyse mapped procurement datasets when no PO ledger is supplied."""
     analysis_tables = {
@@ -2607,6 +2659,9 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         "period_start", "as_of_date",
     )
     datasets, insights = {}, []
+    contract_payment_reviews, contract_payment_warnings = _contract_payment_review(analysis_tables)
+    insights.extend(contract_payment_reviews)
+    warnings.extend(contract_payment_warnings)
     outlier_insights_count = 0
     generic_outlier_count = 0
     for name, frame in analysis_tables.items():
@@ -2817,6 +2872,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
             "mode": "universal_procurement", "datasets": datasets, "insights": insights,
             "dataset_count": len(datasets), "record_count": int(rows_used),
             "relationships": relationships,
+            "contract_payment_reviews": contract_payment_reviews,
             "principles": [
                 "All source columns are retained and descriptively profiled, including unmapped indicators.",
                 "Unknown numeric indicators are not assumed to be spend, unit prices or financial exposure.",
