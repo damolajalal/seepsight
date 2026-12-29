@@ -2295,6 +2295,55 @@ def _generic_source_indicator_profile(raw, cfg):
     return numeric, checks, outliers
 
 
+def _generic_location_profile(raw):
+    """Recognise and summarise geographic dimensions without assuming a country list."""
+    aliases = {
+        "country": {
+            "country", "countryname", "nation", "nationname", "countrycode",
+            "iso2", "iso3", "countryofoperation", "procurementcountry",
+        },
+        "state": {
+            "state", "statename", "statecode", "province", "provincename",
+            "provincecode", "stateprovince", "territory", "territoryname",
+            "admin1", "admin1name", "firstleveladministrativearea",
+        },
+        "region": {"region", "regionname", "geographicregion", "macroregion"},
+        "city": {"city", "cityname", "town", "municipality", "localgovernmentarea", "lga"},
+    }
+    profiles = {}
+    normalised = {
+        column: re.sub(r"[^a-z0-9]+", "", str(column).lower())
+        for column in raw.columns
+    }
+    for dimension, names in aliases.items():
+        candidates = [column for column, name in normalised.items() if name in names]
+        if not candidates:
+            continue
+        # Prefer a plain semantic name over an identifier/code when both exist.
+        candidates.sort(key=lambda column: (
+            normalised[column].endswith("code"),
+            len(normalised[column]),
+        ))
+        column = candidates[0]
+        values = raw[column].astype("string").str.strip()
+        values = values.mask(values.eq("") | values.str.lower().isin(
+            {"nan", "none", "null", "n/a", "na", "unknown", "not available"}
+        ))
+        counts = values.dropna().value_counts()
+        profiles[dimension] = {
+            "source_column": str(column),
+            "observations": int(values.notna().sum()),
+            "coverage": round(float(values.notna().mean()) if len(values) else 0.0, 4),
+            "distinct_values": int(values.nunique(dropna=True)),
+            "missing_values": int(values.isna().sum()),
+            "top_values": [
+                {"value": str(value), "records": int(count)}
+                for value, count in counts.head(20).items()
+            ],
+        }
+    return profiles
+
+
 def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warnings, dataset_quality, cfg):
     """Analyse mapped procurement datasets when no PO ledger is supplied."""
     analysis_tables = {
@@ -2335,6 +2384,7 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         # datasets contribute intelligence without pretending to be PO ledgers.
         source = raw_tables.get(name, frame)
         source_numeric, source_checks, source_outliers = _generic_source_indicator_profile(source, cfg)
+        datasets[name]["location_dimensions"] = _generic_location_profile(source)
         datasets[name]["source_numeric"] = source_numeric
         datasets[name]["source_column_count"] = int(len(source.columns))
         datasets[name]["recognised_source_columns"] = int(sum(
