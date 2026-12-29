@@ -341,3 +341,26 @@ def test_multi_table_order_analysis_profiles_geography_for_each_source():
     geography = result["location_dimensions"]["orders"]
     assert geography["country"]["distinct_values"] == 1
     assert geography["state"]["distinct_values"] == 2
+
+
+
+def test_country_and_state_profiles_are_persisted_for_dashboard(tmp_path):
+    import json
+    from pathlib import Path
+
+    source = pd.DataFrame({
+        "PO Number": ["PO-1", "PO-2", "PO-3"],
+        "Supplier": ["A", "B", "C"],
+        "PO Date": ["2026-01-01", "2026-01-02", "2026-01-03"],
+        "Quantity": [1, 2, 3],
+        "Unit Price": [100, 200, 300],
+        "Country": ["Nigeria", "Nigeria", "Ghana"],
+        "State": ["Lagos", "Kano", "Greater Accra"],
+    })
+    result = engine.onboard(df=source, verbose=False, with_ml=False)
+    folder = engine.build_data_pack(
+        result, "Geography Test Company", out_dir=str(tmp_path / "geo-pack"), zip_it=False
+    )
+    log = json.loads((Path(folder) / "run_log.json").read_text(encoding="utf-8"))
+    assert log["location_dimensions"]["orders"]["country"]["distinct_values"] == 2
+    assert log["location_dimensions"]["orders"]["state"]["distinct_values"] == 3
