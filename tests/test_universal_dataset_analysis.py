@@ -519,3 +519,26 @@ def test_universal_numeric_indicators_receive_descriptive_procurement_domain_lab
     assert "sustainability" in numeric["Green Procurement Contracts"]["semantic_families"]
     assert numeric["Unclassified Metric"]["semantic_families"] == ["general_indicator"]
     assert result["ledger"].empty
+
+def test_universal_dataset_describes_categorical_relationships_without_flagging_errors():
+    source = pd.DataFrame({
+        "Supplier": ["Alpha", "Alpha", "Beta", "Beta", "Gamma", "Gamma"],
+        "Country": ["Nigeria", "Nigeria", "Ghana", "Ghana", "Nigeria", "Kenya"],
+        "Procurement Category": ["Works", "Goods", "Services", "Works", "Goods", "Services"],
+        "Supplier ID": ["S1", "S1", "S2", "S2", "S3", "S3"],
+        "Contract Reference": ["C1", "C2", "C3", "C4", "C5", "C6"],
+    })
+
+    result = engine.onboard_tables({"universal": source}, verbose=False, with_ml=False)
+    relationships = result["universal_analysis"]["datasets"]["universal"]["categorical_relationships"]
+
+    supplier_country = next(
+        item for item in relationships
+        if item["left_dimension"] == "Supplier" and item["right_dimension"] == "Country"
+    )
+    assert supplier_country["paired_observations"] == 6
+    assert supplier_country["left_values_with_multiple_right_values"] == 1
+    assert supplier_country["maximum_right_values_per_left"] == 2
+    assert all("Supplier ID" not in (item["left_dimension"], item["right_dimension"]) for item in relationships)
+    assert all("Contract Reference" not in (item["left_dimension"], item["right_dimension"]) for item in relationships)
+    assert result["ledger"].empty
