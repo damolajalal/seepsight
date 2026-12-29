@@ -2242,7 +2242,7 @@ def _generic_source_indicator_profile(raw, cfg):
         if len(valid) < 2 or coverage < 0.5:
             continue
         name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
-        is_percent = any(token in name for token in ("percent", "percentage", " pct", "share", "ratio", "adoption rate"))
+        is_percent = "%" in str(column) or any(token in name for token in ("percent", "percentage", "pct", "share", "ratio", "adoption rate"))
         is_count = any(token in name for token in ("count", "number of", " no ", "total tenders", "total contracts", "bidders"))
         numeric[column] = {
             "observations": int(len(valid)),
