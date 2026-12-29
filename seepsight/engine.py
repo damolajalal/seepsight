@@ -2338,9 +2338,9 @@ def _onboard_without_orders(typed_tables, raw_tables, shown, unmapped_all, warni
         datasets[name]["source_numeric"] = source_numeric
         datasets[name]["source_column_count"] = int(len(source.columns))
         datasets[name]["recognised_source_columns"] = int(sum(
-            1 for info in shown.values()
-            if info.get("column") in source.columns
-            and (not str(info.get("column", "")).startswith(name + ".") or True)
+            1 for key, info in shown.items()
+            if (key == info.get("field") if name == "orders" else key.startswith(name + "."))
+            and info.get("column") in source.columns
         ))
         datasets[name]["source_checks"] = source_checks
         datasets[name]["source_outlier_count"] = int(len(source_outliers))
