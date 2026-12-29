@@ -280,6 +280,17 @@ if isinstance(universal_analysis, dict):
         if not found:
             st.caption("No multi-entity relationship fields were available in the stored source tables.")
 
+        st.markdown("### Categorical relationship discovery")
+        relationship_found = False
+        for name, profile in profiles.items():
+            relationships = profile.get("categorical_relationships", []) if isinstance(profile, dict) else []
+            if relationships:
+                relationship_found = True
+                with st.expander(f"{name.replace('_', ' ').title()} — categorical relationships", expanded=True):
+                    st.dataframe(pd.DataFrame(relationships), hide_index=True, use_container_width=True)
+        if not relationship_found:
+            st.caption("No suitable low-cardinality categorical pairs were available. Identifier-like and near-unique columns are excluded.")
+
         st.markdown("### Comparisons across available dimensions")
         comparison_found = False
         for name, profile in profiles.items():
