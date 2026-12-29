@@ -272,6 +272,34 @@ if isinstance(universal_analysis, dict):
                     st.dataframe(data[columns].drop_duplicates().head(500), hide_index=True, use_container_width=True)
         if not found:
             st.caption("No multi-entity relationship fields were available in the stored source tables.")
+
+        st.markdown("### Comparisons across available dimensions")
+        comparison_found = False
+        for name, profile in profiles.items():
+            comparisons = profile.get("dimension_comparisons", {}) if isinstance(profile, dict) else {}
+            if not isinstance(comparisons, dict) or not comparisons:
+                continue
+            comparison_found = True
+            with st.expander(f"{name.replace('_', ' ').title()} — grouped indicators", expanded=True):
+                dimension = st.selectbox(
+                    "Compare by dimension",
+                    list(comparisons),
+                    key=f"universal_comparison_dimension_{name}",
+                )
+                rows = comparisons.get(dimension, [])
+                if rows:
+                    st.dataframe(
+                        pd.DataFrame(rows),
+                        hide_index=True,
+                        use_container_width=True,
+                    )
+                else:
+                    st.caption("No grouped numeric observations were available for this dimension.")
+        if not comparison_found:
+            st.caption(
+                "No suitable low-cardinality comparison dimensions were detected. "
+                "Identifier-like and near-unique columns are excluded to avoid misleading group comparisons."
+            )
     st.stop()
 
 
