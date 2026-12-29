@@ -175,3 +175,55 @@ def test_payment_controls_run_without_po_ledger_and_do_not_infer_missing_po():
         "no purchase-order ledger was supplied" in warning.lower()
         for warning in result["quality"]["warnings"]
     )
+
+
+
+def test_invoice_payment_overage_control_runs_without_purchase_orders():
+    invoices = pd.DataFrame({
+        "invoice_id": ["INV-1"],
+        "supplier_id": ["S-1"],
+        "invoice_amount": [1000],
+        "currency": ["NGN"],
+    })
+    payments = pd.DataFrame({
+        "payment_id": ["PAY-1"],
+        "invoice_id": ["INV-1"],
+        "supplier_id": ["S-1"],
+        "payment_amount": [1200],
+        "payment_status": ["Completed"],
+        "currency": ["NGN"],
+    })
+
+    result = engine.onboard_tables(
+        {"invoices": invoices, "payments": payments},
+        verbose=False,
+        with_ml=False,
+    )
+
+    overages = [
+        item for item in result["universal_analysis"]["insights"]
+        if item["type"] == "Payments exceed invoice amount"
+    ]
+    assert len(overages) == 1
+    assert overages[0]["calculated_exposure"] == 200
+    assert result["ledger"].empty
+
+
+def test_rejected_receipt_control_runs_without_purchase_orders():
+    receipts = pd.DataFrame({
+        "receipt_id": ["GRN-1", "GRN-2"],
+        "quality_status": ["Rejected", "Accepted"],
+        "rejected_qty": [5, 0],
+        "accepted_qty": [0, 10],
+    })
+
+    result = engine.onboard_tables(
+        {"receipts": receipts}, verbose=False, with_ml=False
+    )
+
+    rejected = [
+        item for item in result["universal_analysis"]["insights"]
+        if item["type"] == "Rejected or poor-quality receipts"
+    ]
+    assert len(rejected) == 1
+    assert "explicitly marks quality as rejected" in rejected[0]["evidence"]
