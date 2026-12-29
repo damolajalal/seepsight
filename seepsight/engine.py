@@ -2374,10 +2374,19 @@ def _generic_dimension_comparisons(raw, source_numeric, max_dimensions=8, max_in
     # Time fields are useful grouping dimensions, not meaningful numeric
     # measures. Excluding them avoids summaries such as the average year by
     # country and prevents a year dimension from being compared against itself.
-    indicators = [
-        field for field, profile in source_numeric.items()
-        if profile.get("inferred_kind") != "time_period"
-    ][:max_indicators]
+    indicators = []
+    for field, profile in source_numeric.items():
+        name = re.sub(r"[^a-z0-9]+", " ", str(field).lower()).strip()
+        compact = name.replace(" ", "")
+        identifier_like = (
+            bool(set(name.split()) & {"id", "identifier", "reference", "ref", "uuid", "email", "phone"})
+            or compact.endswith(("code", "number"))
+        )
+        if profile.get("inferred_kind") == "time_period" or identifier_like:
+            continue
+        indicators.append(field)
+        if len(indicators) >= max_indicators:
+            break
     comparisons = {}
     for dimension, values in dimensions:
         groups = []
