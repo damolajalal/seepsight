@@ -307,3 +307,37 @@ def test_country_name_and_province_aliases_are_recognised():
     geography = result["universal_analysis"]["datasets"]["universal"]["location_dimensions"]
     assert geography["country"]["source_column"] == "Country Name"
     assert geography["state"]["source_column"] == "Province"
+
+
+
+def test_flat_purchase_order_analysis_retains_country_and_state_geography():
+    source = pd.DataFrame({
+        "PO Number": ["PO-1", "PO-2", "PO-3"],
+        "Supplier": ["A", "B", "C"],
+        "PO Date": ["2026-01-01", "2026-01-02", "2026-01-03"],
+        "Quantity": [1, 2, 3],
+        "Unit Price": [100, 200, 300],
+        "Country": ["Nigeria", "Nigeria", "Ghana"],
+        "State": ["Lagos", "Kano", "Greater Accra"],
+    })
+    result = engine.onboard(df=source, verbose=False, with_ml=False)
+    geography = result["location_dimensions"]["orders"]
+    assert geography["country"]["distinct_values"] == 2
+    assert geography["state"]["distinct_values"] == 3
+    assert geography["country"]["top_values"][0] == {"value": "Nigeria", "records": 2}
+
+
+def test_multi_table_order_analysis_profiles_geography_for_each_source():
+    orders = pd.DataFrame({
+        "PO Number": ["PO-1", "PO-2"],
+        "Supplier": ["A", "B"],
+        "PO Date": ["2026-01-01", "2026-01-02"],
+        "Quantity": [1, 2],
+        "Unit Price": [100, 200],
+        "Country": ["Nigeria", "Nigeria"],
+        "State": ["Lagos", "Kano"],
+    })
+    result = engine.onboard_tables({"orders": orders}, verbose=False, with_ml=False)
+    geography = result["location_dimensions"]["orders"]
+    assert geography["country"]["distinct_values"] == 1
+    assert geography["state"]["distinct_values"] == 2
