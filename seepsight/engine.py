@@ -1940,6 +1940,40 @@ def _relationship_quality(tables):
                 f"{relation}: {missing_reference_rows} source row(s) have no {child_field} reference. "
                 "These rows were retained but cannot be reconciled to the supplied master dataset."
             )
+    # Discover additional explicit shared identifier columns across supplied tables.
+    # These are candidate links only: no fuzzy matching, implicit joins or row removal.
+    key_tokens = ("id", "key", "reference", "ref", "number", "code")
+    table_items = [(name, table) for name, table in tables.items() if table is not None and not table.empty]
+    for index, (left_name, left_table) in enumerate(table_items):
+        for right_name, right_table in table_items[index + 1:]:
+            for column in sorted(set(left_table.columns) & set(right_table.columns), key=str):
+                normalized = re.sub(r"[^a-z0-9]+", "", str(column).lower())
+                if not any(token in normalized for token in key_tokens):
+                    continue
+                if normalized in {"id", "key", "code", "number", "reference", "ref"}:
+                    continue
+                relation = f"{left_name}.{column}_candidate_to_{right_name}.{column}"
+                if relation in report:
+                    continue
+                left_values = _id_key(left_table[column])
+                right_values = _id_key(right_table[column])
+                left_keys, right_keys = set(left_values.dropna()), set(right_values.dropna())
+                if not left_keys or not right_keys:
+                    continue
+                matched = left_keys & right_keys
+                report[relation] = {
+                    "matched_keys": len(matched),
+                    "left_distinct_keys": len(left_keys),
+                    "right_distinct_keys": len(right_keys),
+                    "left_coverage": round(len(matched) / len(left_keys), 3),
+                    "right_coverage": round(len(matched) / len(right_keys), 3),
+                    "relationship_type": "candidate_shared_identifier",
+                }
+                if not matched:
+                    warnings.append(
+                        f"{relation}: the identically named identifier columns have no matching values. "
+                        "This is a candidate link only; source records were not joined or removed."
+                    )
     return report, warnings
 
 
