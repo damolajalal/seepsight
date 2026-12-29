@@ -146,3 +146,32 @@ def test_non_po_datasets_can_be_related_without_inventing_a_purchase_order_ledge
     assert result["universal_analysis"]["record_count"] == 5
     assert any("do not match the supplied suppliers dataset" in warning
                for warning in result["quality"]["warnings"])
+
+
+
+def test_payment_controls_run_without_po_ledger_and_do_not_infer_missing_po():
+    payments = pd.DataFrame({
+        "payment_id": ["P-1", "P-2"],
+        "payment_reference": ["BANK-77", "BANK-77"],
+        "supplier_id": ["S-1", "S-1"],
+        "payment_amount": [2500, 2500],
+        "payment_date": ["2026-01-10", "2026-01-10"],
+        "currency": ["NGN", "NGN"],
+        "payment_status": ["Completed", "Completed"],
+    })
+
+    result = engine.onboard_tables(
+        {"payments": payments}, verbose=False, with_ml=False
+    )
+
+    signals = result["universal_analysis"]["insights"]
+    duplicate = [item for item in signals if item["type"] == "Duplicate payment reference"]
+    missing_po = [item for item in signals if item["type"] == "Payment without matching purchase order"]
+
+    assert len(duplicate) == 1
+    assert duplicate[0]["entity"] == "S-1"
+    assert missing_po == []
+    assert any(
+        "no purchase-order ledger was supplied" in warning.lower()
+        for warning in result["quality"]["warnings"]
+    )
